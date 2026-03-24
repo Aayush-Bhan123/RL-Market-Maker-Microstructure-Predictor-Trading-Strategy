@@ -277,17 +277,6 @@ print(f"Sharpe Ratio: {metrics['sharpe_ratio']:.2f}")
 print(f"Max Drawdown: {metrics['max_drawdown']:.2f}")
 ```
 
-## 🎓 Resume Bullets
-
-**Strong (Recommended)**:
-> Built a proprietary trading interface (REST + WebSocket) and implemented adaptive market-making strategies using microstructure features and reinforcement learning, validated through replay-based backtesting.
-
-**With Metrics**:
-> Designed a proprietary market-making platform with internal order APIs and live market-data feeds; deployed inventory-aware and ML-driven quoting strategies and evaluated P&L and risk via LOB replay.
-
-**Technical + Leadership**:
-> Led end-to-end development of a proprietary trading interface and strategy suite: designed order lifecycle (ACKs, fills, cancels), implemented risk controls (position & rate limits), and integrated backtest/replay, enabling deterministic offline validation and safe live testing.
-
 ## 🔬 Evaluation Metrics
 
 Track these metrics to evaluate strategies:
