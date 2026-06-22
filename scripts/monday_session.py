@@ -156,6 +156,7 @@ class MultiPairSession:
         use_regime: bool = True,
         use_multi_timeframe: bool = False,
         overnight_risk: OvernightRiskConfig = None,
+        zscore_override_threshold: float = 2.0,
     ):
         self.client = client
         self.dry_run = dry_run
@@ -166,6 +167,7 @@ class MultiPairSession:
         self.signal_mode = signal_mode
         self.use_rl = signal_mode in ("rl", "hybrid")
         self.use_multi_timeframe = use_multi_timeframe
+        self.zscore_override_threshold = zscore_override_threshold
         self.guardrail_config = guardrail_config or GuardrailConfig()
         self.logger = SessionLogger(now_et().strftime("%Y-%m-%d"))
 
@@ -199,6 +201,7 @@ class MultiPairSession:
                 use_regime=use_regime,
                 regime_detector=self.regime_detector,
                 use_multi_timeframe=use_multi_timeframe,
+                zscore_override_threshold=zscore_override_threshold,
             )
             # Share the same guardrails instance (daily kill switch is book-wide)
             bot.guardrails = self.guardrails
@@ -513,6 +516,9 @@ def main():
     parser.add_argument("--multi-timeframe", action="store_true",
                         help="Layer daily-direction + intraday-timing RL models (requires "
                              "pretrain_rl.py --multi-timeframe)")
+    parser.add_argument("--zscore-override", type=float, default=2.0,
+                        help="|z| threshold to override RL and enter on z-score direction alone "
+                             "(default 2.0; set 0 to disable)")
     parser.add_argument("--no-overnight-risk", action="store_true",
                         help="Disable end-of-day flatten-before-close risk rules")
     parser.add_argument("--overnight-flatten-pnl", type=float, default=-100.0,
@@ -576,6 +582,7 @@ def main():
         use_regime=not args.no_regime,
         use_multi_timeframe=args.multi_timeframe,
         overnight_risk=overnight_risk,
+        zscore_override_threshold=args.zscore_override,
     )
 
     if args.no_wait:

@@ -82,3 +82,11 @@ core/rust/Cargo.lock
 core/ocaml/_build/
 core/ocaml/*.so
 core/ocaml/*.dylib
+
+# RL model archives
+models/**/*.zip
+models/*.zip
+
+# Session logs (generated daily, too large for git)
+data/live_sessions/*.jsonl
+data/live_sessions/*.log

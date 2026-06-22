@@ -1,0 +1,8 @@
+{
+  "symbol1": "TLT",
+  "symbol2": "IEF",
+  "hedge_ratio": 0.5477229699910163,
+  "spread_mean": 47.79181360820915,
+  "spread_std": 0.37909051009512384,
+  "n_bars": 252
+}

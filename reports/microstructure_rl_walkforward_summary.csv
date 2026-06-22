@@ -1,0 +1,2 @@
+config,n_folds,mean_rl_sharpe,mean_sym_sharpe,mean_rl_minus_sym_sharpe,fold_win_rate_vs_sym,mean_rl_total_pnl,mean_sym_total_pnl
+cfg_04_500k_low_entropy,2,-22.57273300533006,-7.424321259367419,-15.148411745962642,0.0,-0.014052539572707393,-1.328426453254282

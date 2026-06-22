@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.aayush.pairs-trading-bot</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>/Users/aayushbhan/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/scripts/daily_autorun.sh</string>
+    </array>
+
+    <key>StartCalendarInterval</key>
+    <array>
+        <!-- Monday through Friday at 9:15 AM (local time — set Mac to ET).
+             Early start gives ~15 min for RL pretraining before the 9:30 open. -->
+        <dict>
+            <key>Weekday</key><integer>1</integer>
+            <key>Hour</key><integer>9</integer>
+            <key>Minute</key><integer>15</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key><integer>2</integer>
+            <key>Hour</key><integer>9</integer>
+            <key>Minute</key><integer>15</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key><integer>3</integer>
+            <key>Hour</key><integer>9</integer>
+            <key>Minute</key><integer>15</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key><integer>4</integer>
+            <key>Hour</key><integer>9</integer>
+            <key>Minute</key><integer>15</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key><integer>5</integer>
+            <key>Hour</key><integer>9</integer>
+            <key>Minute</key><integer>15</integer>
+        </dict>
+    </array>
+
+    <key>StandardOutPath</key>
+    <string>/Users/aayushbhan/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/data/live_sessions/launchd_stdout.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/Users/aayushbhan/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/data/live_sessions/launchd_stderr.log</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/aayushbhan/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy</string>
+
+    <!-- Don't restart if it exits (one session per day) -->
+    <key>KeepAlive</key>
+    <false/>
+
+    <!-- Nice priority (don't hog CPU) -->
+    <key>Nice</key>
+    <integer>5</integer>
+</dict>
+</plist>

@@ -1,0 +1,2 @@
+pair,coint_pval,trades,killed,gate_open_ratio,gate_forced_exits,daily_pnl,daily_sharpe,weekly_pnl,weekly_sharpe,monthly_pnl,monthly_sharpe,max_drawdown,win_rate
+SPY/IVV,0.0,1,True,0.9973,0,-0.001531,-1.0919,-0.001531,-0.8113,-0.001531,-0.7947,-0.001531,0.0

@@ -1,0 +1,17 @@
+{
+  "symbol1": "NVDA",
+  "symbol2": "AMD",
+  "hedge_ratio": 5.456204961882091,
+  "spread_mean": -773.7952987876944,
+  "spread_std": 51.79086988566553,
+  "n_bars": 252,
+  "coint_pvalue": 0.0030696560548134125,
+  "half_life": 1175.038781671268,
+  "trained_at": "2026-06-22 09:15:51",
+  "timesteps": 50000,
+  "timeframe": "15Min",
+  "role": "timing",
+  "intraday_spread_mean": -687.4131034391697,
+  "intraday_spread_std": 70.27721192862589,
+  "intraday_bars": 707
+}

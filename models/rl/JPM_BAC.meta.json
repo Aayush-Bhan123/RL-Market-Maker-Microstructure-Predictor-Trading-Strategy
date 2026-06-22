@@ -1,0 +1,16 @@
+{
+  "symbol1": "JPM",
+  "symbol2": "BAC",
+  "hedge_ratio": 0.22388560355274878,
+  "spread_mean": -16.73190696803885,
+  "spread_std": 1.1564340791864707,
+  "intraday_spread_mean": null,
+  "intraday_spread_std": null,
+  "timeframe": "1Day",
+  "intraday_bars": 0,
+  "n_bars": 252,
+  "coint_pvalue": 4.925653055658939e-05,
+  "half_life": 1230.1809425515657,
+  "trained_at": "2026-06-15 12:51:33",
+  "timesteps": 100000
+}
