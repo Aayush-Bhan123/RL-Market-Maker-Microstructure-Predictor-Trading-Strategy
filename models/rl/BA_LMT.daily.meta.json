@@ -1,0 +1,15 @@
+{
+  "symbol1": "BA",
+  "symbol2": "LMT",
+  "hedge_ratio": 0.09531341140164436,
+  "spread_mean": 167.157156496846,
+  "spread_std": 13.240646134417661,
+  "n_bars": 252,
+  "coint_pvalue": 0.13925889966235255,
+  "half_life": 675.3241212442173,
+  "spread_convention": "p1_minus_beta_p2_v1",
+  "trained_at": "2026-09-04 09:16:32",
+  "timesteps": 50000,
+  "timeframe": "1Day",
+  "role": "direction"
+}

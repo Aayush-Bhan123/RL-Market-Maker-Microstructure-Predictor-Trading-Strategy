@@ -1,0 +1,18 @@
+{
+  "symbol1": "GOOGL",
+  "symbol2": "META",
+  "hedge_ratio": -0.46281802016701895,
+  "spread_mean": 616.138125290238,
+  "spread_std": 32.7775689259866,
+  "n_bars": 252,
+  "coint_pvalue": 0.05196688596171359,
+  "half_life": Infinity,
+  "spread_convention": "p1_minus_beta_p2_v1",
+  "trained_at": "2026-09-04 09:16:53",
+  "timesteps": 50000,
+  "timeframe": "15Min",
+  "role": "timing",
+  "intraday_spread_mean": 614.2635330119174,
+  "intraday_spread_std": 16.67798838830562,
+  "intraday_bars": 738
+}

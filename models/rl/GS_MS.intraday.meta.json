@@ -1,17 +1,17 @@
 {
   "symbol1": "GS",
   "symbol2": "MS",
-  "hedge_ratio": 0.19460946988332084,
-  "spread_mean": 4.698952811093565,
-  "spread_std": 4.517477157241795,
+  "hedge_ratio": 0.19747371938533437,
+  "spread_mean": 2.3115254275641695,
+  "spread_std": 4.5602450136774815,
   "n_bars": 252,
-  "coint_pvalue": 0.16755506375385332,
-  "half_life": 20.899903551732727,
-  "trained_at": "2026-06-22 09:15:31",
+  "coint_pvalue": 0.17422398347380902,
+  "half_life": 12.599507964315984,
+  "trained_at": "2026-06-25 09:15:29",
   "timesteps": 50000,
   "timeframe": "15Min",
   "role": "timing",
-  "intraday_spread_mean": 8.513237941871855,
-  "intraday_spread_std": 1.4825460357191447,
-  "intraday_bars": 774
+  "intraday_spread_mean": 5.897967844675873,
+  "intraday_spread_std": 1.8536330854662881,
+  "intraday_bars": 776
 }

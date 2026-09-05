@@ -27,6 +27,8 @@ import numpy as np
 import pandas as pd
 from gymnasium import spaces
 
+from src.analysis.pairs_trading import SPREAD_CONVENTION
+
 # Directory where trained PPO models are cached between sessions.
 MODEL_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "models", "rl")
 
@@ -60,7 +62,7 @@ class PairsSignalEnv(gym.Env):
         self.rng = np.random.default_rng(seed)
 
         # Spread series
-        self.spread = self.prices2 - self.hedge_ratio * self.prices1
+        self.spread = self.prices1 - self.hedge_ratio * self.prices2
         self.n = len(self.spread)
 
         # Action: 0=flat, 1=long spread, 2=short spread
@@ -147,7 +149,7 @@ class PairsSignalEnv(gym.Env):
 
     def step(self, action: int):
         old_pos = self._position
-        new_pos = action - 1  # map {0,1,2} -> {-1, 0, +1}
+        new_pos = {0: 0, 1: 1, 2: -1}[int(action)]
 
         # P&L from holding
         spread_change = self.spread[self._t] - self.spread[self._t - 1] if self._t > 0 else 0.0
@@ -240,8 +242,9 @@ def save_rl_model(model, pair_key: str, meta: Optional[dict] = None, slot: Optio
     """Persist a trained PPO model + metadata so it can be reused next session."""
     model_path, meta_path = _model_paths(pair_key, slot)
     model.save(model_path)
+    meta = {**(meta or {}), "spread_convention": SPREAD_CONVENTION}
     with open(meta_path, "w") as f:
-        json.dump(meta or {}, f, indent=2, default=str)
+        json.dump(meta, f, indent=2, default=str)
     return model_path
 
 
@@ -271,6 +274,8 @@ def load_rl_model(pair_key: str, max_age_days: Optional[float] = None, slot: Opt
                 meta = json.load(f)
         except Exception:
             meta = {}
+    if meta.get("spread_convention") != SPREAD_CONVENTION:
+        return None, None
     return model, meta
 
 

@@ -27,6 +27,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient, AlpacaPairsPaperBot
 from src.live.guardrails import TradingGuardrails, GuardrailConfig
 from src.live.regime import RegimeDetector
+from src.live import halt_flag
+
+try:  # optional news overlay
+    from src.signals.news_sentiment import load_latest_scores as _load_news_scores
+except Exception:  # pragma: no cover
+    _load_news_scores = None
 
 # ── Constants ──────────────────────────────────────────────────────────────────
 ET = timezone(timedelta(hours=-4))  # Eastern Time (EDT in June)
@@ -54,6 +60,15 @@ class OvernightRiskConfig:
     flatten_on_high_regime: bool = True    # flatten if regime escalated to "high"
     hard_flatten: bool = False             # always flatten near the close, regardless
     hard_flatten_after: str = "15:58"
+    weekend_flatten: bool = True           # ALWAYS flatten into Friday's close (weekend gap risk)
+    weekend_flatten_after: str = "15:55"   # ET HH:MM — Friday-only hard flatten time
+    # Jul 7 fix: pairs (JPM/BAC etc.) are ~market-neutral and can hold overnight,
+    # but the sleeves (scalp, gap-fade, sector-rotation, factor-model, order-flow)
+    # leave UNHEDGED single-name exposure. On Jul 7 that book gapped -$684 at the
+    # open. This flattens ONLY non-pair positions every weeknight into the close,
+    # while preserving the intentional pairs-overnight-hold design.
+    weeknight_sleeve_flatten: bool = True
+    weeknight_sleeve_flatten_after: str = "15:50"
 
 
 @dataclass
@@ -157,6 +172,13 @@ class MultiPairSession:
         use_multi_timeframe: bool = False,
         overnight_risk: OvernightRiskConfig = None,
         zscore_override_threshold: float = 2.0,
+        use_momentum_filter: bool = False,
+        momentum_lookback_days: int = 5,
+        momentum_spy_block_threshold: float = 0.02,
+        use_news_overlay: bool = False,
+        news_artifact_path: str = None,
+        news_exit_on_catalyst: bool = True,
+        news_min_intensity: float = 0.5,
     ):
         self.client = client
         self.dry_run = dry_run
@@ -168,8 +190,25 @@ class MultiPairSession:
         self.use_rl = signal_mode in ("rl", "hybrid")
         self.use_multi_timeframe = use_multi_timeframe
         self.zscore_override_threshold = zscore_override_threshold
+        self.use_momentum_filter = use_momentum_filter
+        self.momentum_lookback_days = momentum_lookback_days
+        self.momentum_spy_block_threshold = momentum_spy_block_threshold
         self.guardrail_config = guardrail_config or GuardrailConfig()
         self.logger = SessionLogger(now_et().strftime("%Y-%m-%d"))
+
+        # News overlay (structural-break guard). Scores are loaded once here
+        # from the daily artifact and shared (by reference) across every bot;
+        # _poll_cycle refreshes them in place if the file is regenerated.
+        self.use_news_overlay = use_news_overlay
+        self.news_exit_on_catalyst = news_exit_on_catalyst
+        self.news_min_intensity = news_min_intensity
+        self.news_artifact_path = news_artifact_path or os.path.join(
+            os.path.dirname(__file__), "..", "reports", "news_signal_latest.csv"
+        )
+        self.news_scores: dict = {}
+        self._news_mtime: float = 0.0
+        if self.use_news_overlay:
+            self._reload_news_scores(initial=True)
 
         # Shared guardrails instance so the daily kill switch is book-wide
         self.guardrails = TradingGuardrails(self.guardrail_config, client=client)
@@ -182,6 +221,8 @@ class MultiPairSession:
         # Overnight (end-of-day) risk management.
         self.overnight_risk = overnight_risk or OvernightRiskConfig()
         self._overnight_flattened = False
+        self._sleeve_flattened = False   # weeknight sleeve flatten (once/day)
+        self._prior_close_equity = None  # for overnight P&L attribution
         self._baseline_stress = None
 
         self.bots = []
@@ -202,6 +243,13 @@ class MultiPairSession:
                 regime_detector=self.regime_detector,
                 use_multi_timeframe=use_multi_timeframe,
                 zscore_override_threshold=zscore_override_threshold,
+                use_momentum_filter=use_momentum_filter,
+                momentum_lookback_days=momentum_lookback_days,
+                momentum_spy_block_threshold=momentum_spy_block_threshold,
+                use_news_overlay=self.use_news_overlay,
+                news_scores=self.news_scores,
+                news_exit_on_catalyst=self.news_exit_on_catalyst,
+                news_min_intensity=self.news_min_intensity,
             )
             # Share the same guardrails instance (daily kill switch is book-wide)
             bot.guardrails = self.guardrails
@@ -220,6 +268,39 @@ class MultiPairSession:
             "buying_power": float(acc.get("buying_power", 0) or 0),
         }
 
+    def _load_prior_close_equity(self):
+        """Scan LOG_DIR for the most recent prior session_end and return its equity.
+
+        Used for overnight P&L attribution (open equity vs. prior close). Returns
+        None if no prior log exists. Reads at most the last 10 log files so a
+        multi-year log directory never becomes a startup drag.
+        """
+        try:
+            files = sorted(
+                (f for f in os.listdir(LOG_DIR)
+                 if f.startswith("session_") and f.endswith(".jsonl")),
+                reverse=True,
+            )
+        except OSError:
+            return None
+        today = datetime.now(ET).strftime("%Y-%m-%d")
+        for name in files[:10]:
+            if today in name:
+                continue  # skip today's own file
+            path = os.path.join(LOG_DIR, name)
+            try:
+                with open(path) as fh:
+                    for line in fh:
+                        try:
+                            row = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        if row.get("event") == "session_end" and "equity" in row:
+                            return float(row["equity"])
+            except OSError:
+                continue
+        return None
+
     def _snapshot_positions(self) -> list:
         positions = self.client.get_positions()
         out = []
@@ -233,6 +314,36 @@ class MultiPairSession:
                 "current_price": float(p.get("current_price", 0) or 0),
             })
         return out
+
+    def _reload_news_scores(self, initial: bool = False):
+        """Load/refresh the news artifact in place so all bots see updates.
+
+        Bots hold a reference to ``self.news_scores``; mutating it in place
+        (clear+update) propagates a freshly regenerated artifact to the whole
+        book without rebuilding the bots.
+        """
+        if not self.use_news_overlay or _load_news_scores is None:
+            return
+        path = self.news_artifact_path
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            if initial:
+                print(f"  [NEWS] overlay ON but artifact missing: {path}")
+                print(f"  [NEWS] run scripts/news_signal.py to populate it "
+                      f"(gate is inert until then)")
+            return
+        if mtime <= self._news_mtime:
+            return
+        new_scores = _load_news_scores(path)
+        self.news_scores.clear()
+        self.news_scores.update(new_scores)
+        self._news_mtime = mtime
+        n_material = sum(1 for v in self.news_scores.values()
+                         if v.get("has_material_event"))
+        when = "loaded" if initial else "refreshed"
+        print(f"  [NEWS] {when} {len(self.news_scores)} symbols "
+              f"({n_material} with material catalysts) from {os.path.basename(path)}")
 
     def run_session(self):
         """Main loop: wait for market open, trade until close."""
@@ -252,10 +363,17 @@ class MultiPairSession:
         print(f"  Guardrails: breaker={breaker_refs} "
               f"+/-{gc.market_flatten_move*100:.1f}%, "
               f"stop=${gc.stop_loss_dollars:.0f}, "
+              f"max-hold={gc.max_holding_days}d, "
               f"kill=${gc.daily_loss_limit:.0f}, "
               f"trend-exit={gc.trend_exit_cycles}cyc@|z|>{gc.trend_exit_min_zscore:.1f}")
         if self.use_multi_timeframe:
             print(f"  Signal layering: MULTI-TIMEFRAME (daily direction + intraday timing)")
+        if self.use_news_overlay:
+            n_material = sum(1 for v in self.news_scores.values()
+                             if v.get("has_material_event"))
+            exit_mode = "entry+exit" if self.news_exit_on_catalyst else "entry-only"
+            print(f"  News overlay: ON ({exit_mode}) | {len(self.news_scores)} scored, "
+                  f"{n_material} material catalysts | min_intensity={self.news_min_intensity:.2f}")
         orc = self.overnight_risk
         if orc and orc.enabled:
             bits = [f"P&L<${orc.pnl_flatten_threshold:.0f}"]
@@ -263,6 +381,10 @@ class MultiPairSession:
                 bits.append("vol-spike")
             if orc.hard_flatten:
                 bits.append(f"hard@{orc.hard_flatten_after}")
+            if orc.weekend_flatten:
+                bits.append(f"weekend@{orc.weekend_flatten_after}(Fri)")
+            if orc.weeknight_sleeve_flatten:
+                bits.append(f"sleeve-flatten@{orc.weeknight_sleeve_flatten_after}(Mon-Thu)")
             print(f"  Overnight risk: flatten after {orc.check_after} ET if [{', '.join(bits)}]")
         print(f"  Poll interval: {self.poll_seconds}s")
         print(f"  Log: {self.logger.path}")
@@ -306,6 +428,29 @@ class MultiPairSession:
         self.logger.log("market_open", **acc)
         print(f"\n  Market OPEN. Starting equity: ${self._start_equity:,.2f}")
 
+        # Overnight P&L attribution: yesterday's session_end equity vs. today's
+        # market_open equity is the gap risk we ATE overnight. Reporting this
+        # explicitly avoids the Jul 7 blind spot where session P&L showed -$0.04
+        # while the account actually lost $684 before the bot ever traded.
+        prior_close = self._load_prior_close_equity()
+        if prior_close is not None:
+            overnight_pnl = self._start_equity - prior_close
+            self._prior_close_equity = prior_close
+            self.logger.log("overnight_pnl",
+                            prior_close=prior_close,
+                            open_equity=self._start_equity,
+                            overnight_pnl=overnight_pnl)
+            sign = "GAP DOWN" if overnight_pnl < -50 else ("GAP UP" if overnight_pnl > 50 else "flat")
+            print(f"  Overnight:      ${prior_close:,.2f} -> ${self._start_equity:,.2f} "
+                  f"= ${overnight_pnl:+.2f} ({sign})")
+
+        # Clear any book-wide halt left over from a prior day so today starts clean.
+        # (The flag is also day-scoped, but clearing on open keeps the file tidy.)
+        try:
+            halt_flag.clear_halt()
+        except Exception:
+            pass
+
         # Baseline volatility for the intraday vol-spike comparison.
         if self.regime_detector is not None:
             try:
@@ -332,10 +477,20 @@ class MultiPairSession:
         session_pnl = acc["equity"] - self._start_equity
         positions = self._snapshot_positions()
 
+        # Pick up a freshly regenerated news artifact (cheap mtime check).
+        if self.use_news_overlay:
+            self._reload_news_scores()
+
         # Update guardrails daily P&L
         if self.guardrails.update_daily_pnl(session_pnl):
             print(f"  [{t}] KILL SWITCH TRIGGERED: {self.guardrails.halt_reason}")
             self.logger.log("kill_switch", reason=self.guardrails.halt_reason, pnl=session_pnl)
+            # Latch a book-wide halt so the independent sleeves (scalp, gap-fade,
+            # order-flow) also stop opening new positions for the rest of the day.
+            try:
+                halt_flag.set_halt(self.guardrails.halt_reason, source="monday_session")
+            except Exception as exc:
+                print(f"  [{t}] warning: could not raise book-wide halt flag: {exc}")
             self._flatten_all_positions(reason="kill-switch")
             return
 
@@ -365,6 +520,21 @@ class MultiPairSession:
                 self._flatten_all_positions(reason="overnight-risk")
                 self._overnight_flattened = True
 
+        # --- Weeknight sleeve flatten: kill unhedged single-name overnight risk ---
+        # Runs Mon-Thu (Fri is already covered by weekend_flatten which closes
+        # EVERYTHING). Pairs are preserved. This is the Jul 7 structural fix.
+        orc = self.overnight_risk
+        if (orc and orc.enabled and orc.weeknight_sleeve_flatten
+                and not self._sleeve_flattened
+                and now_et().weekday() <= 3  # Mon-Thu
+                and (now_et().hour * 60 + now_et().minute)
+                    >= _hhmm_to_minutes(orc.weeknight_sleeve_flatten_after)):
+            closed = self._flatten_non_pair_positions(reason="weeknight-sleeve-flatten")
+            if closed:
+                print(f"  [{t}] WEEKNIGHT SLEEVE FLATTEN: closed {closed} non-pair position(s) "
+                      f"(>= {orc.weeknight_sleeve_flatten_after} ET, pair legs preserved)")
+            self._sleeve_flattened = True
+
         # Run each pair bot
         for pair, bot in self.bots:
             if self.guardrails.halted:
@@ -380,7 +550,8 @@ class MultiPairSession:
                 if output:
                     # Parse out key info for logging
                     for line in output.split("\n"):
-                        if "signal=" in line or "[GUARD]" in line or "Opening" in line or "Closing" in line:
+                        if ("signal=" in line or "[GUARD]" in line or "[NEWS]" in line
+                                or "Opening" in line or "Closing" in line):
                             self.logger.log("bot_action",
                                             pair=f"{pair[0]}/{pair[1]}",
                                             message=line.strip())
@@ -399,6 +570,46 @@ class MultiPairSession:
             except Exception as exc:
                 self.logger.log("flatten_error", pair=f"{pair[0]}/{pair[1]}", error=str(exc))
 
+    def _pair_leg_symbols(self) -> set:
+        """Symbols currently owned by the pairs framework (must be preserved)."""
+        syms = set()
+        for pair, _ in self.bots:
+            syms.add(pair[0].upper())
+            syms.add(pair[1].upper())
+        return syms
+
+    def _flatten_non_pair_positions(self, reason: str) -> int:
+        """Close every Alpaca position NOT owned by a monday_session pair.
+
+        Sleeves (scalp, gap-fade, sector-rotation, factor-model, order-flow)
+        open positions independently and don't know about the pair overnight
+        design. Left alone, they carry naked single-name risk into the next
+        session — the Jul 7 -$684 gap-open trigger. This is the counterpart
+        to _flatten_all_positions but PRESERVES pair legs.
+        """
+        pair_syms = self._pair_leg_symbols()
+        closed = 0
+        try:
+            positions = self.client.get_positions()
+        except Exception as exc:
+            self.logger.log("sleeve_flatten_error", stage="list", error=str(exc))
+            return 0
+        for pos in positions:
+            sym = str(pos.get("symbol", "")).upper()
+            qty = float(pos.get("qty", 0) or 0)
+            if not sym or qty == 0 or sym in pair_syms:
+                continue
+            side_close = "sell" if qty > 0 else "buy"
+            try:
+                if not self.dry_run:
+                    self.client.submit_order(sym, side_close, int(abs(qty)))
+                closed += 1
+                self.logger.log("sleeve_flatten", symbol=sym, qty=qty, reason=reason)
+            except Exception as exc:
+                self.logger.log("sleeve_flatten_error", stage="close",
+                                symbol=sym, qty=qty, error=str(exc))
+        return closed
+
     def _overnight_risk_check(self, session_pnl: float) -> RiskDecision:
         """Decide whether to flatten the book before the close instead of holding overnight."""
         cfg = self.overnight_risk
@@ -409,6 +620,16 @@ class MultiPairSession:
         if cfg.hard_flatten and cur >= _hhmm_to_minutes(cfg.hard_flatten_after):
             return RiskDecision(flatten=True, block_entries=True,
                                 reason=f"hard flatten into close (>= {cfg.hard_flatten_after} ET)")
+
+        # Friday-only weekend flatten: go flat before the weekend regardless of
+        # P&L. Most large overnight gaps happen across the weekend (the Jun 23
+        # gap-down that breached the kill switch at the open), so we never carry
+        # the book over a Saturday/Sunday even when the day was green.
+        if (cfg.weekend_flatten and now.weekday() == 4  # 4 == Friday
+                and cur >= _hhmm_to_minutes(cfg.weekend_flatten_after)):
+            return RiskDecision(flatten=True, block_entries=True,
+                                reason=f"weekend flatten into Friday close "
+                                       f"(>= {cfg.weekend_flatten_after} ET)")
 
         # Only evaluate conditional flatten inside the end-of-day window.
         if cur < _hhmm_to_minutes(cfg.check_after):
@@ -439,9 +660,15 @@ class MultiPairSession:
         acc = self._snapshot_account()
         session_pnl = acc["equity"] - self._start_equity
         positions = self._snapshot_positions()
+        overnight_pnl = (
+            self._start_equity - self._prior_close_equity
+            if self._prior_close_equity is not None else None
+        )
         self.logger.log("session_end",
                         equity=acc["equity"],
                         session_pnl=session_pnl,
+                        overnight_pnl=overnight_pnl,
+                        prior_close_equity=self._prior_close_equity,
                         trades=self._trade_count,
                         positions=[p for p in positions if p["qty"] != 0])
 
@@ -450,6 +677,12 @@ class MultiPairSession:
         print("=" * 72)
         print(f"  Final equity:   ${acc['equity']:,.2f}")
         print(f"  Session P&L:    ${session_pnl:+.2f}")
+        if self._prior_close_equity is not None:
+            overnight_pnl = self._start_equity - self._prior_close_equity
+            total_day_pnl = acc["equity"] - self._prior_close_equity
+            print(f"  Overnight P&L:  ${overnight_pnl:+.2f}  "
+                  f"(prior close ${self._prior_close_equity:,.2f} -> open ${self._start_equity:,.2f})")
+            print(f"  Total day P&L:  ${total_day_pnl:+.2f}  (overnight + session)")
         print(f"  Trades placed:  {self._trade_count}")
         open_pos = [p for p in positions if p["qty"] != 0]
         if open_pos:
@@ -509,8 +742,20 @@ def main():
                         help="Circuit breaker threshold (e.g. 0.025 = 2.5%%)")
     parser.add_argument("--stop-loss", type=float, default=75.0,
                         help="Per-position stop-loss in dollars")
+    parser.add_argument("--max-holding-days", type=int, default=7,
+                        help="Close pair positions after this many calendar days (0 disables)")
     parser.add_argument("--daily-loss-limit", type=float, default=200.0,
                         help="Daily kill switch threshold")
+    parser.add_argument("--profit-lock-arm", type=float, default=0.0,
+                        help="Arm the trailing profit-lock once unrealized P&L exceeds this many "
+                             "dollars (default 0 = disabled). E.g. 50 = start tracking the peak "
+                             "once a position is up $50.")
+    parser.add_argument("--profit-lock-giveback", type=float, default=0.40,
+                        help="Exit when unrealized P&L gives back this fraction of its peak "
+                             "(default 0.40 = exit after losing 40%% of peak gain)")
+    parser.add_argument("--profit-lock-min-lock", type=float, default=0.0,
+                        help="Don't trigger the profit-lock unless this much profit is still locked "
+                             "(default 0 = always honor the giveback rule)")
     parser.add_argument("--no-regime", action="store_true",
                         help="Disable volatility-regime adaptive entry thresholds")
     parser.add_argument("--multi-timeframe", action="store_true",
@@ -519,6 +764,25 @@ def main():
     parser.add_argument("--zscore-override", type=float, default=2.0,
                         help="|z| threshold to override RL and enter on z-score direction alone "
                              "(default 2.0; set 0 to disable)")
+    parser.add_argument("--momentum-filter", action="store_true",
+                        help="Block pair entries that fight a strong market trend "
+                             "(SPY 5d move) or where leg-momentum is misaligned")
+    parser.add_argument("--momentum-lookback-days", type=int, default=5,
+                        help="Days for SPY/leg momentum calculation (default 5)")
+    parser.add_argument("--momentum-spy-threshold", type=float, default=0.02,
+                        help="|SPY return| above which to enforce trend alignment (default 0.02 = 2%%)")
+    parser.add_argument("--news-overlay", action="store_true",
+                        help="Enable the news structural-break guard: block opening (and exit) a "
+                             "pair when either leg has a live material catalyst (earnings/guidance/"
+                             "M&A/legal). Reads reports/news_signal_latest.csv. Default OFF.")
+    parser.add_argument("--no-news-exit", action="store_true",
+                        help="With --news-overlay, only gate NEW entries; do not exit an already-open "
+                             "pair when a catalyst appears (entry-only mode)")
+    parser.add_argument("--news-min-intensity", type=float, default=0.5,
+                        help="Minimum news-flow intensity on a leg before the catalyst gate fires "
+                             "(default 0.5; higher = only react to heavier news flow)")
+    parser.add_argument("--news-artifact", type=str, default=None,
+                        help="Path to the news signal CSV (default reports/news_signal_latest.csv)")
     parser.add_argument("--no-overnight-risk", action="store_true",
                         help="Disable end-of-day flatten-before-close risk rules")
     parser.add_argument("--overnight-flatten-pnl", type=float, default=-100.0,
@@ -529,6 +793,21 @@ def main():
                         help="Always flatten into the close regardless of P&L/vol")
     parser.add_argument("--hard-flatten-after", type=str, default="15:58",
                         help="ET HH:MM for hard flatten when --hard-flatten set (default 15:58)")
+    parser.add_argument("--no-weekend-flatten", action="store_true",
+                        help="Disable the Friday-only flatten-before-the-weekend rule "
+                             "(by default the book is always flattened into Friday's close to "
+                             "avoid weekend overnight gap risk)")
+    parser.add_argument("--weekend-flatten-after", type=str, default="15:55",
+                        help="ET HH:MM for the Friday weekend flatten (default 15:55)")
+    parser.add_argument("--no-weeknight-sleeve-flatten", action="store_true",
+                        help="Disable the Mon-Thu weeknight flatten of NON-PAIR (sleeve) "
+                             "positions. By default sleeve positions (scalp, gap-fade, sector-"
+                             "rotation, factor-model, order-flow) are flattened before every "
+                             "weeknight close because they carry unhedged single-name gap risk "
+                             "(this was the Jul 7 -$684 overnight blow-up). Pair legs are always "
+                             "preserved.")
+    parser.add_argument("--weeknight-sleeve-flatten-after", type=str, default="15:50",
+                        help="ET HH:MM for the Mon-Thu sleeve flatten (default 15:50)")
     args = parser.parse_args()
 
     if args.pairs:
@@ -560,7 +839,11 @@ def main():
         market_halt_move=max(0.0, args.breaker_move - 0.005),
         market_flatten_move=args.breaker_move,
         stop_loss_dollars=args.stop_loss,
+        max_holding_days=max(0, args.max_holding_days),
         daily_loss_limit=args.daily_loss_limit,
+        profit_lock_arm_dollars=args.profit_lock_arm,
+        profit_lock_giveback_pct=args.profit_lock_giveback,
+        profit_lock_min_lock_dollars=args.profit_lock_min_lock,
     )
 
     overnight_risk = OvernightRiskConfig(
@@ -569,6 +852,10 @@ def main():
         pnl_flatten_threshold=args.overnight_flatten_pnl,
         hard_flatten=args.hard_flatten,
         hard_flatten_after=args.hard_flatten_after,
+        weekend_flatten=not args.no_weekend_flatten,
+        weekend_flatten_after=args.weekend_flatten_after,
+        weeknight_sleeve_flatten=not args.no_weeknight_sleeve_flatten,
+        weeknight_sleeve_flatten_after=args.weeknight_sleeve_flatten_after,
     )
 
     session = MultiPairSession(
@@ -583,6 +870,13 @@ def main():
         use_multi_timeframe=args.multi_timeframe,
         overnight_risk=overnight_risk,
         zscore_override_threshold=args.zscore_override,
+        use_momentum_filter=args.momentum_filter,
+        momentum_lookback_days=args.momentum_lookback_days,
+        momentum_spy_block_threshold=args.momentum_spy_threshold,
+        use_news_overlay=args.news_overlay,
+        news_artifact_path=args.news_artifact,
+        news_exit_on_catalyst=not args.no_news_exit,
+        news_min_intensity=args.news_min_intensity,
     )
 
     if args.no_wait:

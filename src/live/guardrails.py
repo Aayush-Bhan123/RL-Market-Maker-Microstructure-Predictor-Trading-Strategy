@@ -23,6 +23,7 @@ in back-test simulations (driven by close-to-close numbers).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from typing import List, Optional
 
 
@@ -50,6 +51,8 @@ class GuardrailConfig:
     stop_loss_dollars: float = 75.0
     # ...or more than this fraction of its notional, whichever triggers first.
     stop_loss_pct: float = 0.08               # 8%
+    # Exit stale mean-reversion positions even when their dollar loss is modest.
+    max_holding_days: int = 7
 
     # --- Layer 4: daily portfolio loss kill switch --------------------------
     daily_loss_limit: float = 200.0           # halt + flatten for the day
@@ -65,6 +68,17 @@ class GuardrailConfig:
     # stop-loss bleeds the full amount.
     trend_exit_cycles: int = 3
     trend_exit_min_zscore: float = 2.0
+
+    # --- Layer 6: profit-lock / trailing high-water stop --------------------
+    # The original exit logic only fires when the spread reverts (|z|<0.5),
+    # which can mean watching $400 of unrealized gains evaporate while waiting
+    # for the model exit. Once unrealized P&L exceeds `profit_lock_arm_dollars`
+    # we start tracking the position's peak P&L and bail out if it gives back
+    # `profit_lock_giveback_pct` of that peak (e.g. peak $400, giveback 50%,
+    # exit at $200). Setting `profit_lock_arm_dollars = 0` disables the layer.
+    profit_lock_arm_dollars: float = 0.0      # 0 = OFF; set e.g. 50 to enable
+    profit_lock_giveback_pct: float = 0.40    # exit after giving back 40% of peak
+    profit_lock_min_lock_dollars: float = 0.0 # never exit if locked profit < this
 
 
 @dataclass
@@ -92,6 +106,8 @@ class TradingGuardrails:
         self._active_reference: Optional[str] = None
         # Recent z-scores of the open position, for trend-day detection.
         self._zscore_history: List[float] = []
+        # Peak unrealized P&L for the currently-open position (profit lock).
+        self._peak_unrealized: float = 0.0
 
     # ------------------------------------------------------------------ utils
     def market_daily_move(self) -> Optional[float]:
@@ -144,6 +160,7 @@ class TradingGuardrails:
         self._halted_for_day = False
         self._halt_reason = None
         self._zscore_history = []
+        self._peak_unrealized = 0.0
 
     # --------------------------------------------------------------- layer 4
     def update_daily_pnl(self, daily_pnl: float) -> bool:
@@ -174,6 +191,60 @@ class TradingGuardrails:
                 return (
                     f"stop-loss: {pct*100:+.1f}% <= -{cfg.stop_loss_pct*100:.1f}%"
                 )
+        return None
+
+    def max_holding_period_hit(
+        self,
+        opened_on: str,
+        as_of: Optional[str] = None,
+    ) -> Optional[str]:
+        """Return an exit reason once a position reaches its calendar-day limit."""
+        if self.config.max_holding_days <= 0:
+            return None
+        try:
+            opened = date.fromisoformat(opened_on)
+            current = date.fromisoformat(as_of) if as_of else date.today()
+        except (TypeError, ValueError):
+            return None
+        age_days = (current - opened).days
+        if age_days >= self.config.max_holding_days:
+            return (
+                f"max-hold: {age_days}d >= {self.config.max_holding_days}d "
+                f"(opened {opened_on})"
+            )
+        return None
+
+    # --------------------------------------------------------------- layer 6
+    def check_profit_lock(self, unrealized_pl: float, position_side: str) -> Optional[str]:
+        """Trailing high-water stop on unrealized P&L.
+
+        Tracks the peak unrealized P&L of the currently-open position. Once
+        the peak has exceeded ``profit_lock_arm_dollars`` we exit if P&L
+        retraces by ``profit_lock_giveback_pct`` from that peak. This is what
+        would have locked in the $460 morning spike on a $159 close.
+
+        Set ``profit_lock_arm_dollars`` to 0 to disable.
+        """
+        cfg = self.config
+        if cfg.profit_lock_arm_dollars <= 0:
+            return None
+        if position_side not in ("long", "short"):
+            # Reset between positions so a new trade starts fresh.
+            self._peak_unrealized = 0.0
+            return None
+        # Track the high-water mark for THIS position.
+        if unrealized_pl > self._peak_unrealized:
+            self._peak_unrealized = float(unrealized_pl)
+        peak = self._peak_unrealized
+        if peak < cfg.profit_lock_arm_dollars:
+            return None  # not yet armed
+        giveback = peak - unrealized_pl
+        threshold = peak * cfg.profit_lock_giveback_pct
+        if giveback >= threshold and unrealized_pl >= cfg.profit_lock_min_lock_dollars:
+            return (
+                f"profit-lock: peak {peak:+.2f} -> now {unrealized_pl:+.2f} "
+                f"(gave back {giveback:.2f}, threshold {threshold:.2f})"
+            )
         return None
 
     # --------------------------------------------------------------- layer 5

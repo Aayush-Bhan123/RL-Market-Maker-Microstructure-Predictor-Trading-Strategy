@@ -1,0 +1,1005 @@
+
+
+#################### MES  (1820 sessions 2019-05-06..2026-07-24) ####################
+
+====================================================================
+MES rth_orb   [optimistic costs]  (1807 trades)
+====================================================================
+  Hit rate (net):         46.2%
+  Avg net / trade:       $   +2.85   (+1.86 gross bps)
+  Median net / trade:    $  -19.99
+  Total net:             $  +5148.69  over 1807 trade-days
+  Account Sharpe (ann):  +0.45
+  Profit factor (gross): 1.10
+  Exit mix: {'stop': 756, 'eod': 573, 'target': 478}
+  --- overfit / concentration checks ---
+  Top-5 days =  21.8% of total net ($+1123 of $+5149)
+  Sharpe excl. top-5 days: +0.35   <-- edge is outlier-driven
+  --- per-year (walk-forward) ---
+    2019: n= 166  net=$     +272  avg=$  +1.64  hit=  48%
+    2020: n= 249  net=$     +788  avg=$  +3.17  hit=  44%
+    2021: n= 250  net=$    +2465  avg=$  +9.86  hit=  51%
+    2022: n= 250  net=$     -167  avg=$  -0.67  hit=  41%
+    2023: n= 250  net=$     -300  avg=$  -1.20  hit=  43%
+    2024: n= 252  net=$     +652  avg=$  +2.59  hit=  46%
+    2025: n= 250  net=$     +889  avg=$  +3.56  hit=  48%
+    2026: n= 140  net=$     +550  avg=$  +3.93  hit=  49%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-06..2023-09-05  avg=$  +1.92  hit=  45%  total=$   +2081
+    TEST  2023-09-06..2026-07-24  avg=$  +4.24  hit=  48%  total=$   +3068   
+
+====================================================================
+MES rth_orb   [realistic costs]  (1807 trades)
+====================================================================
+  Hit rate (net):         45.5%
+  Avg net / trade:       $   +0.35   (+1.86 gross bps)
+  Median net / trade:    $  -22.49
+  Total net:             $   +631.19  over 1807 trade-days
+  Account Sharpe (ann):  +0.06
+  Profit factor (gross): 1.10
+  Exit mix: {'stop': 756, 'eod': 573, 'target': 478}
+  --- overfit / concentration checks ---
+  Top-5 days = 175.9% of total net ($+1110 of $+631)
+  Sharpe excl. top-5 days: -0.04   <-- edge is outlier-driven
+  --- per-year (walk-forward) ---
+    2019: n= 166  net=$     -143  avg=$  -0.86  hit=  47%
+    2020: n= 249  net=$     +166  avg=$  +0.67  hit=  43%
+    2021: n= 250  net=$    +1840  avg=$  +7.36  hit=  49%
+    2022: n= 250  net=$     -792  avg=$  -3.17  hit=  41%
+    2023: n= 250  net=$     -925  avg=$  -3.70  hit=  43%
+    2024: n= 252  net=$      +22  avg=$  +0.09  hit=  46%
+    2025: n= 250  net=$     +264  avg=$  +1.06  hit=  48%
+    2026: n= 140  net=$     +200  avg=$  +1.43  hit=  49%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-06..2023-09-05  avg=$  -0.58  hit=  44%  total=$    -629
+    TEST  2023-09-06..2026-07-24  avg=$  +1.74  hit=  47%  total=$   +1261   
+
+====================================================================
+MES rth_orb   [pessimistic costs]  (1807 trades)
+====================================================================
+  Hit rate (net):         44.5%
+  Avg net / trade:       $   -2.15   (+1.86 gross bps)
+  Median net / trade:    $  -24.99
+  Total net:             $  -3886.31  over 1807 trade-days
+  Account Sharpe (ann):  -0.34
+  Profit factor (gross): 1.10
+  Exit mix: {'stop': 756, 'eod': 573, 'target': 478}
+  --- overfit / concentration checks ---
+  Top-5 days = -28.2% of total net ($+1098 of $-3886)
+  Sharpe excl. top-5 days: -0.44   
+  --- per-year (walk-forward) ---
+    2019: n= 166  net=$     -558  avg=$  -3.36  hit=  46%
+    2020: n= 249  net=$     -457  avg=$  -1.83  hit=  43%
+    2021: n= 250  net=$    +1215  avg=$  +4.86  hit=  47%
+    2022: n= 250  net=$    -1417  avg=$  -5.67  hit=  41%
+    2023: n= 250  net=$    -1550  avg=$  -6.20  hit=  42%
+    2024: n= 252  net=$     -608  avg=$  -2.41  hit=  45%
+    2025: n= 250  net=$     -361  avg=$  -1.44  hit=  46%
+    2026: n= 140  net=$     -150  avg=$  -1.07  hit=  49%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-06..2023-09-05  avg=$  -3.08  hit=  43%  total=$   -3339
+    TEST  2023-09-06..2026-07-24  avg=$  -0.76  hit=  46%  total=$    -547   <-- OOS avg negative
+
+====================================================================
+MES globex_orb   [optimistic costs]  (1814 trades)
+====================================================================
+  Hit rate (net):         43.8%
+  Avg net / trade:       $   -4.27   (-1.63 gross bps)
+  Median net / trade:    $  -18.74
+  Total net:             $  -7748.29  over 1814 trade-days
+  Account Sharpe (ann):  -0.76
+  Profit factor (gross): 0.92
+  Exit mix: {'eod': 795, 'stop': 690, 'target': 329}
+  --- overfit / concentration checks ---
+  Top-5 days = -14.5% of total net ($+1124 of $-7748)
+  Sharpe excl. top-5 days: -0.88   
+  --- per-year (walk-forward) ---
+    2019: n= 167  net=$    -1534  avg=$  -9.18  hit=  41%
+    2020: n= 251  net=$    -1868  avg=$  -7.44  hit=  39%
+    2021: n= 253  net=$      +56  avg=$  +0.22  hit=  46%
+    2022: n= 249  net=$    -1936  avg=$  -7.78  hit=  37%
+    2023: n= 251  net=$     +525  avg=$  +2.09  hit=  46%
+    2024: n= 252  net=$     -888  avg=$  -3.52  hit=  50%
+    2025: n= 250  net=$     -451  avg=$  -1.80  hit=  48%
+    2026: n= 141  net=$    -1652  avg=$ -11.72  hit=  42%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-06..2023-08-31  avg=$  -4.75  hit=  42%  total=$   -5165
+    TEST  2023-09-01..2026-07-24  avg=$  -3.56  hit=  47%  total=$   -2583   <-- OOS avg negative
+
+====================================================================
+MES globex_orb   [realistic costs]  (1814 trades)
+====================================================================
+  Hit rate (net):         43.0%
+  Avg net / trade:       $   -6.77   (-1.63 gross bps)
+  Median net / trade:    $  -21.24
+  Total net:             $ -12283.29  over 1814 trade-days
+  Account Sharpe (ann):  -1.20
+  Profit factor (gross): 0.92
+  Exit mix: {'eod': 795, 'stop': 690, 'target': 329}
+  --- overfit / concentration checks ---
+  Top-5 days =  -9.0% of total net ($+1112 of $-12283)
+  Sharpe excl. top-5 days: -1.33   
+  --- per-year (walk-forward) ---
+    2019: n= 167  net=$    -1951  avg=$ -11.68  hit=  39%
+    2020: n= 251  net=$    -2496  avg=$  -9.94  hit=  39%
+    2021: n= 253  net=$     -576  avg=$  -2.28  hit=  45%
+    2022: n= 249  net=$    -2559  avg=$ -10.28  hit=  37%
+    2023: n= 251  net=$     -103  avg=$  -0.41  hit=  45%
+    2024: n= 252  net=$    -1518  avg=$  -6.02  hit=  48%
+    2025: n= 250  net=$    -1076  avg=$  -4.30  hit=  47%
+    2026: n= 141  net=$    -2005  avg=$ -14.22  hit=  42%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-06..2023-08-31  avg=$  -7.25  hit=  41%  total=$   -7885
+    TEST  2023-09-01..2026-07-24  avg=$  -6.06  hit=  46%  total=$   -4398   <-- OOS avg negative
+
+====================================================================
+MES globex_orb   [pessimistic costs]  (1814 trades)
+====================================================================
+  Hit rate (net):         41.7%
+  Avg net / trade:       $   -9.27   (-1.63 gross bps)
+  Median net / trade:    $  -23.74
+  Total net:             $ -16818.29  over 1814 trade-days
+  Account Sharpe (ann):  -1.65
+  Profit factor (gross): 0.92
+  Exit mix: {'eod': 795, 'stop': 690, 'target': 329}
+  --- overfit / concentration checks ---
+  Top-5 days =  -6.5% of total net ($+1099 of $-16818)
+  Sharpe excl. top-5 days: -1.77   
+  --- per-year (walk-forward) ---
+    2019: n= 167  net=$    -2369  avg=$ -14.18  hit=  36%
+    2020: n= 251  net=$    -3123  avg=$ -12.44  hit=  39%
+    2021: n= 253  net=$    -1209  avg=$  -4.78  hit=  43%
+    2022: n= 249  net=$    -3181  avg=$ -12.78  hit=  37%
+    2023: n= 251  net=$     -730  avg=$  -2.91  hit=  44%
+    2024: n= 252  net=$    -2148  avg=$  -8.52  hit=  46%
+    2025: n= 250  net=$    -1701  avg=$  -6.80  hit=  47%
+    2026: n= 141  net=$    -2357  avg=$ -16.72  hit=  40%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-06..2023-08-31  avg=$  -9.75  hit=  40%  total=$  -10605
+    TEST  2023-09-01..2026-07-24  avg=$  -8.56  hit=  45%  total=$   -6213   <-- OOS avg negative
+
+====================================================================
+MES rth_vwap   [optimistic costs]  (1740 trades)
+====================================================================
+  Hit rate (net):         44.4%
+  Avg net / trade:       $   -0.67   (+0.16 gross bps)
+  Median net / trade:    $  -22.49
+  Total net:             $  -1161.78  over 1740 trade-days
+  Account Sharpe (ann):  -0.10
+  Profit factor (gross): 1.01
+  Exit mix: {'stop': 724, 'eod': 583, 'target': 433}
+  --- overfit / concentration checks ---
+  Top-5 days = -97.2% of total net ($+1129 of $-1162)
+  Sharpe excl. top-5 days: -0.21   
+  --- per-year (walk-forward) ---
+    2019: n= 161  net=$     -334  avg=$  -2.07  hit=  47%
+    2020: n= 246  net=$      +53  avg=$  +0.22  hit=  44%
+    2021: n= 234  net=$     -454  avg=$  -1.94  hit=  46%
+    2022: n= 241  net=$    -1634  avg=$  -6.78  hit=  37%
+    2023: n= 243  net=$     +217  avg=$  +0.89  hit=  46%
+    2024: n= 244  net=$    +1467  avg=$  +6.01  hit=  47%
+    2025: n= 236  net=$     -785  avg=$  -3.33  hit=  46%
+    2026: n= 135  net=$     +308  avg=$  +2.28  hit=  43%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-06..2023-09-05  avg=$  -2.45  hit=  43%  total=$   -2559
+    TEST  2023-09-06..2026-07-24  avg=$  +2.01  hit=  46%  total=$   +1397   
+
+====================================================================
+MES rth_vwap   [realistic costs]  (1740 trades)
+====================================================================
+  Hit rate (net):         43.7%
+  Avg net / trade:       $   -3.17   (+0.16 gross bps)
+  Median net / trade:    $  -24.99
+  Total net:             $  -5511.78  over 1740 trade-days
+  Account Sharpe (ann):  -0.50
+  Profit factor (gross): 1.01
+  Exit mix: {'stop': 724, 'eod': 583, 'target': 433}
+  --- overfit / concentration checks ---
+  Top-5 days = -20.3% of total net ($+1117 of $-5512)
+  Sharpe excl. top-5 days: -0.60   
+  --- per-year (walk-forward) ---
+    2019: n= 161  net=$     -736  avg=$  -4.57  hit=  45%
+    2020: n= 246  net=$     -562  avg=$  -2.28  hit=  43%
+    2021: n= 234  net=$    -1039  avg=$  -4.44  hit=  45%
+    2022: n= 241  net=$    -2236  avg=$  -9.28  hit=  37%
+    2023: n= 243  net=$     -391  avg=$  -1.61  hit=  45%
+    2024: n= 244  net=$     +857  avg=$  +3.51  hit=  46%
+    2025: n= 236  net=$    -1375  avg=$  -5.83  hit=  46%
+    2026: n= 135  net=$      -30  avg=$  -0.22  hit=  42%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-06..2023-09-05  avg=$  -4.95  hit=  42%  total=$   -5169
+    TEST  2023-09-06..2026-07-24  avg=$  -0.49  hit=  46%  total=$    -343   <-- OOS avg negative
+
+====================================================================
+MES rth_vwap   [pessimistic costs]  (1740 trades)
+====================================================================
+  Hit rate (net):         43.2%
+  Avg net / trade:       $   -5.67   (+0.16 gross bps)
+  Median net / trade:    $  -27.49
+  Total net:             $  -9861.78  over 1740 trade-days
+  Account Sharpe (ann):  -0.89
+  Profit factor (gross): 1.01
+  Exit mix: {'stop': 724, 'eod': 583, 'target': 433}
+  --- overfit / concentration checks ---
+  Top-5 days = -11.2% of total net ($+1104 of $-9862)
+  Sharpe excl. top-5 days: -1.00   
+  --- per-year (walk-forward) ---
+    2019: n= 161  net=$    -1139  avg=$  -7.07  hit=  43%
+    2020: n= 246  net=$    -1177  avg=$  -4.78  hit=  43%
+    2021: n= 234  net=$    -1624  avg=$  -6.94  hit=  44%
+    2022: n= 241  net=$    -2839  avg=$ -11.78  hit=  37%
+    2023: n= 243  net=$     -998  avg=$  -4.11  hit=  45%
+    2024: n= 244  net=$     +247  avg=$  +1.01  hit=  46%
+    2025: n= 236  net=$    -1965  avg=$  -8.33  hit=  45%
+    2026: n= 135  net=$     -367  avg=$  -2.72  hit=  42%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-06..2023-09-05  avg=$  -7.45  hit=  42%  total=$   -7779
+    TEST  2023-09-06..2026-07-24  avg=$  -2.99  hit=  45%  total=$   -2083   <-- OOS avg negative
+
+
+#################### ES  (2347 sessions 2017-04-03..2026-07-24) ####################
+
+====================================================================
+ES rth_orb   [optimistic costs]  (2330 trades)
+====================================================================
+  Hit rate (net):         45.2%
+  Avg net / trade:       $  +22.76   (+1.31 gross bps)
+  Median net / trade:    $ -142.00
+  Total net:             $ +53038.00  over 2330 trade-days
+  Account Sharpe (ann):  +0.39
+  Profit factor (gross): 1.07
+  Exit mix: {'stop': 920, 'eod': 836, 'target': 574}
+  --- overfit / concentration checks ---
+  Top-5 days =  21.2% of total net ($+11266 of $+53038)
+  Sharpe excl. top-5 days: +0.31   <-- edge is outlier-driven
+  --- per-year (walk-forward) ---
+    2017: n= 188  net=$    -3107  avg=$ -16.52  hit=  44%
+    2018: n= 251  net=$    +2339  avg=$  +9.32  hit=  43%
+    2019: n= 251  net=$    +3520  avg=$ +14.03  hit=  47%
+    2020: n= 249  net=$    +8041  avg=$ +32.29  hit=  44%
+    2021: n= 249  net=$   +26306  avg=$+105.65  hit=  50%
+    2022: n= 250  net=$      +85  avg=$  +0.34  hit=  41%
+    2023: n= 250  net=$    -2420  avg=$  -9.68  hit=  42%
+    2024: n= 252  net=$    +6690  avg=$ +26.55  hit=  45%
+    2025: n= 250  net=$    +8624  avg=$ +34.50  hit=  48%
+    2026: n= 140  net=$    +2959  avg=$ +21.14  hit=  49%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-11-02  avg=$ +22.18  hit=  45%  total=$  +31011
+    TEST  2022-11-03..2026-07-24  avg=$ +23.63  hit=  46%  total=$  +22027   
+
+====================================================================
+ES rth_orb   [realistic costs]  (2330 trades)
+====================================================================
+  Hit rate (net):         44.5%
+  Avg net / trade:       $   -2.24   (+1.31 gross bps)
+  Median net / trade:    $ -167.00
+  Total net:             $  -5212.00  over 2330 trade-days
+  Account Sharpe (ann):  -0.04
+  Profit factor (gross): 1.07
+  Exit mix: {'stop': 920, 'eod': 836, 'target': 574}
+  --- overfit / concentration checks ---
+  Top-5 days = -213.8% of total net ($+11141 of $-5212)
+  Sharpe excl. top-5 days: -0.12   
+  --- per-year (walk-forward) ---
+    2017: n= 188  net=$    -7807  avg=$ -41.52  hit=  40%
+    2018: n= 251  net=$    -3936  avg=$ -15.68  hit=  42%
+    2019: n= 251  net=$    -2755  avg=$ -10.97  hit=  47%
+    2020: n= 249  net=$    +1816  avg=$  +7.29  hit=  43%
+    2021: n= 249  net=$   +20081  avg=$ +80.65  hit=  49%
+    2022: n= 250  net=$    -6165  avg=$ -24.66  hit=  41%
+    2023: n= 250  net=$    -8670  avg=$ -34.68  hit=  42%
+    2024: n= 252  net=$     +390  avg=$  +1.55  hit=  45%
+    2025: n= 250  net=$    +2374  avg=$  +9.50  hit=  47%
+    2026: n= 140  net=$     -541  avg=$  -3.86  hit=  49%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-11-02  avg=$  -2.82  hit=  44%  total=$   -3939
+    TEST  2022-11-03..2026-07-24  avg=$  -1.37  hit=  46%  total=$   -1273   <-- OOS avg negative
+
+====================================================================
+ES rth_orb   [pessimistic costs]  (2330 trades)
+====================================================================
+  Hit rate (net):         43.3%
+  Avg net / trade:       $  -27.24   (+1.31 gross bps)
+  Median net / trade:    $ -192.00
+  Total net:             $ -63462.00  over 2330 trade-days
+  Account Sharpe (ann):  -0.47
+  Profit factor (gross): 1.07
+  Exit mix: {'stop': 920, 'eod': 836, 'target': 574}
+  --- overfit / concentration checks ---
+  Top-5 days = -17.4% of total net ($+11016 of $-63462)
+  Sharpe excl. top-5 days: -0.56   
+  --- per-year (walk-forward) ---
+    2017: n= 188  net=$   -12507  avg=$ -66.52  hit=  37%
+    2018: n= 251  net=$   -10211  avg=$ -40.68  hit=  40%
+    2019: n= 251  net=$    -9030  avg=$ -35.97  hit=  45%
+    2020: n= 249  net=$    -4409  avg=$ -17.71  hit=  43%
+    2021: n= 249  net=$   +13856  avg=$ +55.65  hit=  47%
+    2022: n= 250  net=$   -12415  avg=$ -49.66  hit=  41%
+    2023: n= 250  net=$   -14920  avg=$ -59.68  hit=  42%
+    2024: n= 252  net=$    -5910  avg=$ -23.45  hit=  44%
+    2025: n= 250  net=$    -3876  avg=$ -15.50  hit=  46%
+    2026: n= 140  net=$    -4041  avg=$ -28.86  hit=  48%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-11-02  avg=$ -27.82  hit=  42%  total=$  -38889
+    TEST  2022-11-03..2026-07-24  avg=$ -26.37  hit=  45%  total=$  -24573   <-- OOS avg negative
+
+====================================================================
+ES globex_orb   [optimistic costs]  (2337 trades)
+====================================================================
+  Hit rate (net):         44.1%
+  Avg net / trade:       $  -35.28   (-1.76 gross bps)
+  Median net / trade:    $ -129.50
+  Total net:             $ -82440.27  over 2337 trade-days
+  Account Sharpe (ann):  -0.69
+  Profit factor (gross): 0.91
+  Exit mix: {'eod': 1123, 'stop': 832, 'target': 382}
+  --- overfit / concentration checks ---
+  Top-5 days = -13.7% of total net ($+11280 of $-82440)
+  Sharpe excl. top-5 days: -0.79   
+  --- per-year (walk-forward) ---
+    2017: n= 187  net=$    +1413  avg=$  +7.56  hit=  51%
+    2018: n= 249  net=$   -12617  avg=$ -50.67  hit=  44%
+    2019: n= 252  net=$   -23682  avg=$ -93.97  hit=  40%
+    2020: n= 251  net=$   -18610  avg=$ -74.14  hit=  39%
+    2021: n= 253  net=$    +5576  avg=$ +22.04  hit=  46%
+    2022: n= 251  net=$   -10225  avg=$ -40.74  hit=  39%
+    2023: n= 251  net=$    +7503  avg=$ +29.89  hit=  45%
+    2024: n= 252  net=$    -7150  avg=$ -28.37  hit=  48%
+    2025: n= 250  net=$    -6335  avg=$ -25.34  hit=  47%
+    2026: n= 141  net=$   -18314  avg=$-129.89  hit=  41%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-11-01  avg=$ -32.23  hit=  44%  total=$  -45185
+    TEST  2022-11-02..2026-07-24  avg=$ -39.85  hit=  45%  total=$  -37256   <-- OOS avg negative
+
+====================================================================
+ES globex_orb   [realistic costs]  (2337 trades)
+====================================================================
+  Hit rate (net):         42.8%
+  Avg net / trade:       $  -60.28   (-1.76 gross bps)
+  Median net / trade:    $ -154.50
+  Total net:             $-140865.27  over 2337 trade-days
+  Account Sharpe (ann):  -1.17
+  Profit factor (gross): 0.91
+  Exit mix: {'eod': 1123, 'stop': 832, 'target': 382}
+  --- overfit / concentration checks ---
+  Top-5 days =  -7.9% of total net ($+11155 of $-140865)
+  Sharpe excl. top-5 days: -1.28   
+  --- per-year (walk-forward) ---
+    2017: n= 187  net=$    -3262  avg=$ -17.44  hit=  47%
+    2018: n= 249  net=$   -18842  avg=$ -75.67  hit=  42%
+    2019: n= 252  net=$   -29982  avg=$-118.97  hit=  38%
+    2020: n= 251  net=$   -24885  avg=$ -99.14  hit=  38%
+    2021: n= 253  net=$     -749  avg=$  -2.96  hit=  45%
+    2022: n= 251  net=$   -16500  avg=$ -65.74  hit=  39%
+    2023: n= 251  net=$    +1228  avg=$  +4.89  hit=  44%
+    2024: n= 252  net=$   -13450  avg=$ -53.37  hit=  48%
+    2025: n= 250  net=$   -12585  avg=$ -50.34  hit=  46%
+    2026: n= 141  net=$   -21839  avg=$-154.89  hit=  41%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-11-01  avg=$ -57.23  hit=  42%  total=$  -80235
+    TEST  2022-11-02..2026-07-24  avg=$ -64.85  hit=  44%  total=$  -60631   <-- OOS avg negative
+
+====================================================================
+ES globex_orb   [pessimistic costs]  (2337 trades)
+====================================================================
+  Hit rate (net):         41.1%
+  Avg net / trade:       $  -85.28   (-1.76 gross bps)
+  Median net / trade:    $ -179.50
+  Total net:             $-199290.27  over 2337 trade-days
+  Account Sharpe (ann):  -1.66
+  Profit factor (gross): 0.91
+  Exit mix: {'eod': 1123, 'stop': 832, 'target': 382}
+  --- overfit / concentration checks ---
+  Top-5 days =  -5.5% of total net ($+11030 of $-199290)
+  Sharpe excl. top-5 days: -1.77   
+  --- per-year (walk-forward) ---
+    2017: n= 187  net=$    -7937  avg=$ -42.44  hit=  43%
+    2018: n= 249  net=$   -25067  avg=$-100.67  hit=  40%
+    2019: n= 252  net=$   -36282  avg=$-143.97  hit=  35%
+    2020: n= 251  net=$   -31160  avg=$-124.14  hit=  37%
+    2021: n= 253  net=$    -7074  avg=$ -27.96  hit=  43%
+    2022: n= 251  net=$   -22775  avg=$ -90.74  hit=  38%
+    2023: n= 251  net=$    -5047  avg=$ -20.11  hit=  44%
+    2024: n= 252  net=$   -19750  avg=$ -78.37  hit=  46%
+    2025: n= 250  net=$   -18835  avg=$ -75.34  hit=  45%
+    2026: n= 141  net=$   -25364  avg=$-179.89  hit=  40%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-11-01  avg=$ -82.23  hit=  40%  total=$ -115285
+    TEST  2022-11-02..2026-07-24  avg=$ -89.85  hit=  43%  total=$  -84006   <-- OOS avg negative
+
+====================================================================
+ES rth_vwap   [optimistic costs]  (2241 trades)
+====================================================================
+  Hit rate (net):         45.5%
+  Avg net / trade:       $   +4.24   (+0.34 gross bps)
+  Median net / trade:    $ -117.00
+  Total net:             $  +9497.83  over 2241 trade-days
+  Account Sharpe (ann):  +0.07
+  Profit factor (gross): 1.02
+  Exit mix: {'stop': 866, 'eod': 864, 'target': 511}
+  --- overfit / concentration checks ---
+  Top-5 days = 119.3% of total net ($+11331 of $+9498)
+  Sharpe excl. top-5 days: -0.01   <-- edge is outlier-driven
+  --- per-year (walk-forward) ---
+    2017: n= 183  net=$      +17  avg=$  +0.09  hit=  51%
+    2018: n= 242  net=$    -9357  avg=$ -38.66  hit=  43%
+    2019: n= 242  net=$    -1946  avg=$  -8.04  hit=  48%
+    2020: n= 246  net=$    +9305  avg=$ +37.83  hit=  46%
+    2021: n= 233  net=$    -2334  avg=$ -10.02  hit=  46%
+    2022: n= 240  net=$    -4559  avg=$ -18.99  hit=  39%
+    2023: n= 242  net=$    +3827  avg=$ +15.81  hit=  47%
+    2024: n= 242  net=$   +16036  avg=$ +66.27  hit=  48%
+    2025: n= 236  net=$    -5157  avg=$ -21.85  hit=  45%
+    2026: n= 135  net=$    +3665  avg=$ +27.14  hit=  43%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-10-27  avg=$ -11.05  hit=  45%  total=$  -14849
+    TEST  2022-10-28..2026-07-24  avg=$ +27.14  hit=  46%  total=$  +24347   
+
+====================================================================
+ES rth_vwap   [realistic costs]  (2241 trades)
+====================================================================
+  Hit rate (net):         44.8%
+  Avg net / trade:       $  -20.76   (+0.34 gross bps)
+  Median net / trade:    $ -142.00
+  Total net:             $ -46527.17  over 2241 trade-days
+  Account Sharpe (ann):  -0.36
+  Profit factor (gross): 1.02
+  Exit mix: {'stop': 866, 'eod': 864, 'target': 511}
+  --- overfit / concentration checks ---
+  Top-5 days = -24.1% of total net ($+11206 of $-46527)
+  Sharpe excl. top-5 days: -0.45   
+  --- per-year (walk-forward) ---
+    2017: n= 183  net=$    -4558  avg=$ -24.91  hit=  48%
+    2018: n= 242  net=$   -15407  avg=$ -63.66  hit=  43%
+    2019: n= 242  net=$    -7996  avg=$ -33.04  hit=  47%
+    2020: n= 246  net=$    +3155  avg=$ +12.83  hit=  45%
+    2021: n= 233  net=$    -8159  avg=$ -35.02  hit=  45%
+    2022: n= 240  net=$   -10559  avg=$ -43.99  hit=  39%
+    2023: n= 242  net=$    -2223  avg=$  -9.19  hit=  46%
+    2024: n= 242  net=$    +9986  avg=$ +41.27  hit=  47%
+    2025: n= 236  net=$   -11057  avg=$ -46.85  hit=  45%
+    2026: n= 135  net=$     +290  avg=$  +2.14  hit=  42%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-10-27  avg=$ -36.05  hit=  44%  total=$  -48449
+    TEST  2022-10-28..2026-07-24  avg=$  +2.14  hit=  46%  total=$   +1922   
+
+====================================================================
+ES rth_vwap   [pessimistic costs]  (2241 trades)
+====================================================================
+  Hit rate (net):         43.4%
+  Avg net / trade:       $  -45.76   (+0.34 gross bps)
+  Median net / trade:    $ -167.00
+  Total net:             $-102552.17  over 2241 trade-days
+  Account Sharpe (ann):  -0.79
+  Profit factor (gross): 1.02
+  Exit mix: {'stop': 866, 'eod': 864, 'target': 511}
+  --- overfit / concentration checks ---
+  Top-5 days = -10.8% of total net ($+11081 of $-102552)
+  Sharpe excl. top-5 days: -0.88   
+  --- per-year (walk-forward) ---
+    2017: n= 183  net=$    -9133  avg=$ -49.91  hit=  41%
+    2018: n= 242  net=$   -21457  avg=$ -88.66  hit=  40%
+    2019: n= 242  net=$   -14046  avg=$ -58.04  hit=  45%
+    2020: n= 246  net=$    -2995  avg=$ -12.17  hit=  44%
+    2021: n= 233  net=$   -13984  avg=$ -60.02  hit=  44%
+    2022: n= 240  net=$   -16559  avg=$ -68.99  hit=  39%
+    2023: n= 242  net=$    -8273  avg=$ -34.19  hit=  45%
+    2024: n= 242  net=$    +3936  avg=$ +16.27  hit=  46%
+    2025: n= 236  net=$   -16957  avg=$ -71.85  hit=  45%
+    2026: n= 135  net=$    -3085  avg=$ -22.86  hit=  42%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-10-27  avg=$ -61.05  hit=  42%  total=$  -82049
+    TEST  2022-10-28..2026-07-24  avg=$ -22.86  hit=  45%  total=$  -20503   <-- OOS avg negative
+
+
+#################### MNQ  (1820 sessions 2019-05-06..2026-07-24) ####################
+
+====================================================================
+MNQ rth_orb   [optimistic costs]  (1808 trades)
+====================================================================
+  Hit rate (net):         46.0%
+  Avg net / trade:       $   +8.09   (+3.11 gross bps)
+  Median net / trade:    $  -59.53
+  Total net:             $ +14632.95  over 1808 trade-days
+  Account Sharpe (ann):  +0.83
+  Profit factor (gross): 1.15
+  Exit mix: {'stop': 886, 'target': 630, 'eod': 292}
+  --- overfit / concentration checks ---
+  Top-5 days =  12.2% of total net ($+1791 of $+14633)
+  Sharpe excl. top-5 days: +0.74   
+  --- per-year (walk-forward) ---
+    2019: n= 166  net=$     +254  avg=$  +1.53  hit=  47%
+    2020: n= 249  net=$     +830  avg=$  +3.33  hit=  44%
+    2021: n= 251  net=$    +3522  avg=$ +14.03  hit=  49%
+    2022: n= 250  net=$     +704  avg=$  +2.82  hit=  42%
+    2023: n= 250  net=$      +42  avg=$  +0.17  hit=  43%
+    2024: n= 252  net=$    +6392  avg=$ +25.37  hit=  49%
+    2025: n= 250  net=$    +2588  avg=$ +10.35  hit=  48%
+    2026: n= 140  net=$     +300  avg=$  +2.14  hit=  44%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-06..2023-09-01  avg=$  +4.82  hit=  45%  total=$   +5229
+    TEST  2023-09-05..2026-07-24  avg=$ +12.99  hit=  48%  total=$   +9404   
+
+====================================================================
+MNQ rth_orb   [realistic costs]  (1808 trades)
+====================================================================
+  Hit rate (net):         45.9%
+  Avg net / trade:       $   +7.09   (+3.11 gross bps)
+  Median net / trade:    $  -60.53
+  Total net:             $ +12824.95  over 1808 trade-days
+  Account Sharpe (ann):  +0.73
+  Profit factor (gross): 1.15
+  Exit mix: {'stop': 886, 'target': 630, 'eod': 292}
+  --- overfit / concentration checks ---
+  Top-5 days =  13.9% of total net ($+1786 of $+12825)
+  Sharpe excl. top-5 days: +0.63   
+  --- per-year (walk-forward) ---
+    2019: n= 166  net=$      +88  avg=$  +0.53  hit=  46%
+    2020: n= 249  net=$     +581  avg=$  +2.33  hit=  44%
+    2021: n= 251  net=$    +3271  avg=$ +13.03  hit=  49%
+    2022: n= 250  net=$     +454  avg=$  +1.82  hit=  42%
+    2023: n= 250  net=$     -208  avg=$  -0.83  hit=  43%
+    2024: n= 252  net=$    +6140  avg=$ +24.37  hit=  49%
+    2025: n= 250  net=$    +2338  avg=$  +9.35  hit=  48%
+    2026: n= 140  net=$     +160  avg=$  +1.14  hit=  44%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-06..2023-09-01  avg=$  +3.82  hit=  45%  total=$   +4145
+    TEST  2023-09-05..2026-07-24  avg=$ +11.99  hit=  47%  total=$   +8680   
+
+====================================================================
+MNQ rth_orb   [pessimistic costs]  (1808 trades)
+====================================================================
+  Hit rate (net):         45.7%
+  Avg net / trade:       $   +6.09   (+3.11 gross bps)
+  Median net / trade:    $  -61.53
+  Total net:             $ +11016.95  over 1808 trade-days
+  Account Sharpe (ann):  +0.63
+  Profit factor (gross): 1.15
+  Exit mix: {'stop': 886, 'target': 630, 'eod': 292}
+  --- overfit / concentration checks ---
+  Top-5 days =  16.2% of total net ($+1781 of $+11017)
+  Sharpe excl. top-5 days: +0.53   
+  --- per-year (walk-forward) ---
+    2019: n= 166  net=$      -78  avg=$  -0.47  hit=  45%
+    2020: n= 249  net=$     +332  avg=$  +1.33  hit=  44%
+    2021: n= 251  net=$    +3020  avg=$ +12.03  hit=  49%
+    2022: n= 250  net=$     +204  avg=$  +0.82  hit=  42%
+    2023: n= 250  net=$     -458  avg=$  -1.83  hit=  42%
+    2024: n= 252  net=$    +5888  avg=$ +23.37  hit=  49%
+    2025: n= 250  net=$    +2088  avg=$  +8.35  hit=  48%
+    2026: n= 140  net=$      +20  avg=$  +0.14  hit=  44%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-06..2023-09-01  avg=$  +2.82  hit=  45%  total=$   +3061
+    TEST  2023-09-05..2026-07-24  avg=$ +10.99  hit=  47%  total=$   +7956   
+
+====================================================================
+MNQ globex_orb   [optimistic costs]  (1814 trades)
+====================================================================
+  Hit rate (net):         43.4%
+  Avg net / trade:       $   -0.05   (-0.42 gross bps)
+  Median net / trade:    $  -56.49
+  Total net:             $    -95.50  over 1814 trade-days
+  Account Sharpe (ann):  -0.01
+  Profit factor (gross): 1.02
+  Exit mix: {'stop': 835, 'eod': 503, 'target': 476}
+  --- overfit / concentration checks ---
+  Top-5 days = -1906.1% of total net ($+1820 of $-95)
+  Sharpe excl. top-5 days: -0.12   
+  --- per-year (walk-forward) ---
+    2019: n= 166  net=$    -1411  avg=$  -8.50  hit=  44%
+    2020: n= 251  net=$    -1668  avg=$  -6.65  hit=  39%
+    2021: n= 253  net=$     +127  avg=$  +0.50  hit=  45%
+    2022: n= 250  net=$    -2628  avg=$ -10.51  hit=  36%
+    2023: n= 251  net=$     +556  avg=$  +2.22  hit=  45%
+    2024: n= 252  net=$    +2325  avg=$  +9.23  hit=  47%
+    2025: n= 250  net=$    +1663  avg=$  +6.65  hit=  47%
+    2026: n= 141  net=$     +941  avg=$  +6.67  hit=  43%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-07..2023-08-31  avg=$  -6.68  hit=  41%  total=$   -7270
+    TEST  2023-09-01..2026-07-24  avg=$  +9.88  hit=  47%  total=$   +7174   
+
+====================================================================
+MNQ globex_orb   [realistic costs]  (1814 trades)
+====================================================================
+  Hit rate (net):         43.3%
+  Avg net / trade:       $   -1.05   (-0.42 gross bps)
+  Median net / trade:    $  -57.49
+  Total net:             $  -1909.50  over 1814 trade-days
+  Account Sharpe (ann):  -0.12
+  Profit factor (gross): 1.02
+  Exit mix: {'stop': 835, 'eod': 503, 'target': 476}
+  --- overfit / concentration checks ---
+  Top-5 days = -95.1% of total net ($+1815 of $-1909)
+  Sharpe excl. top-5 days: -0.23   
+  --- per-year (walk-forward) ---
+    2019: n= 166  net=$    -1577  avg=$  -9.50  hit=  43%
+    2020: n= 251  net=$    -1919  avg=$  -7.65  hit=  39%
+    2021: n= 253  net=$     -126  avg=$  -0.50  hit=  45%
+    2022: n= 250  net=$    -2878  avg=$ -11.51  hit=  36%
+    2023: n= 251  net=$     +305  avg=$  +1.22  hit=  45%
+    2024: n= 252  net=$    +2073  avg=$  +8.23  hit=  47%
+    2025: n= 250  net=$    +1413  avg=$  +5.65  hit=  47%
+    2026: n= 141  net=$     +800  avg=$  +5.67  hit=  43%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-07..2023-08-31  avg=$  -7.68  hit=  41%  total=$   -8358
+    TEST  2023-09-01..2026-07-24  avg=$  +8.88  hit=  47%  total=$   +6448   
+
+====================================================================
+MNQ globex_orb   [pessimistic costs]  (1814 trades)
+====================================================================
+  Hit rate (net):         43.1%
+  Avg net / trade:       $   -2.05   (-0.42 gross bps)
+  Median net / trade:    $  -58.49
+  Total net:             $  -3723.50  over 1814 trade-days
+  Account Sharpe (ann):  -0.23
+  Profit factor (gross): 1.02
+  Exit mix: {'stop': 835, 'eod': 503, 'target': 476}
+  --- overfit / concentration checks ---
+  Top-5 days = -48.6% of total net ($+1810 of $-3723)
+  Sharpe excl. top-5 days: -0.34   
+  --- per-year (walk-forward) ---
+    2019: n= 166  net=$    -1743  avg=$ -10.50  hit=  43%
+    2020: n= 251  net=$    -2170  avg=$  -8.65  hit=  39%
+    2021: n= 253  net=$     -379  avg=$  -1.50  hit=  45%
+    2022: n= 250  net=$    -3128  avg=$ -12.51  hit=  36%
+    2023: n= 251  net=$      +54  avg=$  +0.22  hit=  45%
+    2024: n= 252  net=$    +1821  avg=$  +7.23  hit=  47%
+    2025: n= 250  net=$    +1163  avg=$  +4.65  hit=  47%
+    2026: n= 141  net=$     +659  avg=$  +4.67  hit=  43%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-07..2023-08-31  avg=$  -8.68  hit=  41%  total=$   -9446
+    TEST  2023-09-01..2026-07-24  avg=$  +7.88  hit=  47%  total=$   +5722   
+
+====================================================================
+MNQ rth_vwap   [optimistic costs]  (1716 trades)
+====================================================================
+  Hit rate (net):         42.3%
+  Avg net / trade:       $   -1.48   (+0.31 gross bps)
+  Median net / trade:    $  -63.47
+  Total net:             $  -2536.16  over 1716 trade-days
+  Account Sharpe (ann):  -0.15
+  Profit factor (gross): 1.00
+  Exit mix: {'stop': 857, 'target': 559, 'eod': 300}
+  --- overfit / concentration checks ---
+  Top-5 days = -71.9% of total net ($+1822 of $-2536)
+  Sharpe excl. top-5 days: -0.26   
+  --- per-year (walk-forward) ---
+    2019: n= 157  net=$     +508  avg=$  +3.24  hit=  49%
+    2020: n= 242  net=$     +622  avg=$  +2.57  hit=  42%
+    2021: n= 238  net=$     -686  avg=$  -2.88  hit=  42%
+    2022: n= 234  net=$    +1476  avg=$  +6.31  hit=  43%
+    2023: n= 236  net=$    -1006  avg=$  -4.26  hit=  39%
+    2024: n= 239  net=$    +1025  avg=$  +4.29  hit=  44%
+    2025: n= 238  net=$    -4786  avg=$ -20.11  hit=  39%
+    2026: n= 132  net=$     +311  avg=$  +2.36  hit=  41%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-06..2023-09-06  avg=$  +1.01  hit=  43%  total=$   +1043
+    TEST  2023-09-07..2026-07-24  avg=$  -5.21  hit=  42%  total=$   -3579   <-- OOS avg negative
+
+====================================================================
+MNQ rth_vwap   [realistic costs]  (1716 trades)
+====================================================================
+  Hit rate (net):         42.2%
+  Avg net / trade:       $   -2.48   (+0.31 gross bps)
+  Median net / trade:    $  -64.47
+  Total net:             $  -4252.16  over 1716 trade-days
+  Account Sharpe (ann):  -0.25
+  Profit factor (gross): 1.00
+  Exit mix: {'stop': 857, 'target': 559, 'eod': 300}
+  --- overfit / concentration checks ---
+  Top-5 days = -42.7% of total net ($+1817 of $-4252)
+  Sharpe excl. top-5 days: -0.36   
+  --- per-year (walk-forward) ---
+    2019: n= 157  net=$     +351  avg=$  +2.24  hit=  48%
+    2020: n= 242  net=$     +380  avg=$  +1.57  hit=  42%
+    2021: n= 238  net=$     -924  avg=$  -3.88  hit=  42%
+    2022: n= 234  net=$    +1242  avg=$  +5.31  hit=  43%
+    2023: n= 236  net=$    -1242  avg=$  -5.26  hit=  39%
+    2024: n= 239  net=$     +786  avg=$  +3.29  hit=  44%
+    2025: n= 238  net=$    -5024  avg=$ -21.11  hit=  39%
+    2026: n= 132  net=$     +179  avg=$  +1.36  hit=  41%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-06..2023-09-06  avg=$  +0.01  hit=  43%  total=$     +14
+    TEST  2023-09-07..2026-07-24  avg=$  -6.21  hit=  41%  total=$   -4266   <-- OOS avg negative
+
+====================================================================
+MNQ rth_vwap   [pessimistic costs]  (1716 trades)
+====================================================================
+  Hit rate (net):         42.1%
+  Avg net / trade:       $   -3.48   (+0.31 gross bps)
+  Median net / trade:    $  -65.47
+  Total net:             $  -5968.16  over 1716 trade-days
+  Account Sharpe (ann):  -0.35
+  Profit factor (gross): 1.00
+  Exit mix: {'stop': 857, 'target': 559, 'eod': 300}
+  --- overfit / concentration checks ---
+  Top-5 days = -30.4% of total net ($+1812 of $-5968)
+  Sharpe excl. top-5 days: -0.46   
+  --- per-year (walk-forward) ---
+    2019: n= 157  net=$     +194  avg=$  +1.24  hit=  48%
+    2020: n= 242  net=$     +138  avg=$  +0.57  hit=  42%
+    2021: n= 238  net=$    -1162  avg=$  -4.88  hit=  42%
+    2022: n= 234  net=$    +1008  avg=$  +4.31  hit=  43%
+    2023: n= 236  net=$    -1478  avg=$  -6.26  hit=  39%
+    2024: n= 239  net=$     +547  avg=$  +2.29  hit=  44%
+    2025: n= 238  net=$    -5262  avg=$ -22.11  hit=  39%
+    2026: n= 132  net=$      +47  avg=$  +0.36  hit=  41%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2019-05-06..2023-09-06  avg=$  -0.99  hit=  43%  total=$   -1015
+    TEST  2023-09-07..2026-07-24  avg=$  -7.21  hit=  41%  total=$   -4953   <-- OOS avg negative
+
+
+#################### NQ  (2346 sessions 2017-04-03..2026-07-24) ####################
+
+====================================================================
+NQ rth_orb   [optimistic costs]  (2333 trades)
+====================================================================
+  Hit rate (net):         45.4%
+  Avg net / trade:       $  +71.68   (+2.53 gross bps)
+  Median net / trade:    $ -324.50
+  Total net:             $+167221.46  over 2333 trade-days
+  Account Sharpe (ann):  +0.82
+  Profit factor (gross): 1.14
+  Exit mix: {'stop': 1107, 'target': 768, 'eod': 458}
+  --- overfit / concentration checks ---
+  Top-5 days =  10.7% of total net ($+17950 of $+167221)
+  Sharpe excl. top-5 days: +0.74   
+  --- per-year (walk-forward) ---
+    2017: n= 189  net=$    -5597  avg=$ -29.62  hit=  40%
+    2018: n= 251  net=$    +7173  avg=$ +28.58  hit=  45%
+    2019: n= 251  net=$    +8245  avg=$ +32.85  hit=  47%
+    2020: n= 249  net=$    +7153  avg=$ +28.73  hit=  44%
+    2021: n= 251  net=$   +38915  avg=$+155.04  hit=  50%
+    2022: n= 250  net=$    +1662  avg=$  +6.65  hit=  41%
+    2023: n= 250  net=$     +925  avg=$  +3.70  hit=  42%
+    2024: n= 252  net=$   +74338  avg=$+294.99  hit=  50%
+    2025: n= 250  net=$   +24576  avg=$ +98.30  hit=  48%
+    2026: n= 140  net=$    +9831  avg=$ +70.22  hit=  45%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-10-31  avg=$ +40.74  hit=  45%  total=$  +56999
+    TEST  2022-11-01..2026-07-24  avg=$+118.01  hit=  46%  total=$ +110223   
+
+====================================================================
+NQ rth_orb   [realistic costs]  (2333 trades)
+====================================================================
+  Hit rate (net):         45.3%
+  Avg net / trade:       $  +61.68   (+2.53 gross bps)
+  Median net / trade:    $ -334.50
+  Total net:             $+143891.46  over 2333 trade-days
+  Account Sharpe (ann):  +0.71
+  Profit factor (gross): 1.14
+  Exit mix: {'stop': 1107, 'target': 768, 'eod': 458}
+  --- overfit / concentration checks ---
+  Top-5 days =  12.4% of total net ($+17900 of $+143891)
+  Sharpe excl. top-5 days: +0.62   
+  --- per-year (walk-forward) ---
+    2017: n= 189  net=$    -7487  avg=$ -39.62  hit=  40%
+    2018: n= 251  net=$    +4663  avg=$ +18.58  hit=  45%
+    2019: n= 251  net=$    +5735  avg=$ +22.85  hit=  47%
+    2020: n= 249  net=$    +4663  avg=$ +18.73  hit=  43%
+    2021: n= 251  net=$   +36405  avg=$+145.04  hit=  50%
+    2022: n= 250  net=$     -838  avg=$  -3.35  hit=  41%
+    2023: n= 250  net=$    -1575  avg=$  -6.30  hit=  42%
+    2024: n= 252  net=$   +71818  avg=$+284.99  hit=  50%
+    2025: n= 250  net=$   +22076  avg=$ +88.30  hit=  48%
+    2026: n= 140  net=$    +8431  avg=$ +60.22  hit=  45%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-10-31  avg=$ +30.74  hit=  45%  total=$  +43009
+    TEST  2022-11-01..2026-07-24  avg=$+108.01  hit=  46%  total=$ +100883   
+
+====================================================================
+NQ rth_orb   [pessimistic costs]  (2333 trades)
+====================================================================
+  Hit rate (net):         45.2%
+  Avg net / trade:       $  +51.68   (+2.53 gross bps)
+  Median net / trade:    $ -344.50
+  Total net:             $+120561.46  over 2333 trade-days
+  Account Sharpe (ann):  +0.59
+  Profit factor (gross): 1.14
+  Exit mix: {'stop': 1107, 'target': 768, 'eod': 458}
+  --- overfit / concentration checks ---
+  Top-5 days =  14.8% of total net ($+17850 of $+120561)
+  Sharpe excl. top-5 days: +0.51   
+  --- per-year (walk-forward) ---
+    2017: n= 189  net=$    -9377  avg=$ -49.62  hit=  40%
+    2018: n= 251  net=$    +2153  avg=$  +8.58  hit=  45%
+    2019: n= 251  net=$    +3225  avg=$ +12.85  hit=  47%
+    2020: n= 249  net=$    +2173  avg=$  +8.73  hit=  43%
+    2021: n= 251  net=$   +33895  avg=$+135.04  hit=  50%
+    2022: n= 250  net=$    -3338  avg=$ -13.35  hit=  41%
+    2023: n= 250  net=$    -4075  avg=$ -16.30  hit=  42%
+    2024: n= 252  net=$   +69298  avg=$+274.99  hit=  50%
+    2025: n= 250  net=$   +19576  avg=$ +78.30  hit=  48%
+    2026: n= 140  net=$    +7031  avg=$ +50.22  hit=  45%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-10-31  avg=$ +20.74  hit=  45%  total=$  +29019
+    TEST  2022-11-01..2026-07-24  avg=$ +98.01  hit=  46%  total=$  +91543   
+
+====================================================================
+NQ globex_orb   [optimistic costs]  (2340 trades)
+====================================================================
+  Hit rate (net):         43.9%
+  Avg net / trade:       $   -6.13   (-0.77 gross bps)
+  Median net / trade:    $ -277.00
+  Total net:             $ -14339.79  over 2340 trade-days
+  Account Sharpe (ann):  -0.08
+  Profit factor (gross): 1.00
+  Exit mix: {'stop': 1032, 'eod': 755, 'target': 553}
+  --- overfit / concentration checks ---
+  Top-5 days = -127.2% of total net ($+18242 of $-14340)
+  Sharpe excl. top-5 days: -0.17   
+  --- per-year (walk-forward) ---
+    2017: n= 189  net=$    +5523  avg=$ +29.22  hit=  53%
+    2018: n= 251  net=$   -13103  avg=$ -52.20  hit=  42%
+    2019: n= 251  net=$   -18436  avg=$ -73.45  hit=  43%
+    2020: n= 251  net=$   -11162  avg=$ -44.47  hit=  40%
+    2021: n= 253  net=$    +2973  avg=$ +11.75  hit=  46%
+    2022: n= 250  net=$   -31844  avg=$-127.38  hit=  35%
+    2023: n= 251  net=$   +13371  avg=$ +53.27  hit=  46%
+    2024: n= 252  net=$    +4568  avg=$ +18.13  hit=  45%
+    2025: n= 251  net=$   +13665  avg=$ +54.44  hit=  47%
+    2026: n= 141  net=$   +20104  avg=$+142.58  hit=  45%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-11-01  avg=$ -38.17  hit=  43%  total=$  -53593
+    TEST  2022-11-02..2026-07-24  avg=$ +41.94  hit=  45%  total=$  +39254   
+
+====================================================================
+NQ globex_orb   [realistic costs]  (2340 trades)
+====================================================================
+  Hit rate (net):         43.7%
+  Avg net / trade:       $  -16.13   (-0.77 gross bps)
+  Median net / trade:    $ -287.00
+  Total net:             $ -37739.79  over 2340 trade-days
+  Account Sharpe (ann):  -0.20
+  Profit factor (gross): 1.00
+  Exit mix: {'stop': 1032, 'eod': 755, 'target': 553}
+  --- overfit / concentration checks ---
+  Top-5 days = -48.2% of total net ($+18192 of $-37740)
+  Sharpe excl. top-5 days: -0.30   
+  --- per-year (walk-forward) ---
+    2017: n= 189  net=$    +3633  avg=$ +19.22  hit=  53%
+    2018: n= 251  net=$   -15613  avg=$ -62.20  hit=  41%
+    2019: n= 251  net=$   -20946  avg=$ -83.45  hit=  43%
+    2020: n= 251  net=$   -13672  avg=$ -54.47  hit=  40%
+    2021: n= 253  net=$     +443  avg=$  +1.75  hit=  45%
+    2022: n= 250  net=$   -34344  avg=$-137.38  hit=  35%
+    2023: n= 251  net=$   +10861  avg=$ +43.27  hit=  46%
+    2024: n= 252  net=$    +2048  avg=$  +8.13  hit=  45%
+    2025: n= 251  net=$   +11155  avg=$ +44.44  hit=  47%
+    2026: n= 141  net=$   +18694  avg=$+132.58  hit=  45%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-11-01  avg=$ -48.17  hit=  43%  total=$  -67633
+    TEST  2022-11-02..2026-07-24  avg=$ +31.94  hit=  45%  total=$  +29894   
+
+====================================================================
+NQ globex_orb   [pessimistic costs]  (2340 trades)
+====================================================================
+  Hit rate (net):         43.3%
+  Avg net / trade:       $  -26.13   (-0.77 gross bps)
+  Median net / trade:    $ -297.00
+  Total net:             $ -61139.79  over 2340 trade-days
+  Account Sharpe (ann):  -0.32
+  Profit factor (gross): 1.00
+  Exit mix: {'stop': 1032, 'eod': 755, 'target': 553}
+  --- overfit / concentration checks ---
+  Top-5 days = -29.7% of total net ($+18142 of $-61140)
+  Sharpe excl. top-5 days: -0.42   
+  --- per-year (walk-forward) ---
+    2017: n= 189  net=$    +1743  avg=$  +9.22  hit=  52%
+    2018: n= 251  net=$   -18123  avg=$ -72.20  hit=  41%
+    2019: n= 251  net=$   -23456  avg=$ -93.45  hit=  41%
+    2020: n= 251  net=$   -16182  avg=$ -64.47  hit=  40%
+    2021: n= 253  net=$    -2087  avg=$  -8.25  hit=  45%
+    2022: n= 250  net=$   -36844  avg=$-147.38  hit=  35%
+    2023: n= 251  net=$    +8351  avg=$ +33.27  hit=  46%
+    2024: n= 252  net=$     -472  avg=$  -1.87  hit=  44%
+    2025: n= 251  net=$    +8645  avg=$ +34.44  hit=  46%
+    2026: n= 141  net=$   +17284  avg=$+122.58  hit=  44%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-11-01  avg=$ -58.17  hit=  43%  total=$  -81673
+    TEST  2022-11-02..2026-07-24  avg=$ +21.94  hit=  44%  total=$  +20534   
+
+====================================================================
+NQ rth_vwap   [optimistic costs]  (2208 trades)
+====================================================================
+  Hit rate (net):         43.9%
+  Avg net / trade:       $   +6.66   (+0.87 gross bps)
+  Median net / trade:    $ -427.00
+  Total net:             $ +14711.34  over 2208 trade-days
+  Account Sharpe (ann):  +0.08
+  Profit factor (gross): 1.02
+  Exit mix: {'stop': 1044, 'target': 686, 'eod': 478}
+  --- overfit / concentration checks ---
+  Top-5 days = 123.9% of total net ($+18226 of $+14711)
+  Sharpe excl. top-5 days: -0.02   <-- edge is outlier-driven
+  --- per-year (walk-forward) ---
+    2017: n= 180  net=$    +4819  avg=$ +26.77  hit=  52%
+    2018: n= 235  net=$    +3682  avg=$ +15.67  hit=  46%
+    2019: n= 234  net=$    +8361  avg=$ +35.73  hit=  49%
+    2020: n= 241  net=$      -63  avg=$  -0.26  hit=  41%
+    2021: n= 237  net=$    +8082  avg=$ +34.10  hit=  44%
+    2022: n= 233  net=$   +15980  avg=$ +68.58  hit=  43%
+    2023: n= 239  net=$   -13965  avg=$ -58.43  hit=  39%
+    2024: n= 239  net=$   +14842  avg=$ +62.10  hit=  44%
+    2025: n= 238  net=$   -29643  avg=$-124.55  hit=  42%
+    2026: n= 132  net=$    +2617  avg=$ +19.82  hit=  40%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-11-03  avg=$ +28.47  hit=  45%  total=$  +37696
+    TEST  2022-11-04..2026-07-24  avg=$ -26.00  hit=  42%  total=$  -22985   <-- OOS avg negative
+
+====================================================================
+NQ rth_vwap   [realistic costs]  (2208 trades)
+====================================================================
+  Hit rate (net):         43.7%
+  Avg net / trade:       $   -3.34   (+0.87 gross bps)
+  Median net / trade:    $ -437.00
+  Total net:             $  -7368.66  over 2208 trade-days
+  Account Sharpe (ann):  -0.04
+  Profit factor (gross): 1.02
+  Exit mix: {'stop': 1044, 'target': 686, 'eod': 478}
+  --- overfit / concentration checks ---
+  Top-5 days = -246.7% of total net ($+18176 of $-7369)
+  Sharpe excl. top-5 days: -0.13   
+  --- per-year (walk-forward) ---
+    2017: n= 180  net=$    +3019  avg=$ +16.77  hit=  50%
+    2018: n= 235  net=$    +1332  avg=$  +5.67  hit=  46%
+    2019: n= 234  net=$    +6021  avg=$ +25.73  hit=  48%
+    2020: n= 241  net=$    -2473  avg=$ -10.26  hit=  41%
+    2021: n= 237  net=$    +5712  avg=$ +24.10  hit=  43%
+    2022: n= 233  net=$   +13650  avg=$ +58.58  hit=  43%
+    2023: n= 239  net=$   -16355  avg=$ -68.43  hit=  39%
+    2024: n= 239  net=$   +12452  avg=$ +52.10  hit=  44%
+    2025: n= 238  net=$   -32023  avg=$-134.55  hit=  42%
+    2026: n= 132  net=$    +1297  avg=$  +9.82  hit=  40%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-11-03  avg=$ +18.47  hit=  45%  total=$  +24456
+    TEST  2022-11-04..2026-07-24  avg=$ -36.00  hit=  42%  total=$  -31825   <-- OOS avg negative
+
+====================================================================
+NQ rth_vwap   [pessimistic costs]  (2208 trades)
+====================================================================
+  Hit rate (net):         43.3%
+  Avg net / trade:       $  -13.34   (+0.87 gross bps)
+  Median net / trade:    $ -447.00
+  Total net:             $ -29448.66  over 2208 trade-days
+  Account Sharpe (ann):  -0.15
+  Profit factor (gross): 1.02
+  Exit mix: {'stop': 1044, 'target': 686, 'eod': 478}
+  --- overfit / concentration checks ---
+  Top-5 days = -61.6% of total net ($+18126 of $-29449)
+  Sharpe excl. top-5 days: -0.25   
+  --- per-year (walk-forward) ---
+    2017: n= 180  net=$    +1219  avg=$  +6.77  hit=  48%
+    2018: n= 235  net=$    -1018  avg=$  -4.33  hit=  46%
+    2019: n= 234  net=$    +3681  avg=$ +15.73  hit=  47%
+    2020: n= 241  net=$    -4883  avg=$ -20.26  hit=  41%
+    2021: n= 237  net=$    +3342  avg=$ +14.10  hit=  43%
+    2022: n= 233  net=$   +11320  avg=$ +48.58  hit=  43%
+    2023: n= 239  net=$   -18745  avg=$ -78.43  hit=  38%
+    2024: n= 239  net=$   +10062  avg=$ +42.10  hit=  44%
+    2025: n= 238  net=$   -34403  avg=$-144.55  hit=  42%
+    2026: n= 132  net=$      -23  avg=$  -0.18  hit=  40%
+  --- OOS split (chrono 60/40) ---
+    TRAIN 2017-04-03..2022-11-03  avg=$  +8.47  hit=  45%  total=$  +11216
+    TEST  2022-11-04..2026-07-24  avg=$ -46.00  hit=  41%  total=$  -40665   <-- OOS avg negative
+
+
+Wrote 24488 trades -> /Users/aayushbhan/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/scripts/../reports/futures_orb_vwap_trades.csv
+Wrote summary -> /Users/aayushbhan/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/scripts/../reports/futures_orb_vwap_summary.csv
+
+====================================================================
+MASTER SUMMARY (realistic costs)
+====================================================================
+symbol       strategy    n   hit  avg_net  med_net  sharpe  sharpe_ex5  top5_share  test_avg
+   MES    MES rth_orb 1807 45.55     0.35   -22.49    0.06       -0.04      175.88      1.74
+   MES MES globex_orb 1814 43.00    -6.77   -21.24   -1.20       -1.33       -9.05     -6.06
+   MES   MES rth_vwap 1740 43.68    -3.17   -24.99   -0.50       -0.60      -20.26     -0.49
+    ES     ES rth_orb 2330 44.46    -2.24  -167.00   -0.04       -0.12     -213.75     -1.37
+    ES  ES globex_orb 2337 42.79   -60.28  -154.50   -1.17       -1.28       -7.92    -64.85
+    ES    ES rth_vwap 2241 44.80   -20.76  -142.00   -0.36       -0.45      -24.08      2.14
+   MNQ    MNQ rth_orb 1808 45.85     7.09   -60.53    0.73        0.63       13.93     11.99
+   MNQ MNQ globex_orb 1814 43.27    -1.05   -57.49   -0.12       -0.23      -95.06      8.88
+   MNQ   MNQ rth_vwap 1716 42.19    -2.48   -64.47   -0.25       -0.36      -42.74     -6.21
+    NQ     NQ rth_orb 2333 45.31    61.68  -334.50    0.71        0.62       12.44    108.01
+    NQ  NQ globex_orb 2340 43.72   -16.13  -287.00   -0.20       -0.30      -48.20     31.94
+    NQ    NQ rth_vwap 2208 43.66    -3.34  -437.00   -0.04       -0.13     -246.66    -36.00

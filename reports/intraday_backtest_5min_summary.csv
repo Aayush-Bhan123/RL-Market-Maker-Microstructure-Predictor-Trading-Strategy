@@ -1,6 +1,0 @@
-pair,is_benchmark,n_bars,n_test_bars,train_coint_pval,trades,killed,gate_open_pct,gate_forced_exits,total_pnl,sharpe_annualised,daily_sharpe,weekly_sharpe,max_drawdown,win_rate
-KO/PEP,False,4851,1941,0.37827,1,True,0.1113,1,0.003602,0.8402,0.6817,0.7152,-0.00963,0.6087
-XOM/CVX,False,4849,1940,0.41588,1,True,0.0309,0,-0.001895,-4.1243,-2.6098,-2.9439,-0.001895,0.0
-SPY/IVV,True,4851,1941,0.40978,2,True,1.0,0,-0.001932,-4.3898,-2.6098,-2.9439,-0.001932,0.48
-JPM/BAC,False,4851,1941,0.01142,1,True,0.169,0,-0.000702,-4.4927,-2.6098,-2.9439,-0.000702,0.0
-AAPL/MSFT,False,4783,1914,0.88239,1,True,0.0925,1,-0.013636,-5.0202,-2.6458,-2.9439,-0.018537,0.4865

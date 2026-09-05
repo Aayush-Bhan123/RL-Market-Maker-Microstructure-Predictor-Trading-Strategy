@@ -5,14 +5,20 @@ import json
 import os
 import time
 from dataclasses import dataclass
+from datetime import date
 from typing import Dict, List, Optional, Tuple
 from urllib import error, parse, request
 
 import pandas as pd
 
-from src.analysis.pairs_trading import PairsTradingStrategy, Pair
+from src.analysis.pairs_trading import PairsTradingStrategy, Pair, SPREAD_CONVENTION
 from src.live.guardrails import TradingGuardrails, GuardrailConfig
 from src.live.regime import RegimeDetector
+
+try:  # news overlay is optional; bot stays fully functional without it
+    from src.signals.news_sentiment import pair_break_gate as _pair_break_gate
+except Exception:  # pragma: no cover - defensive import
+    _pair_break_gate = None
 
 
 @dataclass
@@ -233,6 +239,14 @@ class AlpacaPairsPaperBot:
         regime_detector: Optional[RegimeDetector] = None,
         use_multi_timeframe: bool = False,
         intraday_timeframe: str = "15Min",
+        use_momentum_filter: bool = False,
+        momentum_lookback_days: int = 5,
+        momentum_spy_block_threshold: float = 0.02,
+        use_news_overlay: bool = False,
+        news_scores: Optional[Dict[str, Dict]] = None,
+        news_exit_on_catalyst: bool = True,
+        news_min_intensity: float = 0.5,
+        pair_state_dir: Optional[str] = None,
     ):
         self.client = client
         self.symbol1, self.symbol2 = pair
@@ -274,6 +288,105 @@ class AlpacaPairsPaperBot:
         # End-of-day overnight-risk lever: when True, no NEW positions are
         # opened (existing positions are still managed/closed by guardrails).
         self.block_new_entries = False
+        # Momentum filter: skip pair entries that fight a strong market trend
+        # or where the leg-momentum disagrees with the spread-direction trade.
+        self.use_momentum_filter = use_momentum_filter
+        self.momentum_lookback_days = max(2, int(momentum_lookback_days))
+        self.momentum_spy_block_threshold = float(momentum_spy_block_threshold)
+        self._momentum_cache: Optional[Tuple[float, float]] = None  # (cached_at, spy_return)
+        # News overlay (structural-break guard): when on, a live material
+        # catalyst on either leg blocks new entries and (optionally) exits an
+        # open pair, because cointegration may break. Off by default; scores
+        # come from reports/news_signal_latest.csv via the session.
+        self.use_news_overlay = use_news_overlay
+        self.news_scores = news_scores if news_scores is not None else {}
+        self.news_exit_on_catalyst = news_exit_on_catalyst
+        self.news_min_intensity = float(news_min_intensity)
+        self.pair_state_dir = pair_state_dir or os.path.join(
+            os.path.dirname(__file__), "..", "..", "data", "strategy_state", "pairs"
+        )
+
+    @property
+    def _position_state_path(self) -> str:
+        return os.path.join(self.pair_state_dir, f"{self.symbol1}_{self.symbol2}.json")
+
+    def _record_position_opened(self, side: str, opened_on: Optional[str] = None) -> None:
+        os.makedirs(self.pair_state_dir, exist_ok=True)
+        payload = {
+            "pair": f"{self.symbol1}/{self.symbol2}",
+            "side": side,
+            "opened_on": opened_on or date.today().isoformat(),
+            "spread_convention": SPREAD_CONVENTION,
+        }
+        tmp = self._position_state_path + ".tmp"
+        with open(tmp, "w") as fh:
+            json.dump(payload, fh, indent=2)
+        os.replace(tmp, self._position_state_path)
+
+    def _clear_position_state(self) -> None:
+        try:
+            os.remove(self._position_state_path)
+        except FileNotFoundError:
+            pass
+
+    def _infer_position_opened_on(self, state: str) -> Optional[str]:
+        log_dir = os.path.join(os.path.dirname(__file__), "..", "..", "data", "live_sessions")
+        try:
+            names = sorted(
+                name for name in os.listdir(log_dir)
+                if name.startswith("session_") and name.endswith(".jsonl")
+            )
+        except OSError:
+            return None
+
+        pair_name = f"{self.symbol1}/{self.symbol2}"
+        held_by_day = []
+        for name in names:
+            signal_held = False
+            positions_held = None
+            try:
+                with open(os.path.join(log_dir, name)) as fh:
+                    for line in fh:
+                        try:
+                            row = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        message = str(row.get("message", ""))
+                        if (row.get("event") == "bot_action"
+                                and row.get("pair") == pair_name
+                                and f"state={state}" in message):
+                            signal_held = True
+                        positions = row.get("positions")
+                        if isinstance(positions, list):
+                            symbols = {
+                                str(pos.get("symbol")) if isinstance(pos, dict) else str(pos)
+                                for pos in positions
+                            }
+                            positions_held = self.symbol1 in symbols and self.symbol2 in symbols
+            except OSError:
+                continue
+            held = positions_held if positions_held is not None else signal_held
+            held_by_day.append((name[8:18], held))
+
+        opened_on = None
+        for day, held in reversed(held_by_day):
+            if held:
+                opened_on = day
+            elif opened_on is not None:
+                break
+        return opened_on
+
+    def _position_opened_on(self, state: str) -> str:
+        try:
+            with open(self._position_state_path) as fh:
+                saved = json.load(fh)
+            if saved.get("side") == state and saved.get("opened_on"):
+                return str(saved["opened_on"])
+        except (OSError, ValueError):
+            pass
+        opened_on = self._infer_position_opened_on(state) or date.today().isoformat()
+        self._record_position_opened(state, opened_on)
+        return opened_on
 
     def _load_price_frame(self) -> pd.DataFrame:
         bars_1 = self.client.fetch_recent_bars(self.symbol1, limit=self.lookback_bars)
@@ -415,6 +528,7 @@ class AlpacaPairsPaperBot:
             self.client.submit_order(self.symbol2, "sell", int(abs(qty_2)), client_order_id=f"close-{self.symbol2}-{int(time.time())}")
         elif qty_2 < 0:
             self.client.submit_order(self.symbol2, "buy", int(abs(qty_2)), client_order_id=f"close-{self.symbol2}-{int(time.time())}")
+        self._clear_position_state()
 
     def _open_pair(self, side: str, qty_1: int, qty_2: int, dry_run: bool):
         order_kind = "LIMIT@mid" if self.use_limit_orders else "MARKET"
@@ -434,6 +548,7 @@ class AlpacaPairsPaperBot:
             time.sleep(0.75)
             second = self._submit_pair_leg(self.symbol2, "buy", qty_2, "long")
             print(f"    {self.symbol2} order: {second.get('id', second)}")
+        self._record_position_opened(side)
 
     def _run_rl_model(self, model, meta, frame: pd.DataFrame, pair) -> str:
         """Run a single RL model and return 'long' | 'short' | 'hold'.
@@ -516,7 +631,7 @@ class AlpacaPairsPaperBot:
 
         prices1 = frame[self.symbol1].values
         prices2 = frame[self.symbol2].values
-        spread = prices2 - pair.hedge_ratio * prices1
+        spread = prices1 - pair.hedge_ratio * prices2
         zscore = (spread[-1] - pair.spread_mean) / max(pair.spread_std, 1e-8)
         return {
             "signal": final,
@@ -573,7 +688,7 @@ class AlpacaPairsPaperBot:
         rl_signal = self._run_rl_model(self._rl_model, self._rl_meta, frame, pair)
 
         # Z-score from DAILY frame (used by hybrid logic and logging).
-        spread = prices2 - pair.hedge_ratio * prices1
+        spread = prices1 - pair.hedge_ratio * prices2
         zscore = (spread[-1] - pair.spread_mean) / max(pair.spread_std, 1e-8)
 
         # Map RL signal to bot format
@@ -667,6 +782,71 @@ class AlpacaPairsPaperBot:
                 moves.append(0.0)
         return moves
 
+    def _spy_momentum(self) -> Optional[float]:
+        """N-day SPY return as a market-trend proxy. Cached 5 min."""
+        import time as _t
+        now = _t.time()
+        if self._momentum_cache is not None and (now - self._momentum_cache[0]) < 300:
+            return self._momentum_cache[1]
+        try:
+            bars = self.client.fetch_recent_bars("SPY", limit=self.momentum_lookback_days + 5, timeframe="1Day")
+        except Exception:
+            return None
+        if bars is None or "close" not in bars or len(bars) < self.momentum_lookback_days + 1:
+            return None
+        closes = bars["close"].astype(float).values
+        ret = float((closes[-1] - closes[-1 - self.momentum_lookback_days]) / closes[-1 - self.momentum_lookback_days])
+        self._momentum_cache = (now, ret)
+        return ret
+
+    def _leg_momentum(self, frame: pd.DataFrame) -> Tuple[float, float]:
+        """N-day return for each leg from the price frame."""
+        n = self.momentum_lookback_days
+        legs = []
+        for sym in (self.symbol1, self.symbol2):
+            closes = frame[sym].values
+            if len(closes) > n and closes[-1 - n]:
+                legs.append(float((closes[-1] - closes[-1 - n]) / closes[-1 - n]))
+            else:
+                legs.append(0.0)
+        return legs[0], legs[1]
+
+    def _momentum_aligned(self, signal_direction: str, frame: pd.DataFrame) -> Tuple[bool, str]:
+        """Return (allowed, reason). Blocks entries that fight market/leg momentum.
+
+        Rules:
+          1. SPY strong-trend block: if |SPY 5d return| >= threshold, only allow
+             entries that go WITH the trend (long-spread when SPY up, short when down).
+          2. Leg-momentum sanity: don't buy the leg that's been falling hardest vs.
+             its pair partner over the lookback window.
+        """
+        spy_ret = self._spy_momentum()
+        if spy_ret is None:
+            return True, ""  # data missing -> don't block
+
+        thresh = self.momentum_spy_block_threshold
+        if abs(spy_ret) >= thresh:
+            # Long spread = buy leg1 / short leg2 (leg1-heavy directional bet).
+            # In a strong UP trend, long-spread bets that leg1 outperforms work.
+            # In a strong DOWN trend, short-spread bets work.
+            if signal_direction == "long" and spy_ret < -thresh:
+                return False, f"SPY {spy_ret*100:+.1f}% downtrend blocks long-spread entry"
+            if signal_direction == "short" and spy_ret > thresh:
+                return False, f"SPY {spy_ret*100:+.1f}% uptrend blocks short-spread entry"
+
+        # Leg-momentum sanity check: the leg you're BUYING should not be
+        # massively underperforming the leg you're SHORTING by recent momentum.
+        m1, m2 = self._leg_momentum(frame)
+        spread_mom = m1 - m2  # leg1 minus leg2 momentum
+        # Long spread = long leg1, short leg2 -> want leg1 not crashing vs leg2.
+        # Block if spread_mom is very negative (leg1 sharply underperforming).
+        if signal_direction == "long" and spread_mom < -0.05:  # -5% momentum gap
+            return False, f"leg-momentum: {self.symbol1} {m1*100:+.1f}% vs {self.symbol2} {m2*100:+.1f}% (gap {spread_mom*100:.1f}%)"
+        if signal_direction == "short" and spread_mom > 0.05:
+            return False, f"leg-momentum: {self.symbol1} {m1*100:+.1f}% vs {self.symbol2} {m2*100:+.1f}% (gap {spread_mom*100:+.1f}%)"
+
+        return True, ""
+
     def run_once(self, dry_run: bool = False):
         account = self.client.get_account()
         if str(account.get("trading_blocked", False)).lower() == "true":
@@ -689,7 +869,23 @@ class AlpacaPairsPaperBot:
 
         frame = self._load_price_frame()
         pair = self._build_pair(frame)
+        state, qty_1, qty_2 = self._pair_state()
+
+        if state in ("long", "short"):
+            opened_on = self._position_opened_on(state)
+            age_reason = self.guardrails.max_holding_period_hit(opened_on)
+            if age_reason:
+                print(f"  [GUARD] {age_reason} -> closing position")
+                self._close_pair(qty_1, qty_2, dry_run, reason="max-hold")
+                return
+        elif state == "flat":
+            self._clear_position_state()
+
         if pair is None:
+            if state in ("long", "short", "mismatch"):
+                print(f"  [GUARD] cointegration gate failed with open position -> closing")
+                self._close_pair(qty_1, qty_2, dry_run, reason="cointegration-break")
+                return
             print(f"[{self.symbol1}/{self.symbol2}] pair does not currently clear cointegration gate ({self.coint_pvalue_threshold})")
             return
 
@@ -709,7 +905,6 @@ class AlpacaPairsPaperBot:
                 exit_threshold=self.exit_threshold,
             )
 
-        state, qty_1, qty_2 = self._pair_state()
         mode_tag = {"hybrid": " [HYBRID]", "rl": " [RL]"}.get(self.signal_mode, "")
         rl_raw = f" rl={signal['rl_raw']}" if "rl_raw" in signal else ""
         size_mult = self._confidence_multiplier(signal["zscore"])
@@ -733,7 +928,8 @@ class AlpacaPairsPaperBot:
             self._close_pair(qty_1, qty_2, dry_run, reason="mismatch")
             return
 
-        # --- Guardrail layers 1, 3 & 5: circuit breaker + stop-loss + trend exit ---
+        # --- Guardrail layers 1, 3, 5 & 6 + news overlay: circuit breaker +
+        # stop-loss + trend exit + profit-lock + structural-break catalyst exit ---
         market_move = None
         breaker_active = False
         if self.use_guardrails:
@@ -748,6 +944,24 @@ class AlpacaPairsPaperBot:
                     print(f"  [GUARD] {stop_reason} -> closing position")
                     self._close_pair(qty_1, qty_2, dry_run, reason="stop-loss")
                     return
+                # News overlay: a fresh material catalyst on either leg means the
+                # spread may not revert — exit rather than ride a structural break.
+                if (self.use_news_overlay and self.news_exit_on_catalyst
+                        and _pair_break_gate is not None):
+                    ok, news_reason = _pair_break_gate(
+                        self.symbol1, self.symbol2, self.news_scores,
+                        min_intensity=self.news_min_intensity,
+                    )
+                    if not ok:
+                        print(f"  [NEWS] {news_reason} -> closing position")
+                        self._close_pair(qty_1, qty_2, dry_run, reason="news-catalyst")
+                        return
+                # Profit-lock: bail when we give back too much of a peak gain.
+                lock_reason = self.guardrails.check_profit_lock(upl, state)
+                if lock_reason:
+                    print(f"  [GUARD] {lock_reason} -> closing position")
+                    self._close_pair(qty_1, qty_2, dry_run, reason="profit-lock")
+                    return
                 if trend_reason:
                     print(f"  [GUARD] {trend_reason} -> closing position")
                     self._close_pair(qty_1, qty_2, dry_run, reason="trend-exit")
@@ -758,19 +972,36 @@ class AlpacaPairsPaperBot:
                     self._close_pair(qty_1, qty_2, dry_run, reason="circuit-breaker")
                     return
 
-        def _entry_allowed() -> bool:
+        def _entry_allowed(direction: str = "") -> bool:
             if self.block_new_entries:
                 print("  [RISK] new entries blocked (overnight-risk window)")
                 return False
-            if not self.use_guardrails:
-                return True
-            decision = self.guardrails.evaluate_entry(
-                market_move=market_move,
-                leg_moves=self._leg_daily_moves(frame),
-            )
-            if not decision.allow_entry:
-                print(f"  [GUARD] entry blocked: {'; '.join(decision.reasons)}")
-            return decision.allow_entry
+            if self.use_guardrails:
+                decision = self.guardrails.evaluate_entry(
+                    market_move=market_move,
+                    leg_moves=self._leg_daily_moves(frame),
+                )
+                if not decision.allow_entry:
+                    print(f"  [GUARD] entry blocked: {'; '.join(decision.reasons)}")
+                    return False
+            # Momentum overlay: block trades that fight a strong market trend
+            # or where the leg you'd buy is sharply underperforming its pair.
+            if self.use_momentum_filter and direction in ("long", "short"):
+                allowed, reason = self._momentum_aligned(direction, frame)
+                if not allowed:
+                    print(f"  [MOMENTUM] entry blocked: {reason}")
+                    return False
+            # News overlay: don't open a pair into a live material catalyst on
+            # either leg (earnings/guidance/M&A/legal) — cointegration may break.
+            if self.use_news_overlay and _pair_break_gate is not None:
+                allowed, reason = _pair_break_gate(
+                    self.symbol1, self.symbol2, self.news_scores,
+                    min_intensity=self.news_min_intensity,
+                )
+                if not allowed:
+                    print(f"  [NEWS] entry blocked: {reason}")
+                    return False
+            return True
 
         if signal["signal"] == "close":
             if state != "flat":
@@ -780,14 +1011,14 @@ class AlpacaPairsPaperBot:
         if signal["signal"] == "long":
             if state == "short":
                 self._close_pair(qty_1, qty_2, dry_run, reason="flip-to-long")
-            if state != "long" and _entry_allowed():
+            if state != "long" and _entry_allowed("long"):
                 self._open_pair("long", target_qty_1, target_qty_2, dry_run)
             return
 
         if signal["signal"] == "short":
             if state == "long":
                 self._close_pair(qty_1, qty_2, dry_run, reason="flip-to-short")
-            if state != "short" and _entry_allowed():
+            if state != "short" and _entry_allowed("short"):
                 self._open_pair("short", target_qty_1, target_qty_2, dry_run)
             return
 

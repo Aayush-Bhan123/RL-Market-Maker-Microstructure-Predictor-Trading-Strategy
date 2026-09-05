@@ -1,0 +1,14 @@
+{
+  "symbol1": "AMGN",
+  "symbol2": "GILD",
+  "hedge_ratio": 0.32479395520251453,
+  "spread_mean": 20.567976449075847,
+  "spread_std": 5.657244621940806,
+  "n_bars": 252,
+  "coint_pvalue": 0.19544144490530813,
+  "half_life": 148.7200553210548,
+  "trained_at": "2026-07-22 09:54:22",
+  "timesteps": 50000,
+  "timeframe": "1Day",
+  "role": "direction"
+}

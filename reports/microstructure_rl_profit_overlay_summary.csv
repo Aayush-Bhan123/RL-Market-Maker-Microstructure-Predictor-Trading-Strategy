@@ -1,2 +1,0 @@
-n_folds,mean_rl_sharpe,mean_sym_sharpe,mean_gated_rl_sharpe,mean_rl_total_pnl,mean_sym_total_pnl,mean_gated_rl_total_pnl,gated_fold_win_rate_vs_sym_sharpe,gated_profitable_fold_rate
-2,-22.83740109847367,-7.42432125936742,0.0,-0.013595278667814821,-1.328426453254282,0.0,1.0,0.0

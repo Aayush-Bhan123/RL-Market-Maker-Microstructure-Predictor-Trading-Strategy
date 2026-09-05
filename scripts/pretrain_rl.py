@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient, AlpacaPairsPaperBot
 from src.live.rl_signal import train_rl_signal_model, save_rl_model
+from src.analysis.pairs_trading import SPREAD_CONVENTION
 
 DEFAULT_PAIRS = [
     ("JPM", "BAC"), ("GS", "MS"), ("NVDA", "AMD"), ("AMZN", "MSFT"),
@@ -92,7 +93,7 @@ def fetch_intraday_training_data(client, symbol1, symbol2, timeframe, intraday_l
         return None
     p1 = intra[symbol1].values
     p2 = intra[symbol2].values
-    spr = p2 - hedge_ratio * p1
+    spr = p1 - hedge_ratio * p2
     return p1, p2, float(np.mean(spr)), float(np.std(spr, ddof=1)), int(len(intra))
 
 
@@ -191,6 +192,7 @@ def main():
                     "n_bars": int(len(prices1)),
                     "coint_pvalue": pair.cointegration_pvalue,
                     "half_life": pair.half_life,
+                    "spread_convention": SPREAD_CONVENTION,
                     "trained_at": time.strftime("%Y-%m-%d %H:%M:%S"),
                     "timesteps": args.timesteps,
                 }

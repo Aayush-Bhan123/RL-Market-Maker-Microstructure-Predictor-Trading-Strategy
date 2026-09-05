@@ -43,6 +43,7 @@ models/*.pt
 models/*.h5
 data/*.csv
 data/*.parquet
+data/futures_bars/*.parquet
 *.db
 *.sqlite
 
@@ -90,3 +91,4 @@ models/*.zip
 # Session logs (generated daily, too large for git)
 data/live_sessions/*.jsonl
 data/live_sessions/*.log
+data/strategy_state/

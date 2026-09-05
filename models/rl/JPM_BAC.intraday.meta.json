@@ -1,17 +1,18 @@
 {
   "symbol1": "JPM",
   "symbol2": "BAC",
-  "hedge_ratio": 0.22518630198919506,
-  "spread_mean": -17.144951198252343,
-  "spread_std": 1.1553593059225118,
+  "hedge_ratio": 4.457737122996095,
+  "spread_mean": 74.43322122510013,
+  "spread_std": 4.570739792650108,
   "n_bars": 252,
-  "coint_pvalue": 6.704291216474035e-05,
-  "half_life": 1167.0307511457866,
-  "trained_at": "2026-06-22 09:15:09",
+  "coint_pvalue": 8.326128614586293e-05,
+  "half_life": 1210.4498143966557,
+  "spread_convention": "p1_minus_beta_p2_v1",
+  "trained_at": "2026-09-04 09:15:07",
   "timesteps": 50000,
   "timeframe": "15Min",
   "role": "timing",
-  "intraday_spread_mean": -16.535549927149187,
-  "intraday_spread_std": 0.8493243459868781,
-  "intraday_bars": 773
+  "intraday_spread_mean": 77.04563692408496,
+  "intraday_spread_std": 1.8039906737272,
+  "intraday_bars": 778
 }

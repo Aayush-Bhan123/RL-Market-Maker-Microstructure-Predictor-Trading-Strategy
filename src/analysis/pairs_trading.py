@@ -9,13 +9,15 @@ from scipy import stats
 from statsmodels.tsa.stattools import coint, adfuller
 from dataclasses import dataclass
 
+SPREAD_CONVENTION = "p1_minus_beta_p2_v1"
+
 
 @dataclass
 class Pair:
     """Represents a trading pair"""
     symbol1: str
     symbol2: str
-    hedge_ratio: float  # How many units of symbol2 per unit of symbol1
+    hedge_ratio: float  # Units of symbol2 hedging one unit of symbol1
     cointegration_pvalue: float
     half_life: float  # Mean reversion half-life (days)
     spread_mean: float
@@ -70,10 +72,10 @@ class PairsTradingStrategy:
                     
                     if pvalue < pvalue_threshold:
                         # Calculate hedge ratio (OLS regression)
-                        hedge_ratio = np.polyfit(p1, p2, 1)[0]
+                        hedge_ratio = np.polyfit(p2, p1, 1)[0]
                         
                         # Calculate spread
-                        spread = p2 - hedge_ratio * p1
+                        spread = p1 - hedge_ratio * p2
                         
                         # Calculate half-life of mean reversion
                         spread_lag = spread.shift(1).dropna()
@@ -115,7 +117,7 @@ class PairsTradingStrategy:
     
     def calculate_spread(self, price1: float, price2: float, pair: Pair) -> float:
         """Calculate current spread for pair"""
-        return price2 - pair.hedge_ratio * price1
+        return price1 - pair.hedge_ratio * price2
     
     def calculate_zscore(self, spread: float, pair: Pair) -> float:
         """Calculate z-score of spread"""

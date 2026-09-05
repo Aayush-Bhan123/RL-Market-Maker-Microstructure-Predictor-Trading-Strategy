@@ -1,3 +1,0 @@
-test_month,train_month_start,train_month_end,rl_mean_sharpe,sym_mean_sharpe,rl_minus_sym_sharpe,rl_mean_total_pnl,sym_mean_total_pnl,beats_symmetric_mm,n_symbols,config
-2026-03,2026-01,2026-02,-11.598705466778917,-7.59477266316192,-4.003932803616997,-0.00846351925663526,-1.4704332103278983,False,2,cfg_04_500k_low_entropy
-2026-04,2026-01,2026-03,-33.546760543881206,-7.253869855572919,-26.292890688308287,-0.019641559888779525,-1.1864196961806655,False,2,cfg_04_500k_low_entropy

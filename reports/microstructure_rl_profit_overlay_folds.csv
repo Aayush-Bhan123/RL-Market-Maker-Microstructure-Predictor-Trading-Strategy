@@ -1,3 +1,0 @@
-test_month,rl_mean_sharpe,sym_mean_sharpe,gated_rl_mean_sharpe,rl_mean_total_pnl,sym_mean_total_pnl,gated_rl_mean_total_pnl,active_symbols,n_active,gate_source,risk_off,prev_month_mean_sharpe,prev_month_mean_pnl,prev_month_positive_frac,gated_beats_sym_sharpe,gated_profitable
-2026-03,-9.945941090747459,-7.59477266316192,0.0,-0.006298694773179483,-1.4704332103278983,0.0,,0,cold_start_risk_off,True,,,,True,False
-2026-04,-35.72886110619988,-7.25386985557292,0.0,-0.02089186256245016,-1.1864196961806655,0.0,,0,risk_off_prev_month_fail,True,-9.945941090747459,-0.006298694773179483,0.0,True,False

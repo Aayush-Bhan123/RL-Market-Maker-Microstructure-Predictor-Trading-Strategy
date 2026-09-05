@@ -1,17 +1,17 @@
 {
   "symbol1": "JNJ",
   "symbol2": "PFE",
-  "hedge_ratio": 0.03082121542483564,
-  "spread_mean": 19.313718237323098,
-  "spread_std": 0.6627539715304135,
+  "hedge_ratio": 0.029962213588219017,
+  "spread_mean": 19.46964225162551,
+  "spread_std": 0.691359325517264,
   "n_bars": 252,
-  "coint_pvalue": 0.03409323178069707,
-  "half_life": 1739.4338946301878,
-  "trained_at": "2026-06-22 09:16:12",
+  "coint_pvalue": 0.13938108324045395,
+  "half_life": 1097.0461645239106,
+  "trained_at": "2026-06-24 10:17:18",
   "timesteps": 50000,
   "timeframe": "15Min",
   "role": "timing",
-  "intraday_spread_mean": 18.737691416071023,
-  "intraday_spread_std": 0.2749924026101788,
-  "intraday_bars": 761
+  "intraday_spread_mean": 18.83891034578834,
+  "intraday_spread_std": 0.3588646528077855,
+  "intraday_bars": 764
 }

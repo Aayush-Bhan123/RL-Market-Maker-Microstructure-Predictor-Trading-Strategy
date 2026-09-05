@@ -1,2 +1,0 @@
-n_folds,n_pairs,capital_per_pair,mean_rl_dollar_pnl,total_rl_dollar_pnl,mean_bl_dollar_pnl,total_bl_dollar_pnl,mean_rl_sharpe,rl_profitable_fold_rate,rl_beats_baseline_rate,mean_rl_win_rate,mean_rl_final_equity
-8,4,1000.0,105.62733198288653,845.0186558630922,-61.08280865760798,-488.6624692608638,3.779243393438615,0.625,0.875,0.4915534776628445,1105.6273319828865

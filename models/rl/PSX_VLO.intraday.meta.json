@@ -1,0 +1,18 @@
+{
+  "symbol1": "PSX",
+  "symbol2": "VLO",
+  "hedge_ratio": 0.5536898848304693,
+  "spread_mean": 40.06654566998998,
+  "spread_std": 5.200577179446118,
+  "n_bars": 252,
+  "coint_pvalue": 0.042290300876143765,
+  "half_life": 1249.4065713861633,
+  "spread_convention": "p1_minus_beta_p2_v1",
+  "trained_at": "2026-09-04 09:16:12",
+  "timesteps": 50000,
+  "timeframe": "15Min",
+  "role": "timing",
+  "intraday_spread_mean": 44.380752162049895,
+  "intraday_spread_std": 5.65777391812499,
+  "intraday_bars": 779
+}

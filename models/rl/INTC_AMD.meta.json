@@ -1,0 +1,9 @@
+{
+  "symbol1": "INTC",
+  "symbol2": "AMD",
+  "hedge_ratio": 3.7207616481593813,
+  "spread_mean": 64.79066009135438,
+  "spread_std": 39.810329654855146,
+  "timeframe": "1Day",
+  "n_bars": 252
+}

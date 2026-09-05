@@ -1,0 +1,15 @@
+{
+  "symbol1": "IEF",
+  "symbol2": "SHY",
+  "hedge_ratio": 3.3141685629619846,
+  "spread_mean": -178.05292831942543,
+  "spread_std": 0.3677474674761523,
+  "n_bars": 252,
+  "coint_pvalue": 0.018786299829455892,
+  "half_life": Infinity,
+  "spread_convention": "p1_minus_beta_p2_v1",
+  "trained_at": "2026-09-04 09:17:14",
+  "timesteps": 50000,
+  "timeframe": "1Day",
+  "role": "direction"
+}
