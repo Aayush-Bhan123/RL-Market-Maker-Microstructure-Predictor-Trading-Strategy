@@ -31,7 +31,7 @@ import json
 import os
 import sys
 import time as _time
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, asdict, replace
 from datetime import datetime, timezone, timedelta
 from typing import Dict, List, Optional, Tuple
 
@@ -202,7 +202,61 @@ def _enter_fade(
     )
 
 
+# ----------------------------------------------------------------- broker reconciliation
+def broker_positions(client: AlpacaRestClient) -> Optional[Dict[str, float]]:
+    """Signed share counts at the broker (short < 0), or None when the lookup fails.
+
+    client.get_position() returns None both for "no position" and for an API error, so the
+    full position list is used: a failed lookup means "unknown", never "flat"."""
+    try:
+        rows = client.get_positions()
+    except Exception as exc:
+        print(f"  ! position lookup failed: {exc}")
+        return None
+    held: Dict[str, float] = {}
+    for p in rows or []:
+        qty = float(p.get("qty", 0) or 0)
+        if str(p.get("side", "")).lower() == "short" and qty > 0:
+            qty = -qty
+        held[str(p.get("symbol", "")).upper()] = qty
+    return held
+
+
+def reconcile_with_broker(trades: List[GapTrade], held: Dict[str, float]) -> List[GapTrade]:
+    """Keep only the fades the broker still holds, capped at the shares it holds.
+
+    Other processes close gap-fade positions too (the session's 15:50 sleeve flatten, the
+    kill switch, manual closes). A state entry with no position behind it used to send an
+    "exit" order that opened a reverse position, or failed every cycle on names that cannot
+    be shorted (LCID from 2026-07-22)."""
+    kept: List[GapTrade] = []
+    for t in trades:
+        q = held.get(t.symbol.upper(), 0.0)
+        same_side = q > 0 if t.side == "long" else q < 0
+        if not same_side or int(abs(q)) == 0:
+            print(f"  [{t.symbol}] state says {t.side} {t.qty} but the broker holds {q:+g}: "
+                  f"closed outside gap-fade, dropping it from state (no order sent)")
+            continue
+        if abs(q) < t.qty:
+            print(f"  [{t.symbol}] broker holds {abs(q):g} of the {t.qty} shares in state; tracking {int(abs(q))}")
+            t = replace(t, qty=int(abs(q)))
+        kept.append(t)
+    return kept
+
+
 def _exit_fade(client: AlpacaRestClient, trade: GapTrade, reason: str, dry_run: bool) -> bool:
+    """Close one fade; True when the trade should leave the state file.
+
+    Live orders are sized from the broker's position, never from state alone."""
+    if not dry_run:
+        held = broker_positions(client)
+        if held is None:
+            print(f"  [{trade.symbol}] position not confirmed; no exit sent this cycle")
+            return False
+        live = reconcile_with_broker([trade], held)
+        if not live:
+            return True
+        trade = live[0]
     order_side = "buy" if trade.side == "short" else "sell"
     print(f"  [{trade.symbol}] CLOSE {trade.side} ({reason}) qty={trade.qty}")
     if dry_run:
@@ -370,6 +424,11 @@ def main() -> int:
 
         print(f"\n=== gap-fade cycle @ {datetime.now(timezone.utc).astimezone().strftime('%H:%M:%S')} ===")
         trades = _load_state()
+        # 0) Drop or shrink fades that something else already closed (see reconcile_with_broker)
+        if trades and not args.dry_run:
+            held = broker_positions(client)
+            if held is not None:
+                trades = reconcile_with_broker(trades, held)
         # 1) Manage existing positions (exits)
         if trades:
             print(f"Managing {len(trades)} open fade(s):")

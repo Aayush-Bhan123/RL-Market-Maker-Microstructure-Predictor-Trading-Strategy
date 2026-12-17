@@ -21,6 +21,7 @@ import sys
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -35,7 +36,7 @@ except Exception:  # pragma: no cover
     _load_news_scores = None
 
 # ── Constants ──────────────────────────────────────────────────────────────────
-ET = timezone(timedelta(hours=-4))  # Eastern Time (EDT in June)
+ET = ZoneInfo("America/New_York")  # Eastern Time with daylight saving (a fixed UTC-4 ran an hour early from Nov 2)
 MARKET_OPEN = (9, 30)
 MARKET_CLOSE = (16, 0)
 

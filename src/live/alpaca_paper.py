@@ -973,6 +973,14 @@ class AlpacaPairsPaperBot:
                     return
 
         def _entry_allowed(direction: str = "") -> bool:
+            # Leg 2 is always traded against leg 1 (long spread = buy leg 1, SELL leg 2) with
+            # |hedge ratio| shares, which only hedges when the hedge ratio is positive. With a
+            # negative ratio the "hedge" doubles the bet, and the correct same-side legs would be
+            # read as a "mismatch" by _pair_state and force-closed, so such pairs are not opened.
+            if pair.hedge_ratio <= 0:
+                print(f"  [GUARD] entry blocked: hedge ratio {pair.hedge_ratio:+.3f} <= 0 "
+                      f"(the leg-2 order side assumes a positive hedge ratio)")
+                return False
             if self.block_new_entries:
                 print("  [RISK] new entries blocked (overnight-risk window)")
                 return False
