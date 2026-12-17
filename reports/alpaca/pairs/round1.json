@@ -1,0 +1,14 @@
+[
+ {"root_cause": "RC6", "parent": "A0001", "proposer": "claude", "edit": {"entry_z": 1.0},
+  "rationale": "The RL band: let every |z| >= 1 entry through (the RL's middle-regime min_z), as if the RL always said yes. A0001 traded 8 times, so the live book's activity must come from this band.",
+  "prediction": {"sharpe": -0.3, "text": "Many more trades (roughly 60-150), still mostly closed by the Friday flatten or the gate before |z| < 0.5; costs of 2 bps per leg turn a near-zero gross negative, net -$50 to -$150."}},
+ {"root_cause": "RC5", "parent": "A0001", "proposer": "claude", "edit": {"friday_flatten": false, "max_hold_days": 30},
+  "rationale": "A0001 never exited on reversion: 5 of 8 trades were closed by the Friday flatten after 1.4 days on average. Holding up to 30 days lets the thesis play out.",
+  "prediction": {"sharpe": 0.0, "text": "About the same 8-10 entries, held for weeks; some exits on reversion, others on the gate or the stop; net within +-$60 with a CI spanning zero."}},
+ {"root_cause": "RC4", "parent": "A0001", "proposer": "claude", "edit": {"gate_p": 1.0},
+  "rationale": "Does the cointegration gate add value? With it, gate-open and |z| >= 2 coincided on only 28 days, so the gate mostly blocks. Without it the rule trades every 2-sigma spread.",
+  "prediction": {"sharpe": -0.4, "text": "Several times more trades (40-120); the extra ones are on spreads that are not cointegrated at the time and trend rather than revert; net -$40 to -$150."}},
+ {"root_cause": "RC5", "parent": "A0001", "proposer": "claude", "edit": {"entry_z": 1.0, "friday_flatten": false, "max_hold_days": 30},
+  "rationale": "The textbook daily version: RL-band entries and enough holding time to revert. Tests whether the two edits interact.",
+  "prediction": {"sharpe": -0.1, "text": "More trades than A0001 and longer holds; some reversion exits; net -$100 to +$50."}}
+]

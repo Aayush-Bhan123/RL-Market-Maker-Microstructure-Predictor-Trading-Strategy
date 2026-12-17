@@ -1,0 +1,11 @@
+[
+ {"root_cause": "RC4", "parent": "A0001", "proposer": "claude", "edit": {"formation": 63},
+  "rationale": "Round 1 showed the daily refit makes 'gate open' and '|z| >= 2' nearly exclusive (28 days in 2.7 years): a stretched last point both raises |z| and weakens the coint test. Gatev et al. fit on a formation window and trade it with frozen statistics; here beta, mean, std and the gate are refit every 63 days.",
+  "prediction": {"sharpe": -0.3, "text": "Several times more entries (30-80) because spreads can now drift to 2 sigma while the gate stays open; most still closed by the Friday flatten; diverging spreads keep the gross near zero or negative, net -$20 to -$100."}},
+ {"root_cause": "RC4", "parent": "A0001", "proposer": "claude", "edit": {"formation": 21},
+  "rationale": "The same split with monthly refits: closer to the live daily refit, so fewer stale fits but fewer entries.",
+  "prediction": {"sharpe": -0.4, "text": "Between A0001 and the 63-day version in trades (15-50); net -$20 to -$80."}},
+ {"root_cause": "RC5", "parent": "A0001", "proposer": "claude", "edit": {"formation": 63, "friday_flatten": false, "max_hold_days": 30},
+  "rationale": "Closest to Gatev et al.: frozen formation statistics and positions held until reversion (or 30 days), not cut every Friday.",
+  "prediction": {"sharpe": -0.2, "text": "Fewer, longer trades than the 63-day version with the flatten, more reversion exits; large-cap pairs returns have decayed since the 2000s (Do and Faff), so still about zero before costs: net -$80 to +$40."}}
+]

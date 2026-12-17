@@ -1,0 +1,5 @@
+[
+ {"root_cause": "RC1", "parent": null, "proposer": "claude", "edit": {},
+  "rationale": "Baseline: the live z-score core as it trades since 09-04 (override entries at |z| >= 2, exit at 0.5, guardrails, Friday flatten), without the RL.",
+  "prediction": {"sharpe": 0.0, "text": "Few trades (roughly 30-80 over 2.7 years, since the gate is open 8-23% of days), most closed by the Friday flatten before the spread reverts; net within +-$150 and a CI that spans zero by a wide margin."}}
+]

@@ -1,0 +1,14 @@
+[
+ {"root_cause": "RC2", "parent": "A0001", "proposer": "claude", "edit": {"params": {"ofi_pull": 0.3}},
+  "rationale": "Under trade-through fills a fill means the price ran through the quote, i.e. adverse selection. Pull the bid when the 20-bar order-flow imbalance is below -0.3 and the ask when it is above +0.3 (about the 10th/90th percentiles on evolve days; chosen from feature levels, not P&L).",
+  "prediction": {"sharpe": -0.4, "text": "Fills fall about 20%, mostly adverse ones; still negative but better than A0001 (-0.86); the gap to touch fills narrows."}},
+ {"root_cause": "RC2", "parent": "A0001", "proposer": "claude", "edit": {"params": {"max_vol": 9.0}},
+  "rationale": "Stand aside while 15-bar volatility is above 9 bps (about the 90th percentile): fast markets are where quotes get run over.",
+  "prediction": {"sharpe": -0.7, "text": "About 10% fewer quoting minutes, a small improvement on A0001; still negative."}},
+ {"root_cause": "RC4", "parent": "A0001", "proposer": "claude", "edit": {"params": {"a": 1.0, "b": 1.2}},
+  "rationale": "Double the width: fewer fills, each with twice the edge. Tests whether the loss is too-tight quoting or adverse selection that scales with width.",
+  "prediction": {"sharpe": -0.5, "text": "Fills fall by more than half; per-fill edge doubles but the moves that trade through a wider quote are larger, so it stays negative."}},
+ {"root_cause": "RC2", "parent": "A0001", "proposer": "claude", "edit": {"params": {"ofi_pull": 0.3, "max_vol": 9.0}},
+  "rationale": "Both adverse-selection filters together.",
+  "prediction": {"sharpe": -0.3, "text": "The best of the round if the two filters remove different fills; still below zero."}}
+]
