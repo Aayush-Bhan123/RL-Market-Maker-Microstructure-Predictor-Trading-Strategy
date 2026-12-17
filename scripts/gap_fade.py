@@ -41,6 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
 from src.live import halt_flag
+from src.live.market_hours import wait_for_open
 
 ET = "America/New_York"
 
@@ -206,8 +207,7 @@ def _enter_fade(
 def broker_positions(client: AlpacaRestClient) -> Optional[Dict[str, float]]:
     """Signed share counts at the broker (short < 0), or None when the lookup fails.
 
-    client.get_position() returns None both for "no position" and for an API error, so the
-    full position list is used: a failed lookup means "unknown", never "flat"."""
+    A failed lookup means "unknown", never "flat"."""
     try:
         rows = client.get_positions()
     except Exception as exc:
@@ -378,6 +378,8 @@ def _parse_args() -> argparse.Namespace:
     p.add_argument("--cycles", type=int, default=0, help="Stop after N cycles (0 = run until close)")
     p.add_argument("--dry-run", action="store_true", help="Print plan, don't submit orders")
     p.add_argument("--no-wait", action="store_true", help="Run even if market closed")
+    p.add_argument("--open-delay", type=float, default=60.0,
+                   help="If started before the open, wait until this many seconds after it (default 60)")
     return p.parse_args()
 
 
@@ -403,6 +405,11 @@ def main() -> int:
           f"notional=${args.notional} max_concurrent={args.max_concurrent} "
           f"stop={args.stop_loss_pct*100:.0f}% TP=fill {args.take_profit_fill*100:.0f}% "
           f"max_hold={args.max_hold_days}d poll={args.poll_seconds}s dry_run={args.dry_run}")
+
+    # The autorun starts this around 09:16 ET; wait for the open instead of exiting for the day.
+    if not args.no_wait and not wait_for_open(client, settle_seconds=args.open_delay):
+        print("Market closed today; gap-fade exiting.")
+        return 0
 
     cycle = 0
     while True:

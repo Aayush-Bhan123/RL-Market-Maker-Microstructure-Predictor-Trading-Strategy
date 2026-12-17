@@ -184,8 +184,9 @@ def generate_pdf(date_str, events):
         print(f"Incomplete session log for {date_str}")
         sys.exit(1)
 
-    final_equity = session_end['equity']
-    session_pnl = session_end['session_pnl']
+    # A session_end without equity means the closing snapshot failed; use the last snapshot.
+    final_equity = session_end.get('equity', snaps[-1].get('equity'))
+    session_pnl = session_end.get('session_pnl', snaps[-1].get('session_pnl'))
     pair_pnl = compute_pair_pnl(session_end)
 
     # Parse date for display

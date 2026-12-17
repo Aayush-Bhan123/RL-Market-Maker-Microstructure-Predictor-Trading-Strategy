@@ -29,6 +29,7 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
+from src.live.market_hours import wait_for_open
 
 # 11 SPDR sector ETFs covering full S&P 500 universe.
 SECTORS: List[str] = [
@@ -51,15 +52,6 @@ ET = "America/New_York"
 # ----------------------------------------------------------------- helpers
 def is_monday_et() -> bool:
     return pd.Timestamp.now(tz=ET).weekday() == 0
-
-
-def market_is_open() -> bool:
-    et = pd.Timestamp.now(tz=ET)
-    if et.weekday() >= 5:
-        return False
-    open_t = et.replace(hour=9, minute=30, second=0, microsecond=0)
-    close_t = et.replace(hour=16, minute=0, second=0, microsecond=0)
-    return open_t <= et <= close_t
 
 
 def rank_sectors(client: AlpacaRestClient, lookback: int) -> List[Tuple[str, float]]:
@@ -203,6 +195,8 @@ def _parse_args() -> argparse.Namespace:
     p.add_argument("--force", action="store_true", help="Rebalance regardless of day-of-week")
     p.add_argument("--dry-run", action="store_true", help="Print plan, don't submit orders")
     p.add_argument("--no-wait", action="store_true", help="Skip market-open check")
+    p.add_argument("--open-delay", type=float, default=60.0,
+                   help="If started before the open, wait until this many seconds after it (default 60)")
     return p.parse_args()
 
 
@@ -211,10 +205,6 @@ def main() -> int:
     if not args.force and not is_monday_et():
         today = pd.Timestamp.now(tz=ET).strftime("%A")
         print(f"Today is {today}; sector rotation only rebalances Mondays. Skipping (use --force to override).")
-        return 0
-
-    if not args.no_wait and not market_is_open():
-        print("Market closed; sector rotation needs live quotes. Exiting.")
         return 0
 
     cfg = AlpacaConfig(
@@ -227,6 +217,11 @@ def main() -> int:
     if "paper" not in cfg.base_url.lower():
         raise SystemExit("REFUSING to run rotation on non-paper account.")
     client = AlpacaRestClient(cfg)
+
+    # The autorun starts this before 09:30 ET; wait for the open instead of exiting for the day.
+    if not args.no_wait and not wait_for_open(client, settle_seconds=args.open_delay):
+        print("Market closed today; sector rotation needs live quotes. Exiting.")
+        return 0
 
     print(f"Sector rotation @ {datetime.now(timezone.utc).astimezone().strftime('%Y-%m-%d %H:%M:%S')}: "
           f"top={args.top} bottom={args.bottom} notional=${args.notional}/leg lookback={args.lookback}d dry_run={args.dry_run}")

@@ -119,9 +119,16 @@ class FakePairsClient:
     def get_positions(self):
         return []
 
+    def get_open_orders(self):
+        return []
+
     def submit_order(self, symbol, side, qty, **kw):
         self.orders.append((symbol, side, qty))
-        return {"id": "x"}
+        return {"id": str(len(self.orders)), "status": "filled", "filled_qty": str(qty)}
+
+    def get_order(self, order_id):                          # every order fills at once
+        symbol, side, qty = self.orders[int(order_id) - 1]
+        return {"id": order_id, "symbol": symbol, "status": "filled", "filled_qty": str(qty)}
 
 
 def _pair_prices(beta, seed=0, n=252):

@@ -173,8 +173,10 @@ def main():
                 signal_mode="rl",
                 use_guardrails=False,
             )
-            frame = bot._load_price_frame()
-            pair = bot._build_pair(frame)
+            # Same gate as the live session: the last `lookback` completed daily bars.
+            full = bot._load_price_frame(extra_bars=1)
+            frame = full.iloc[-args.lookback:]
+            pair = bot._build_pair(full)
             if pair is None:
                 print(f"  [SKIP] {pair_key}: not cointegrated (p > {args.coint_pvalue})")
                 skipped += 1

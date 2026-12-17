@@ -25,26 +25,15 @@ import time as _time
 from datetime import datetime, timezone
 from typing import Optional, Tuple
 
-import pandas as pd
-
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
+from src.live.market_hours import wait_for_open
 
-ET = "America/New_York"
 SYMBOL = "VXX"
 
 
 # ----------------------------------------------------------------- helpers
-def market_is_open() -> bool:
-    et = pd.Timestamp.now(tz=ET)
-    if et.weekday() >= 5:
-        return False
-    open_t = et.replace(hour=9, minute=30, second=0, microsecond=0)
-    close_t = et.replace(hour=16, minute=0, second=0, microsecond=0)
-    return open_t <= et <= close_t
-
-
 def vxx_signal(client: AlpacaRestClient, lookback: int) -> Tuple[Optional[float], Optional[float], Optional[float]]:
     """Return (current_price, ma_lookback, spike_pct). spike_pct = (price - ma) / ma."""
     try:
@@ -159,15 +148,13 @@ def _parse_args() -> argparse.Namespace:
                    help="Force-cover after this many days (currently advisory, manual cover via cron)")
     p.add_argument("--dry-run", action="store_true", help="Print plan, don't submit orders")
     p.add_argument("--no-wait", action="store_true", help="Skip market-open check")
+    p.add_argument("--open-delay", type=float, default=60.0,
+                   help="If started before the open, wait until this many seconds after it (default 60)")
     return p.parse_args()
 
 
 def main() -> int:
     args = _parse_args()
-    if not args.no_wait and not market_is_open():
-        print("Market closed; vol_meanrev needs live VXX quote. Exiting.")
-        return 0
-
     cfg = AlpacaConfig(
         api_key=os.environ["ALPACA_API_KEY"],
         api_secret=os.environ["ALPACA_API_SECRET"],
@@ -178,6 +165,11 @@ def main() -> int:
     if "paper" not in cfg.base_url.lower():
         raise SystemExit("REFUSING to run vol_meanrev on non-paper account.")
     client = AlpacaRestClient(cfg)
+
+    # The autorun starts this before 09:30 ET; wait for the open instead of exiting for the day.
+    if not args.no_wait and not wait_for_open(client, settle_seconds=args.open_delay):
+        print("Market closed today; vol_meanrev needs a live VXX quote. Exiting.")
+        return 0
 
     print(f"VXX vol-meanrev @ {datetime.now(timezone.utc).astimezone().strftime('%Y-%m-%d %H:%M:%S')}: "
           f"notional=${args.notional} spike>={args.spike_pct*100:.0f}% "

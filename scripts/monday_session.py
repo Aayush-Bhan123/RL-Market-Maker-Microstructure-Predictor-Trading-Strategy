@@ -83,6 +83,19 @@ def _hhmm_to_minutes(s: str) -> int:
     h, m = s.split(":")
     return int(h) * 60 + int(m)
 
+
+def _with_retries(fn, what: str, attempts: int = 5, wait_seconds: float = 30.0):
+    """Call fn(), retrying after a failure (network errors); re-raises the last failure."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return fn()
+        except Exception as exc:
+            if attempt == attempts:
+                raise
+            print(f"  {what} failed ({type(exc).__name__}: {exc}); "
+                  f"retry {attempt}/{attempts - 1} in {wait_seconds:.0f}s")
+            time.sleep(wait_seconds)
+
 DEFAULT_PAIRS = [
     ("JPM", "BAC"),
     ("GS", "MS"),
@@ -296,8 +309,11 @@ class MultiPairSession:
                             row = json.loads(line)
                         except json.JSONDecodeError:
                             continue
-                        if row.get("event") == "session_end" and "equity" in row:
-                            return float(row["equity"])
+                        if row.get("event") == "session_end" and row.get("equity") is not None:
+                            try:
+                                return float(row["equity"])
+                            except (TypeError, ValueError):
+                                continue
             except OSError:
                 continue
         return None
@@ -423,8 +439,56 @@ class MultiPairSession:
         except Exception as exc:
             print(f"\n  Warning: order cancellation check failed: {exc}")
 
-        # Record starting equity
-        acc = self._snapshot_account()
+        # Record starting equity. If the account can't be read now, the first cycle that can
+        # read it records the open instead of the whole session dying here.
+        try:
+            self._mark_open(_with_retries(self._snapshot_account, "Opening account snapshot",
+                                          attempts=3, wait_seconds=20))
+        except Exception as exc:
+            print(f"\n  Opening account snapshot failed ({type(exc).__name__}: {exc}); "
+                  f"the first successful cycle will record it")
+            self.logger.log("snapshot_error", stage="open", error=f"{type(exc).__name__}: {exc}")
+
+        # Clear any book-wide halt left over from a prior day so today starts clean.
+        # (The flag is also day-scoped, but clearing on open keeps the file tidy.)
+        try:
+            halt_flag.clear_halt()
+        except Exception:
+            pass
+
+        # Baseline volatility for the intraday vol-spike comparison.
+        if self.regime_detector is not None:
+            try:
+                self._baseline_stress = self.regime_detector.current().stress
+            except Exception:
+                self._baseline_stress = None
+
+        # Main polling loop
+        cycle = 0
+        failures = 0
+        try:
+            while self._market_open_check():
+                cycle += 1
+                try:
+                    self._poll_cycle(cycle)
+                    failures = 0
+                except Exception as exc:
+                    # One failed request (a DNS blip on Dec 1 and Dec 14) used to end the session
+                    # and leave the book unmanaged until the next morning. Log it and retry.
+                    failures += 1
+                    err = f"{type(exc).__name__}: {exc}"
+                    print(f"  [{now_et().strftime('%H:%M:%S')}] cycle {cycle} failed ({err}); "
+                          f"retrying in {self.poll_seconds}s ({failures} in a row)")
+                    self.logger.log("cycle_error", cycle=cycle, consecutive=failures, error=err)
+                time.sleep(self.poll_seconds)
+        except KeyboardInterrupt:
+            print("\n  [Ctrl+C] Stopping session early...")
+
+        # End of day
+        self._end_session()
+
+    def _mark_open(self, acc: dict):
+        """Record the session's starting equity and the overnight P&L attribution."""
         self._start_equity = acc["equity"]
         self.logger.log("market_open", **acc)
         print(f"\n  Market OPEN. Starting equity: ${self._start_equity:,.2f}")
@@ -445,36 +509,11 @@ class MultiPairSession:
             print(f"  Overnight:      ${prior_close:,.2f} -> ${self._start_equity:,.2f} "
                   f"= ${overnight_pnl:+.2f} ({sign})")
 
-        # Clear any book-wide halt left over from a prior day so today starts clean.
-        # (The flag is also day-scoped, but clearing on open keeps the file tidy.)
-        try:
-            halt_flag.clear_halt()
-        except Exception:
-            pass
-
-        # Baseline volatility for the intraday vol-spike comparison.
-        if self.regime_detector is not None:
-            try:
-                self._baseline_stress = self.regime_detector.current().stress
-            except Exception:
-                self._baseline_stress = None
-
-        # Main polling loop
-        cycle = 0
-        try:
-            while self._market_open_check():
-                cycle += 1
-                self._poll_cycle(cycle)
-                time.sleep(self.poll_seconds)
-        except KeyboardInterrupt:
-            print("\n  [Ctrl+C] Stopping session early...")
-
-        # End of day
-        self._end_session()
-
     def _poll_cycle(self, cycle: int):
         t = now_et().strftime("%H:%M:%S")
         acc = self._snapshot_account()
+        if self._start_equity is None:
+            self._mark_open(acc)
         session_pnl = acc["equity"] - self._start_equity
         positions = self._snapshot_positions()
 
@@ -518,8 +557,9 @@ class MultiPairSession:
             if decision.flatten and not self._overnight_flattened:
                 print(f"  [{t}] OVERNIGHT RISK: {decision.reason} -> flattening book before close")
                 self.logger.log("overnight_flatten", reason=decision.reason, pnl=session_pnl)
-                self._flatten_all_positions(reason="overnight-risk")
-                self._overnight_flattened = True
+                # Latch only when every pair was checked; otherwise retry next cycle.
+                if self._flatten_all_positions(reason="overnight-risk") == 0:
+                    self._overnight_flattened = True
 
         # --- Weeknight sleeve flatten: kill unhedged single-name overnight risk ---
         # Runs Mon-Thu (Fri is already covered by weekend_flatten which closes
@@ -534,7 +574,8 @@ class MultiPairSession:
             if closed:
                 print(f"  [{t}] WEEKNIGHT SLEEVE FLATTEN: closed {closed} non-pair position(s) "
                       f"(>= {orc.weeknight_sleeve_flatten_after} ET, pair legs preserved)")
-            self._sleeve_flattened = True
+            if closed is not None:  # None: positions could not be listed; retry next cycle
+                self._sleeve_flattened = True
 
         # Run each pair bot
         for pair, bot in self.bots:
@@ -552,7 +593,8 @@ class MultiPairSession:
                     # Parse out key info for logging
                     for line in output.split("\n"):
                         if ("signal=" in line or "[GUARD]" in line or "[NEWS]" in line
-                                or "Opening" in line or "Closing" in line):
+                                or "[GATE]" in line or "[ENTRY]" in line or "[ORDERS]" in line
+                                or "[SIZE]" in line or "Opening" in line or "Closing" in line):
                             self.logger.log("bot_action",
                                             pair=f"{pair[0]}/{pair[1]}",
                                             message=line.strip())
@@ -561,15 +603,20 @@ class MultiPairSession:
             except Exception as exc:
                 self.logger.log("bot_error", pair=f"{pair[0]}/{pair[1]}", error=str(exc))
 
-    def _flatten_all_positions(self, reason: str):
-        """Close every open pair across the book (used by kill switch + overnight risk)."""
+    def _flatten_all_positions(self, reason: str) -> int:
+        """Close every open pair across the book (used by kill switch + overnight risk).
+
+        Returns how many pairs could not be checked or closed (0 = done)."""
+        failed = 0
         for pair, bot in self.bots:
             try:
                 state, q1, q2 = bot._pair_state()
                 if q1 or q2:
                     bot._close_pair(q1, q2, self.dry_run, reason=reason)
             except Exception as exc:
+                failed += 1
                 self.logger.log("flatten_error", pair=f"{pair[0]}/{pair[1]}", error=str(exc))
+        return failed
 
     def _pair_leg_symbols(self) -> set:
         """Symbols currently owned by the pairs framework (must be preserved)."""
@@ -579,7 +626,7 @@ class MultiPairSession:
             syms.add(pair[1].upper())
         return syms
 
-    def _flatten_non_pair_positions(self, reason: str) -> int:
+    def _flatten_non_pair_positions(self, reason: str):
         """Close every Alpaca position NOT owned by a monday_session pair.
 
         Sleeves (scalp, gap-fade, sector-rotation, factor-model, order-flow)
@@ -587,6 +634,8 @@ class MultiPairSession:
         design. Left alone, they carry naked single-name risk into the next
         session — the Jul 7 -$684 gap-open trigger. This is the counterpart
         to _flatten_all_positions but PRESERVES pair legs.
+
+        Returns the number of positions closed, or None if they could not be listed.
         """
         pair_syms = self._pair_leg_symbols()
         closed = 0
@@ -594,7 +643,7 @@ class MultiPairSession:
             positions = self.client.get_positions()
         except Exception as exc:
             self.logger.log("sleeve_flatten_error", stage="list", error=str(exc))
-            return 0
+            return None
         for pos in positions:
             sym = str(pos.get("symbol", "")).upper()
             qty = float(pos.get("qty", 0) or 0)
@@ -658,9 +707,22 @@ class MultiPairSession:
         return RiskDecision()
 
     def _end_session(self):
-        acc = self._snapshot_account()
+        try:
+            acc = _with_retries(self._snapshot_account, "Closing account snapshot",
+                                attempts=3, wait_seconds=20)
+            positions = _with_retries(self._snapshot_positions, "Closing positions snapshot",
+                                      attempts=3, wait_seconds=20)
+        except Exception as exc:
+            # Still close the log with a session_end (without equity; the next morning's
+            # overnight attribution then looks further back) so the day isn't read as a crash.
+            err = f"{type(exc).__name__}: {exc}"
+            self.logger.log("session_end", trades=self._trade_count, error=err)
+            print(f"\n  SESSION COMPLETE (closing snapshot failed: {err})")
+            self.logger.close()
+            return
+        if self._start_equity is None:  # no cycle could ever read the account
+            self._start_equity = acc["equity"]
         session_pnl = acc["equity"] - self._start_equity
-        positions = self._snapshot_positions()
         overnight_pnl = (
             self._start_equity - self._prior_close_equity
             if self._prior_close_equity is not None else None
@@ -831,8 +893,8 @@ def main():
     )
     client = AlpacaRestClient(cfg)
 
-    # Verify connection
-    acc = client.get_account()
+    # Verify connection (a network blip at startup is retried for about 5 minutes)
+    acc = _with_retries(client.get_account, "Account check", attempts=10, wait_seconds=30)
     if "paper" not in cfg.base_url.lower():
         raise SystemExit("REFUSING to run on non-paper account! Set ALPACA_BASE_URL to paper.")
 
