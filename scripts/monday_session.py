@@ -20,7 +20,7 @@ import os
 import sys
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -29,6 +29,7 @@ from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient, AlpacaPairsPap
 from src.live.guardrails import TradingGuardrails, GuardrailConfig
 from src.live.regime import RegimeDetector
 from src.live import halt_flag
+from src.live.market_hours import TradingDay, trading_day as _trading_day
 
 try:  # optional news overlay
     from src.signals.news_sentiment import load_latest_scores as _load_news_scores
@@ -37,8 +38,6 @@ except Exception:  # pragma: no cover
 
 # ── Constants ──────────────────────────────────────────────────────────────────
 ET = ZoneInfo("America/New_York")  # Eastern Time with daylight saving (a fixed UTC-4 ran an hour early from Nov 2)
-MARKET_OPEN = (9, 30)
-MARKET_CLOSE = (16, 0)
 
 LOG_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "live_sessions")
 ACTIVE_SESSION_FILE = os.path.join(LOG_DIR, "active_session.json")
@@ -52,6 +51,9 @@ class OvernightRiskConfig:
     rather than hold positions overnight. Triggers: a losing day past a P&L
     floor, or a volatility-regime spike (the free-data stand-in for "VIX spiked
     intraday"). An optional hard-flatten always goes flat into the close.
+
+    The HH:MM times assume a 16:00 close. On an early close they move with it
+    (13:00 on Dec 24 turns 15:45 into 12:45); see TradingDay.shifted.
     """
     enabled: bool = True
     check_after: str = "15:45"            # ET HH:MM — start evaluating end-of-day flatten
@@ -61,13 +63,13 @@ class OvernightRiskConfig:
     flatten_on_high_regime: bool = True    # flatten if regime escalated to "high"
     hard_flatten: bool = False             # always flatten near the close, regardless
     hard_flatten_after: str = "15:58"
-    weekend_flatten: bool = True           # ALWAYS flatten into Friday's close (weekend gap risk)
-    weekend_flatten_after: str = "15:55"   # ET HH:MM — Friday-only hard flatten time
+    weekend_flatten: bool = True           # ALWAYS flatten before a weekend or market holiday
+    weekend_flatten_after: str = "15:55"   # ET HH:MM — flatten time on the last day before a break
     # Jul 7 fix: pairs (JPM/BAC etc.) are ~market-neutral and can hold overnight,
     # but the sleeves (scalp, gap-fade, sector-rotation, factor-model, order-flow)
     # leave UNHEDGED single-name exposure. On Jul 7 that book gapped -$684 at the
-    # open. This flattens ONLY non-pair positions every weeknight into the close,
-    # while preserving the intentional pairs-overnight-hold design.
+    # open. This flattens ONLY non-pair positions into every close (Fridays too:
+    # the weekend flatten only closes pairs), while preserving the pairs-overnight hold.
     weeknight_sleeve_flatten: bool = True
     weeknight_sleeve_flatten_after: str = "15:50"
 
@@ -128,24 +130,6 @@ def now_et() -> datetime:
     return datetime.now(ET)
 
 
-def market_is_open() -> bool:
-    t = now_et()
-    if t.weekday() >= 5:  # Sat/Sun
-        return False
-    current = (t.hour, t.minute)
-    return MARKET_OPEN <= current < MARKET_CLOSE
-
-
-def seconds_until_open() -> float:
-    t = now_et()
-    open_today = t.replace(hour=MARKET_OPEN[0], minute=MARKET_OPEN[1], second=0, microsecond=0)
-    if t < open_today:
-        return (open_today - t).total_seconds()
-    # Next day
-    open_tomorrow = open_today + timedelta(days=1)
-    return (open_tomorrow - t).total_seconds()
-
-
 class SessionLogger:
     """Append-only JSONL logger for one trading session."""
 
@@ -193,8 +177,12 @@ class MultiPairSession:
         news_artifact_path: str = None,
         news_exit_on_catalyst: bool = True,
         news_min_intensity: float = 0.5,
+        trading_day: TradingDay = None,
     ):
         self.client = client
+        # Today's open and close. main() reads them from Alpaca's calendar (holidays,
+        # early closes); without one, 09:30-16:00.
+        self.day = trading_day or TradingDay.regular(now_et().date())
         self.dry_run = dry_run
         self.poll_seconds = poll_seconds
         # signal_mode is the source of truth; use_rl kept for backward compat.
@@ -272,7 +260,7 @@ class MultiPairSession:
         # Track session P&L
         self._start_equity = None
         self._trade_count = 0
-        self._market_open_check = market_is_open  # overridable for testing
+        self._market_open_check = lambda: self.day.is_open(now_et())  # overridable for testing
 
     def _snapshot_account(self) -> dict:
         acc = self.client.get_account()
@@ -391,18 +379,24 @@ class MultiPairSession:
             exit_mode = "entry+exit" if self.news_exit_on_catalyst else "entry-only"
             print(f"  News overlay: ON ({exit_mode}) | {len(self.news_scores)} scored, "
                   f"{n_material} material catalysts | min_intensity={self.news_min_intensity:.2f}")
+        print(f"  Trading day: {self.day.describe()}")
         orc = self.overnight_risk
         if orc and orc.enabled:
+            at = self.day.shifted
             bits = [f"P&L<${orc.pnl_flatten_threshold:.0f}"]
             if orc.vol_spike_flatten:
                 bits.append("vol-spike")
             if orc.hard_flatten:
-                bits.append(f"hard@{orc.hard_flatten_after}")
+                bits.append(f"hard@{at(orc.hard_flatten_after)}")
             if orc.weekend_flatten:
-                bits.append(f"weekend@{orc.weekend_flatten_after}(Fri)")
+                bits.append(f"break@{at(orc.weekend_flatten_after)}"
+                            f"({'today' if self.day.before_break else 'before weekends/holidays'})")
             if orc.weeknight_sleeve_flatten:
-                bits.append(f"sleeve-flatten@{orc.weeknight_sleeve_flatten_after}(Mon-Thu)")
-            print(f"  Overnight risk: flatten after {orc.check_after} ET if [{', '.join(bits)}]")
+                bits.append(f"sleeve-flatten@{at(orc.weeknight_sleeve_flatten_after)}(daily)")
+            print(f"  Overnight risk: flatten after {at(orc.check_after)} ET if [{', '.join(bits)}]")
+            if self.day.early_close:
+                print(f"  Early close at {self.day.close:%H:%M} ET: end-of-day times moved "
+                      f"{-self.day.close_shift_minutes // 60}h{-self.day.close_shift_minutes % 60:02d} earlier")
         print(f"  Poll interval: {self.poll_seconds}s")
         print(f"  Log: {self.logger.path}")
         print("=" * 72)
@@ -410,14 +404,17 @@ class MultiPairSession:
         self.logger.log("session_start",
                         pairs=[f"{a}/{b}" for a, b in [p for p, _ in self.bots]],
                         dry_run=self.dry_run, use_rl=self.use_rl,
-                        signal_mode=self.signal_mode)
+                        signal_mode=self.signal_mode,
+                        market_open=self.day.open.strftime("%H:%M"),
+                        market_close=self.day.close.strftime("%H:%M"),
+                        next_session=self.day.next_session.isoformat(),
+                        hours_source=self.day.source)
 
-        # Wait for market open
+        # Wait for market open (today's; after the close the loop below simply doesn't run)
         if not self._market_open_check():
-            wait = seconds_until_open()
+            wait = (self.day.open - now_et()).total_seconds()
             if wait > 0:
-                open_time = now_et() + timedelta(seconds=wait)
-                print(f"\n  Market closed. Waiting until {open_time.strftime('%H:%M ET')} ({wait/60:.0f} min)...")
+                print(f"\n  Market closed. Waiting until {self.day.open:%H:%M} ET ({wait/60:.0f} min)...")
                 self.logger.log("waiting_for_open", seconds=wait)
                 time.sleep(wait)
 
@@ -561,19 +558,20 @@ class MultiPairSession:
                 if self._flatten_all_positions(reason="overnight-risk") == 0:
                     self._overnight_flattened = True
 
-        # --- Weeknight sleeve flatten: kill unhedged single-name overnight risk ---
-        # Runs Mon-Thu (Fri is already covered by weekend_flatten which closes
-        # EVERYTHING). Pairs are preserved. This is the Jul 7 structural fix.
+        # --- Sleeve flatten: kill unhedged single-name overnight risk ---
+        # Runs before every close. It used to skip Fridays on the belief that the
+        # weekend flatten closes everything, but that only closes pairs: gap-fade
+        # names were held over the Nov 20 (6 names) and Dec 4 (3) weekends.
+        # Pairs are preserved. This is the Jul 7 structural fix.
         orc = self.overnight_risk
         if (orc and orc.enabled and orc.weeknight_sleeve_flatten
                 and not self._sleeve_flattened
-                and now_et().weekday() <= 3  # Mon-Thu
-                and (now_et().hour * 60 + now_et().minute)
-                    >= _hhmm_to_minutes(orc.weeknight_sleeve_flatten_after)):
+                and self._minutes_now() >= self._cutoff(orc.weeknight_sleeve_flatten_after)):
             closed = self._flatten_non_pair_positions(reason="weeknight-sleeve-flatten")
             if closed:
-                print(f"  [{t}] WEEKNIGHT SLEEVE FLATTEN: closed {closed} non-pair position(s) "
-                      f"(>= {orc.weeknight_sleeve_flatten_after} ET, pair legs preserved)")
+                print(f"  [{t}] SLEEVE FLATTEN: closed {closed} non-pair position(s) "
+                      f"(>= {self.day.shifted(orc.weeknight_sleeve_flatten_after)} ET, "
+                      f"pair legs preserved)")
             if closed is not None:  # None: positions could not be listed; retry next cycle
                 self._sleeve_flattened = True
 
@@ -660,29 +658,40 @@ class MultiPairSession:
                                 symbol=sym, qty=qty, error=str(exc))
         return closed
 
+    def _minutes_now(self) -> int:
+        now = now_et()
+        return now.hour * 60 + now.minute
+
+    def _cutoff(self, hhmm: str) -> int:
+        """A 16:00-based HH:MM cutoff in minutes, moved earlier on an early-close day."""
+        return _hhmm_to_minutes(self.day.shifted(hhmm))
+
     def _overnight_risk_check(self, session_pnl: float) -> RiskDecision:
         """Decide whether to flatten the book before the close instead of holding overnight."""
         cfg = self.overnight_risk
-        now = now_et()
-        cur = now.hour * 60 + now.minute
+        cur = self._minutes_now()
 
         # Optional hard flatten into the close (off by default).
-        if cfg.hard_flatten and cur >= _hhmm_to_minutes(cfg.hard_flatten_after):
+        if cfg.hard_flatten and cur >= self._cutoff(cfg.hard_flatten_after):
             return RiskDecision(flatten=True, block_entries=True,
-                                reason=f"hard flatten into close (>= {cfg.hard_flatten_after} ET)")
+                                reason=f"hard flatten into close "
+                                       f"(>= {self.day.shifted(cfg.hard_flatten_after)} ET)")
 
-        # Friday-only weekend flatten: go flat before the weekend regardless of
-        # P&L. Most large overnight gaps happen across the weekend (the Jun 23
-        # gap-down that breached the kill switch at the open), so we never carry
-        # the book over a Saturday/Sunday even when the day was green.
-        if (cfg.weekend_flatten and now.weekday() == 4  # 4 == Friday
-                and cur >= _hhmm_to_minutes(cfg.weekend_flatten_after)):
-            return RiskDecision(flatten=True, block_entries=True,
-                                reason=f"weekend flatten into Friday close "
-                                       f"(>= {cfg.weekend_flatten_after} ET)")
+        # Weekend flatten: go flat before the weekend regardless of P&L. Most large
+        # overnight gaps happen across the weekend (the Jun 23 gap-down that breached
+        # the kill switch at the open), so we never carry the book over a Saturday/Sunday
+        # even when the day was green. The same goes for market holidays: Thu Dec 24
+        # is followed by four days without a session.
+        if cfg.weekend_flatten and self.day.before_break and cur >= self._cutoff(cfg.weekend_flatten_after):
+            when = self.day.shifted(cfg.weekend_flatten_after)
+            nxt = self.day.next_session
+            what = ("weekend flatten into Friday close"
+                    if self.day.day.weekday() == 4 and self.day.days_to_next_session == 3
+                    else f"flatten before market break (closed until {nxt:%a %b %d})")
+            return RiskDecision(flatten=True, block_entries=True, reason=f"{what} (>= {when} ET)")
 
         # Only evaluate conditional flatten inside the end-of-day window.
-        if cur < _hhmm_to_minutes(cfg.check_after):
+        if cur < self._cutoff(cfg.check_after):
             return RiskDecision()
 
         reasons = []
@@ -800,7 +809,8 @@ def main():
     parser.add_argument("--poll-seconds", type=int, default=60,
                         help="Poll interval in seconds (default 60)")
     parser.add_argument("--no-wait", action="store_true",
-                        help="Start immediately without waiting for market open (for testing)")
+                        help="Start immediately without waiting for market open, even on a "
+                             "holiday (for testing)")
     parser.add_argument("--breaker-move", type=float, default=0.025,
                         help="Circuit breaker threshold (e.g. 0.025 = 2.5%%)")
     parser.add_argument("--stop-loss", type=float, default=75.0,
@@ -857,20 +867,21 @@ def main():
     parser.add_argument("--hard-flatten-after", type=str, default="15:58",
                         help="ET HH:MM for hard flatten when --hard-flatten set (default 15:58)")
     parser.add_argument("--no-weekend-flatten", action="store_true",
-                        help="Disable the Friday-only flatten-before-the-weekend rule "
-                             "(by default the book is always flattened into Friday's close to "
-                             "avoid weekend overnight gap risk)")
+                        help="Disable the flatten-before-a-break rule (by default the book is "
+                             "always flattened into the last close before a weekend or market "
+                             "holiday, to avoid multi-day gap risk)")
     parser.add_argument("--weekend-flatten-after", type=str, default="15:55",
-                        help="ET HH:MM for the Friday weekend flatten (default 15:55)")
+                        help="ET HH:MM for the weekend/holiday flatten (default 15:55; "
+                             "moved earlier with an early close)")
     parser.add_argument("--no-weeknight-sleeve-flatten", action="store_true",
-                        help="Disable the Mon-Thu weeknight flatten of NON-PAIR (sleeve) "
-                             "positions. By default sleeve positions (scalp, gap-fade, sector-"
-                             "rotation, factor-model, order-flow) are flattened before every "
-                             "weeknight close because they carry unhedged single-name gap risk "
-                             "(this was the Jul 7 -$684 overnight blow-up). Pair legs are always "
-                             "preserved.")
+                        help="Disable the daily flatten of NON-PAIR (sleeve) positions. By "
+                             "default sleeve positions (scalp, gap-fade, sector-rotation, "
+                             "factor-model, order-flow) are flattened before every close because "
+                             "they carry unhedged single-name gap risk (this was the Jul 7 -$684 "
+                             "overnight blow-up). Pair legs are always preserved.")
     parser.add_argument("--weeknight-sleeve-flatten-after", type=str, default="15:50",
-                        help="ET HH:MM for the Mon-Thu sleeve flatten (default 15:50)")
+                        help="ET HH:MM for the sleeve flatten (default 15:50; moved earlier "
+                             "with an early close)")
     args = parser.parse_args()
 
     if args.pairs:
@@ -897,6 +908,15 @@ def main():
     acc = _with_retries(client.get_account, "Account check", attempts=10, wait_seconds=30)
     if "paper" not in cfg.base_url.lower():
         raise SystemExit("REFUSING to run on non-paper account! Set ALPACA_BASE_URL to paper.")
+
+    # Today's hours from Alpaca's calendar: no session on holidays, early closes end early.
+    day = _trading_day(client, now_et().date(), attempts=5, retry_wait=30)
+    if day is None:
+        if not args.no_wait:
+            print(f"Market closed today ({now_et():%a %b %d}: weekend or holiday); no session.")
+            return
+        day = TradingDay.regular(now_et().date())
+    print(f"Trading day: {day.describe()}")
 
     guardrail_config = GuardrailConfig(
         market_halt_move=max(0.0, args.breaker_move - 0.005),
@@ -940,6 +960,7 @@ def main():
         news_artifact_path=args.news_artifact,
         news_exit_on_catalyst=not args.no_news_exit,
         news_min_intensity=args.news_min_intensity,
+        trading_day=day,
     )
 
     if args.no_wait:

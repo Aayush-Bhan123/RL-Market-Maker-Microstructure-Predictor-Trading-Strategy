@@ -510,7 +510,6 @@ def test_gap_fade_waits_for_the_open_instead_of_exiting(clock, monkeypatch):
     gf = _script("gap_fade")
     _paper_env(monkeypatch, ["gap_fade.py", "--cycles", "1"])
     monkeypatch.setattr(gf, "AlpacaRestClient", lambda cfg: ClockClient())
-    monkeypatch.setattr(gf, "market_is_open", lambda: _at(9, 30) <= clock.t < _at(16, 0))
     monkeypatch.setattr(gf.halt_flag, "read_halt", lambda: None)
     monkeypatch.setattr(gf, "_load_state", lambda: [])
     monkeypatch.setattr(gf, "_save_state", lambda trades: None)    # never touch the live state file

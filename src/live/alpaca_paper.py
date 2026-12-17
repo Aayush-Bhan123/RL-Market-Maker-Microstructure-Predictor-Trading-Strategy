@@ -129,6 +129,14 @@ class AlpacaRestClient:
         """Alpaca's market clock: is_open, next_open, next_close (it knows holidays)."""
         return self._request("GET", f"{self.config.base_url}/v2/clock")
 
+    def get_calendar(self, start: str, end: str) -> List[Dict]:
+        """Trading days from start to end (YYYY-MM-DD), with each day's open and close in ET.
+
+        Holidays are missing from the list; early closes show e.g. close '13:00'."""
+        payload = self._request("GET", f"{self.config.base_url}/v2/calendar",
+                                params={"start": start, "end": end})
+        return payload if isinstance(payload, list) else []
+
     def cancel_order(self, order_id: str) -> Dict:
         return self._request("DELETE", f"{self.config.base_url}/v2/orders/{order_id}")
 

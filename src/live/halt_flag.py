@@ -92,14 +92,19 @@ def _parse_hhmm(s: str) -> int:
     return int(h) * 60 + int(m)
 
 
-def late_entry_blocked(cutoff_hhmm: Optional[str] = None) -> bool:
-    """Return True if new sleeve entries should be blocked (near close)."""
+def late_entry_blocked(cutoff_hhmm: Optional[str] = None, close_shift_minutes: int = 0,
+                       now: Optional[datetime] = None) -> bool:
+    """Return True if new sleeve entries should be blocked (near close).
+
+    The cutoff assumes a 16:00 close; pass close_shift_minutes (-180 for a 13:00
+    early close, see market_hours.TradingDay) to move it with the close.
+    """
     ct = cutoff_hhmm or _LATE_ENTRY_CUTOFF_HHMM
     try:
-        cutoff = _parse_hhmm(ct)
-    except (ValueError, AttributeError):
+        cutoff = _parse_hhmm(ct) + int(close_shift_minutes or 0)
+    except (ValueError, AttributeError, TypeError):
         return False
-    now = datetime.now(_ET)
+    now = now or datetime.now(_ET)
     if now.weekday() >= 5:  # weekend; no market anyway
         return False
     return (now.hour * 60 + now.minute) >= cutoff

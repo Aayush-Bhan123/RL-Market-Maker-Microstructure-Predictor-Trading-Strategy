@@ -41,7 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
 from src.live import halt_flag
-from src.live.market_hours import wait_for_open
+from src.live.market_hours import trading_day, wait_for_open
 
 ET = "America/New_York"
 
@@ -95,15 +95,6 @@ def _save_state(trades: List[GapTrade]) -> None:
 
 
 # ----------------------------------------------------------------- time
-def market_is_open() -> bool:
-    et = pd.Timestamp.now(tz=ET)
-    if et.weekday() >= 5:
-        return False
-    open_t = et.replace(hour=9, minute=30, second=0, microsecond=0)
-    close_t = et.replace(hour=16, minute=0, second=0, microsecond=0)
-    return open_t <= et <= close_t
-
-
 def today_et_str() -> str:
     return pd.Timestamp.now(tz=ET).strftime("%Y-%m-%d")
 
@@ -330,11 +321,13 @@ def open_new_fades(
     notional: float,
     max_concurrent: int,
     dry_run: bool,
+    close_shift_minutes: int = 0,
 ) -> List[GapTrade]:
     # Late-day cutoff: gap-fade holds for DAYS by design (max_hold_days), so a
     # trade opened near the close will definitely carry naked overnight. Refuse
-    # new entries after the shared sleeve cutoff. Existing fades still exit.
-    if halt_flag.late_entry_blocked():
+    # new entries after the shared sleeve cutoff (moved earlier with an early
+    # close: 12:00 on Dec 24). Existing fades still exit.
+    if halt_flag.late_entry_blocked(close_shift_minutes=close_shift_minutes):
         print("  Late-day cutoff: not opening new gap fades.")
         return existing
     held_syms = {t.symbol for t in existing}
@@ -406,6 +399,14 @@ def main() -> int:
           f"stop={args.stop_loss_pct*100:.0f}% TP=fill {args.take_profit_fill*100:.0f}% "
           f"max_hold={args.max_hold_days}d poll={args.poll_seconds}s dry_run={args.dry_run}")
 
+    # Today's hours from Alpaca's calendar, so a holiday is skipped and an early close
+    # (13:00 on Dec 24) ends the loop; the fixed 09:30-16:00 window ran into the evening.
+    day = trading_day(client, attempts=3, retry_wait=20)
+    if day is None and not args.no_wait:
+        print("Market closed today (weekend or holiday); gap-fade exiting.")
+        return 0
+    if day is not None:
+        print(f"Trading day: {day.describe()}")
     # The autorun starts this around 09:16 ET; wait for the open instead of exiting for the day.
     if not args.no_wait and not wait_for_open(client, settle_seconds=args.open_delay):
         print("Market closed today; gap-fade exiting.")
@@ -413,8 +414,8 @@ def main() -> int:
 
     cycle = 0
     while True:
-        if not args.no_wait and not market_is_open():
-            print("Market closed; gap-fade exiting.")
+        if not args.no_wait and not day.is_open():
+            print(f"Market closed ({day.close:%H:%M} ET close); gap-fade exiting.")
             break
 
         # Book-wide kill switch: if the main session breached the daily loss
@@ -454,6 +455,7 @@ def main() -> int:
             notional=args.notional,
             max_concurrent=args.max_concurrent,
             dry_run=args.dry_run,
+            close_shift_minutes=day.close_shift_minutes if day is not None else 0,
         )
         _save_state(trades)
         cycle += 1
