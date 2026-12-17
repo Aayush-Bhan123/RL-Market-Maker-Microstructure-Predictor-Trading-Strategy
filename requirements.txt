@@ -19,3 +19,4 @@ requests==2.31.0
 yfinance==0.2.28
 scipy>=1.17.0
 statsmodels>=0.14.6
+ib_insync>=0.9.86

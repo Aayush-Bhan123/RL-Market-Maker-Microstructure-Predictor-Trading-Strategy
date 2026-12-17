@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.aayush.futures-orb-paper</string>
+
+    <!-- Nasdaq ORB on MNQ at the IBKR PAPER account (scripts/run_orb_live_paper.py).
+         Weekdays 09:25 local time (Mac set to Eastern). Exits by itself once flat, or at once
+         on market holidays. Waits up to 120 min for TWS/IB Gateway to be logged in.
+         caffeinate keeps the Mac awake while it runs.
+         Install:  cp deploy/com.aayush.futures-orb-paper.plist ~/Library/LaunchAgents/
+                   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.aayush.futures-orb-paper.plist
+         Turn off: launchctl bootout gui/$(id -u)/com.aayush.futures-orb-paper -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/caffeinate</string>
+        <string>-i</string>
+        <string>/Users/aayushbhan/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/.venv/bin/python</string>
+        <string>/Users/aayushbhan/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/scripts/run_orb_live_paper.py</string>
+        <string>--connect-wait</string>
+        <string>120</string>
+    </array>
+
+    <key>StartCalendarInterval</key>
+    <array>
+        <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>25</integer></dict>
+        <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>25</integer></dict>
+        <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>25</integer></dict>
+        <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>25</integer></dict>
+        <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>25</integer></dict>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/aayushbhan/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PYTHONUNBUFFERED</key>
+        <string>1</string>
+    </dict>
+
+    <key>StandardOutPath</key>
+    <string>/Users/aayushbhan/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/data/live_sessions/futures_orb_launchd.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/aayushbhan/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/data/live_sessions/futures_orb_launchd.log</string>
+</dict>
+</plist>
