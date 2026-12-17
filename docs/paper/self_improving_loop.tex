@@ -1,0 +1,233 @@
+% Section: a self-improving research loop (methods and results).
+% Use: \input{self_improving_loop} from the paper, with tables/ and method.tex alongside.
+% Needs natbib (\citet, \citep), amsmath, booktabs, array, adjustbox. Bibliography: references.bib.
+% Tables are generated from the research ledgers by scripts/paper_tables.py; re-run it after new rounds.
+
+\section{A self-improving research loop}
+\label{sec:loop}
+
+\input{method}
+
+% ---------------------------------------------------------------------------------------------
+\subsection{Results: an intraday policy on Micro Nasdaq-100 futures}
+\label{sec:mnq}
+
+The first task applies the loop to one-minute regular-session bars of the front-month Micro E-mini
+Nasdaq-100 future (MNQ), 1{,}846 sessions from June 2019 to December 2026. The policy trades at most
+one contract and is flat by 15:45~ET. Each contract traded costs about \$1.12 (commission plus one
+tick). The evolve period runs to the end of 2024 and is scored from July 2020, after the longest
+training window, which gives 1{,}111 sessions. The gate period (January 2025 to July 2026) was
+opened once, for the final champion, after the evolve rounds ended (Section~\ref{sec:gates}). The
+lockbox (from late July 2026) remains closed.
+
+Table~\ref{tab:mnq-attempts} lists all 22 attempts in the order they were made. The baseline, a
+linear policy refitted on 60 sessions, lost: Sharpe ratio $-1.09$, and a shuffle $p$-value of $0.72$
+shows no skill specific to each day. The largest single gain came from a 250-session window (A0003,
+$+0.62$). Rerunning the identical configuration with a second seed gave $-0.04$ (A0007), however:
+the gap between two seeds was larger than the effect of most edits. We logged a protocol change,
+under which every later attempt averages five seeds, and the five-seed version of A0003 scored
+$+0.23$ (A0012).
+
+Adding six opening-range features produced the champion (A0016): Sharpe $+0.58$ (95\% CI $-0.32$
+to $1.43$), 4.0 contracts a day, shuffle $p=0.029$, and a deflated Sharpe ratio of 0.02 after 18
+trials. Its profit came from 2020--2022 (annual Sharpe ratios 2.21, 1.24 and 0.58); it was flat in
+2023 and 2024. On the same sessions the opening-range breakout itself earned $+0.88$, or $+0.65$
+when filled at the bar close. The loop's best policy has therefore not beaten the rule it was given
+as an input.
+
+\input{tables/mnq_attempts}
+
+\paragraph{The transferred ideas.} Table~\ref{tab:engram-sadl} isolates Engram and SADL. Engram's
+hashed $N$-gram memory (A0019) found real day-specific structure: gross profit of \$21{,}492, more
+than the champion's \$16{,}374, with shuffle $p=0.007$. It also traded 80 contracts a day, and
+\$99{,}752 of costs made it the worst attempt (Sharpe $-4.18$). Charging five times the true cost
+in training (A0022) cut turnover to 30 contracts a day, which was not enough ($-0.88$). The champion
+retrained at a similar cost multiple without the memory (A0018) traded 2.5 contracts a day for
+$+0.36$. The deciding figure is gross profit per contract traded. With the memory it was
+\$0.24--\$0.60; without it, \$3.67; each contract costs about \$1.12. The memory detects
+minute-level patterns, but they are too small to pay for trading them.
+
+SADL guarded against a failure the policy did not have. Without it, the median effective rank of
+the MLP's last hidden layer was 5.3--6.7 (out of 32) across seeds, and no refit fell below our
+collapse threshold of 2. The SADL term raised the median to 6.9--8.0 and changed nothing else: Sharpe $-0.91$ and $-0.92$, and in both runs 43\% of
+sessions spent on one side all day. The collapse that hurts a trading policy is in its output (one
+position held all session), and a penalty on the representation does not reach it.
+
+\input{tables/engram_sadl}
+
+% ---------------------------------------------------------------------------------------------
+\subsection{Results: equity strategies on an Alpaca paper account}
+\label{sec:alpaca}
+
+The same ledger and statistics code runs three tasks on our earlier equity work. This is research
+only: no orders and no broker calls. Each task has its own evaluator, written into its ledger
+before the first run on real prices. Later changes to an evaluator are logged with their reasons.
+
+\paragraph{Market making.} Our earlier microstructure study trained a PPO agent to quote 11
+symbols on one-minute bars (January--April 2026) and reported a Sharpe ratio 1.71 above a symmetric
+quoter. Entered in the ledger as retrospective entries, the record does not support that claim:
+\begin{itemize}
+  \item the symbols and the configuration were chosen on the April data later reported as out of
+        sample;
+  \item a quote counted as filled when a bar merely touched it;
+  \item the progress report's headline figures were typed in by hand and contradict the committed
+        results, in which the agent lost to the symmetric quoter in both walk-forward months.
+\end{itemize}
+Our evaluator fills a quote only if the next bar trades through it by a tick. It keeps quotes on
+the cent grid, flattens every night, and charges 0.15~bps per fill (regulatory fees; Alpaca charges
+no commission). This fee level was fixed after we had seen that at 0.5~bps fees absorb about the
+whole gross profit of the baseline, so Table~\ref{tab:mm} reports both.
+
+The fill rule alone flips the sign of the result. On the same 24 days, the symmetric quoter earns
+a Sharpe ratio of $+2.22$ with touch fills and $-0.86$ with trade-through fills. An
+inventory-skewed quoter in the style of \citet{avellaneda2008hft}, refitted every five days, did
+much worse ($-5.86$). The next round tested whether trade-through fills are adversely selected,
+using four variants: pull the quote that order flow is running into, stand aside in fast markets,
+widen the quotes, or combine the two filters. All four lowered the Sharpe ratio, and pulling quotes
+against the flow also turned the touch-fill result negative. We read this as the opposite of the
+hypothesis. At one-minute resolution, the fills that arrive during one-sided flow and in fast
+markets are the profitable ones: liquidity provision earns the short-term reversal, and earns most
+of it when volatility is high \citep{nagel2012evaporating}. With 24 scored days the confidence
+intervals span several Sharpe units, so this points the next round in a direction; it is not a
+result. We did not retrain the PPO agent under the strict evaluator. Every rule-based quoter loses
+under it, so an agent would need an edge that none of them has, and one PPO fit takes about half an
+hour per configuration.
+
+\input{tables/alpaca_mm}
+
+\paragraph{Pairs trading.} The live bot trades ten pairs. Its rule combines three parts:
+\begin{itemize}
+  \item a 252-day Engle--Granger gate ($p<0.20$) \citep{engle1987cointegration};
+  \item the $z$-score of the OLS spread;
+  \item an RL policy that may add entries between a regime-dependent threshold (0.8--1.5) and
+        $|z|=2$. Above $|z|=2$, the $z$-score overrides the RL policy.
+\end{itemize}
+The RL models were never archived. We therefore replay the $z$-score core on the five pairs with
+local daily data (2021--2026; only JPM/BAC is also a live pair). The replay includes every
+guardrail of the live code that can be evaluated on daily bars (Table~\ref{tab:pairs}).
+
+The baseline traded eight times in 675 days and never exited on reversion. Five of its trades were
+closed by the Friday flatten, after 1.4 days on average. The gate and the entry signal coincided on
+only 28 days in 2.7 years, because a stretched last observation both raises $|z|$ and weakens the
+cointegration test.
+
+Every variant lost before costs:
+\begin{itemize}
+  \item admitting the RL band ($|z|\ge 1$);
+  \item holding to reversion;
+  \item removing the gate;
+  \item freezing the spread on a 21- or 63-day formation window, as in \citet{gatev2006pairs}.
+\end{itemize}
+Removing the gate did the most damage ($-\$153$ over 133 trades). The gate is therefore the one
+part of the rule with evidence in its favour. The live selection file shows why holding periods
+matter: the estimated half-lives of the ten selected spreads range from 32 to 19{,}879 days, while
+the Friday flatten limits a position to four.
+
+The audit found two defects in the live code: leg~2 is sold on a long whatever the sign of $\beta$,
+and the size of leg~2 is unbounded. Neither can be tested on these five positively related pairs,
+since no entry had $\beta<0$. The live selection did include GOOGL/META at $\beta=-0.73$, so the
+first defect applied there. Our results agree with the decline in simple pairs-trading returns
+reported by \citet{do2010pairs}.
+
+\input{tables/alpaca_pairs}
+
+\paragraph{The live account as a ledger.} A \$5{,}000 Alpaca paper account ran the pairs bot from
+8~June 2026, and up to six further strategies (``sleeves'') from 26~June. On 17~December it stood
+at \$4{,}153.76.
+
+The session logs contain no fills or order identifiers. They do record broker equity and total
+unrealized P\&L about once a minute. Equity minus unrealized P\&L changes only when a position
+closes, so its change between snapshots is realized P\&L. We attribute it to the sleeve whose
+symbols left the book. The totals reconcile with the equity path to the cent.
+
+Table~\ref{tab:live} enters each change to the live system as a retrospective ledger entry with
+the outcome over its window. None of these changes had a written prediction or a backtest when it
+was made, so this is the first measurement of each. Most of the loss came in two places:
+\begin{itemize}
+  \item before 4~September, when the pairs code still had its spread convention reversed ($-\$262$
+        realized in the first period alone);
+  \item the three weeks with every sleeve running ($-\$345$). This includes $-\$181$ from intraday
+        scalping of the pair legs and $-\$85$ in an unlogged window around a $-\$684$ equity print
+        on 7~July.
+\end{itemize}
+The daily PDF reports summed to $-\$522$, because they measured each session from open to close
+and missed the overnight moves.
+
+\input{tables/alpaca_live}
+
+% ---------------------------------------------------------------------------------------------
+\subsection{Held-out results}
+\label{sec:gates}
+
+After the last evolve round, a human opened each loop's gate once, for its champion only
+(Table~\ref{tab:gates}).
+
+\begin{itemize}
+  \item \textbf{MNQ policy (A0016).} The policy did better on its 382 unseen sessions than on the
+        evolve split: Sharpe $+0.88$, \$10{,}244 net, and $+0.79$ at two ticks of cost. It also beat
+        the opening-range breakout on the same sessions ($+0.34$). It still fails the paper-trading
+        bar written before any result: its deflated Sharpe ratio is 0.87 against a required 0.95.
+        Two further signs argue against promoting it:
+        \begin{itemize}
+          \item the gain is concentrated in 2025 ($+1.79$), while the first seven months of 2026 lost
+                ($-0.60$), the same fade the breakout shows;
+          \item the five seeds range from $-0.10$ to $+1.41$ on the same sessions.
+        \end{itemize}
+        Because it failed the gate, the lockbox, which is reserved for a candidate that passes,
+        stays closed.
+  \item \textbf{Market maker (A0001).} The symmetric quoter lost again in April ($-3.08$,
+        $-\$3{,}275$ in 15 days). With lenient touch fills it would have shown a profit ($+1.38$),
+        the same reversal of sign as on the evolve days.
+  \item \textbf{Pairs rule (A0001).} The live rule's replay made \$14 from five trades in 16 months.
+        Its Sharpe ratio of $+0.67$ rests on too few trades to mean anything. One of the five entries
+        had a negative hedge ratio, so the sign defect also occurs on these pairs.
+\end{itemize}
+
+\input{tables/gates}
+
+% ---------------------------------------------------------------------------------------------
+\subsection{What the loop did and did not achieve}
+\label{sec:loop-discussion}
+
+Table~\ref{tab:calibration} compares each written prediction with the evaluator's result. The
+proposer, in our runs a language model reading the memory, was optimistic. The observed Sharpe
+ratio fell short of the prediction in 77\% of the MNQ attempts, 83\% of the market-making attempts
+and all eight pairs attempts. The median absolute errors were 0.42, 3.96 and 0.60. The predictions still carried some
+information on MNQ and pairs (correlations 0.24 and 0.50). On market making they carried none
+($-0.85$, because each round's surprise was the point of that round). A loop that scored itself
+against its own predictions would have drifted. The fixed evaluator and the append-only ledger are
+what kept the record honest.
+
+\input{tables/calibration}
+
+No strategy passed:
+\begin{itemize}
+  \item the MNQ champion trailed the opening-range breakout in the evolve period, and on the gate it
+        beat the breakout but missed the pre-registered deflated-Sharpe bar;
+  \item neither the market maker nor the pairs rule shows an edge once fills and costs are modelled;
+  \item the live account lost 17\%.
+\end{itemize}
+Across 24 MNQ, 16 market-making and 8 pairs evolve trials, no deflated Sharpe ratio can be
+distinguished from zero. On the gates, the best result (MNQ, 0.87) still falls short of the 0.95 bar. We regard this as the loop doing its job: stopping a growing search from reporting its
+luckiest draw. The memory also records why each idea failed, and those reasons can be checked:
+\begin{itemize}
+  \item Engram traded on patterns that earned a fifth to a half of their trading cost;
+  \item SADL treated a representation that was not collapsed;
+  \item the pairs rule's gate and signal exclude each other;
+  \item the market maker's filters removed its best fills.
+\end{itemize}
+
+\paragraph{Limitations.}
+\begin{itemize}
+  \item Samples are small: 24 scored market-making days, and 8 to 133 trades per pairs attempt.
+  \item The proposer also wrote the evaluators, so the two can share blind spots. Every evaluator
+        change is logged, including those made after results had been seen (the market-making fee
+        level, a common scoring window for all attempts). Logging makes these choices visible but
+        does not remove them.
+  \item The pairs replay omits the RL policy, minute-level polling and the news overlay, and it
+        covers only one live pair.
+  \item The live attribution works by symbol membership, so it is approximate.
+  \item Each gate was opened once, after the proposer had stopped proposing. Any further round
+        would be informed by these results, so a new champion would need fresh held-out data. Only
+        the MNQ lockbox is still untouched.
+\end{itemize}

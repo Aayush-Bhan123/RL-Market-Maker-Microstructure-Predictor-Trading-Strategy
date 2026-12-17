@@ -1,0 +1,123 @@
+% Method part of the self-improving research loop section.
+% Included from self_improving_loop.tex; requires amsmath, booktabs, algorithm, algpseudocode.
+
+\subsection{Overview}
+
+Automated strategy search fails in a predictable way: the search keeps trying variants until one
+looks good on the data it was tuned on, and nothing in the record shows how many variants were
+tried or why each was made \citep{white2000reality,bailey2014charlatanism,harvey2016cross}.
+We treat strategy development as a recursive self-improvement loop in the sense of
+\citet{chen2026rsi} and build it from two nested parts:
+\begin{enumerate}
+  \item an \emph{inner loop} that re-learns a trading policy's weights on a rolling window and
+        trades the next block of days out of sample; and
+  \item an \emph{outer loop} that edits the inner loop's configuration (architecture, inputs,
+        objective, training cost, window). Each edit is recorded in a research memory modelled
+        on Self-Improvement Memory (SIM) \citep{yu2026sim} and judged by an evaluator that the
+        loop cannot change.
+\end{enumerate}
+The survey of \citet{chen2026rsi} ranks verification signals from formal verifiers down to
+intrinsic signals, and finds that self-improvement is only as reliable as the signal it optimizes.
+Our evaluator is an execution signal, a cost-aware backtest. We harden it against the failure
+modes the survey lists (self-confirming loops, Goodhart effects, and ``scientific amnesia'') with
+the protocol in Section~\ref{sec:protocol}.
+
+\subsection{Inner loop: direct reinforcement learning}
+
+Following \citet{moody2001direct} and \citet{deng2017deep}, the policy maps features $f_t$ and its
+previous position $\delta_{t-1}$ to a position $\delta_t \in [-1, 1]$ (one contract long to one
+contract short):
+\begin{equation}
+  \delta_t = \tanh\!\left(a_t + u\,\delta_{t-1}\right), \qquad a_t = \phi_\theta(f_t),
+  \label{eq:ms}
+\end{equation}
+where $\phi_\theta$ is linear, a multilayer perceptron, or the fuzzy-membership network of
+\citet{deng2017deep}. A second cell separates where the policy wants to be from how fast it
+moves there (the aim and speed heads of the assignment extension):
+\begin{equation}
+  \delta^{*}_t = \tanh(a_t + u\,\delta_{t-1}), \quad
+  g_t = \bar g\,\sigma(s_t), \quad
+  \delta_t = \delta_{t-1} + g_t\,(\delta^{*}_t - \delta_{t-1}).
+  \label{eq:aimspeed}
+\end{equation}
+The per-minute reward is the position's return net of a linear trading cost,
+\begin{equation}
+  R_t = \delta_{t-1}\, r_t - c\,\lvert \delta_t - \delta_{t-1} \rvert ,
+  \label{eq:reward}
+\end{equation}
+summed over each session; at one contract the temporary-impact term
+$\eta_t \lvert\Delta\delta\rvert^{1+\beta}$ of the assignment's execution extension is negligible,
+so it is omitted. Each session is an independent episode: the policy starts flat and is forced
+flat at 15:45 ET, so training batches across days. The objective over a window of $W$ training
+days is either the mean daily reward (total profit) or its Sharpe ratio. Gradients use
+truncated back-propagation through time of depth $\tau = 2$: an exact no-gradient pass gives the
+whole path, and the gradient flows through the last $\tau$ recurrent steps, which lets all
+minutes of all days be processed in parallel. The cost $c$ in training can be a multiple of the
+true cost, as in \citet{deng2017deep}, to discourage churn.
+
+Walk-forward training refits the policy on the $W$ sessions before each block, then trades the
+next $H$ sessions out of sample, starting from the previous weights. Because seed-to-seed
+variation turned out to be as large as the effect of most edits (Section~\ref{sec:mnq}), the
+final configurations average the positions of $S=5$ independently trained seeds.
+
+\paragraph{Ideas transferred from outside finance.} Two mechanisms from the machine-learning
+literature enter the loop as candidate edits, judged like any other.
+\emph{Engram} \citep{cheng2026engram} adds conditional memory to Transformers through hashed
+$N$-gram lookup. Our version discretizes each one-minute return, in units of trailing
+volatility, into five tokens; hashes the 2-, 3- and 4-grams ending at minute $t$ with two hash
+heads each into small embedding tables; and fuses the concatenated lookup $m_t$ into the policy
+through a context gate:
+\begin{equation}
+  a_t \leftarrow a_t + \alpha_t\, W_v m_t, \qquad
+  \alpha_t = \sigma\!\left(\frac{\operatorname{rms}(W_q f_t)^{\top}\operatorname{rms}(W_k m_t)}{\sqrt{d}}\right).
+\end{equation}
+\emph{SADL} \citep{sun2026sadl} prevents representation collapse in joint-embedding encoders by
+constraining the encoder only when the differences it supplies fall short of those the projector
+demands. A trading policy has no encoder and projector pair, so we adapt the idea rather than
+copy the loss. The supply is the effective rank \citep{roy2007erank} of the neural extractor's
+last hidden layer after removing the component shared by all inputs. The demand is a fixed
+fraction $\kappa$ of its width $H$. The added loss
+$\lambda\,\max(0,\ \kappa H - \operatorname{erank}(h))/(\kappa H)$ is zero unless the encoder
+collapses. We also record a collapse diagnostic for every refit: effective rank and the share of
+representation energy common to all inputs.
+
+\subsection{Outer loop: research memory}
+
+Every edit $a$ is written to an append-only ledger \emph{before} it runs, as a tuple
+\begin{equation}
+  \left(c,\ a,\ \text{rationale},\ \hat y,\ y,\ p\right),
+\end{equation}
+where $c$ is the root-cause hypothesis the edit addresses, $\hat y$ the predicted out-of-sample
+Sharpe ratio with a sentence of reasoning, $y$ the evaluator's observation, and $p$ the
+provenance: code hash, data hash, git commit, parent attempt, proposer, and trial number.
+Following SIM, attempts are grouped by root cause, and failed or regressing edits are kept: the
+record of what did not work is the part an optimizer otherwise forgets. The proposer, a human or
+a language model, reads the whole memory before proposing. Changes to the evaluator itself are
+logged as separate events, with the reason for each.
+
+\subsection{Verification protocol}
+\label{sec:protocol}
+
+\begin{description}
+  \item[Fixed evaluator.] Positions are rounded to whole contracts and charged commission plus
+    one tick of slippage per side, with a two-tick stress case. The evaluator reports the
+    annualized Sharpe ratio with a stationary-bootstrap confidence interval
+    \citep{politis1994stationary}, the probabilistic Sharpe ratio (PSR)
+    \citep{bailey2012psr,lo2002sharpe}, and benchmarks on the same days.
+  \item[Trial accounting.] Every evaluation, including failed runs and runs made outside the
+    ledger, counts as a trial. The deflated Sharpe ratio (DSR) \citep{bailey2014dsr} tests the
+    observed Sharpe ratio against the maximum expected from that many trials of noise, using the
+    variance of the trial Sharpe ratios, floored at the noise of a single estimate.
+  \item[Shuffle test.] Each day's positions are paired with another day's price moves. Time-of-day
+    effects survive the shuffle, so a small $p$-value indicates skill specific to each day.
+  \item[Splits.] An \emph{evolve} period is the only data the proposer sees; a \emph{gate} period
+    is run only to promote a candidate, and its results stay out of the proposer's memory; a
+    \emph{lockbox} of the most recent data is opened only by a human, and each opening uses up
+    the days it covers \citep{arnott2019protocol,lopezdeprado2018afml}.
+  \item[Selection rule.] Written before any result: a candidate replaces the champion only if its
+    complexity-penalized evolve Sharpe ratio,
+    $\mathrm{SR} - 0.1\log_{10}(\text{parameters})$, beats the champion's by at least $0.10$, and
+    it is ahead in at least half of the evolve years.
+  \item[Human on the loop.] Gate runs, lockbox openings, and any move to paper or live trading
+    need an explicit human decision.
+\end{description}
