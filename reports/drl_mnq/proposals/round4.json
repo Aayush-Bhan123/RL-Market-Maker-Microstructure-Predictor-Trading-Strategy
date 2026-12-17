@@ -1,0 +1,15 @@
+[
+ {"root_cause": "RC7", "parent": "A0014", "proposer": "claude",
+  "edit": {"extra_features": ["or_formed", "or_width", "dist_orh", "dist_orl", "orb_side", "orb_pos"]},
+  "rationale": "Give the champion the opening-range state and the ORB's live position, so it can learn when to follow, skip or size the breakout instead of rediscovering it.",
+  "prediction": {"sharpe": 0.55, "text": "Leans on orb_pos; lands between A0014 (+0.41) and the ORB filled at closes (+0.65); best-10-day share falls well below 100%."}},
+ {"root_cause": "RC7", "parent": "A0014", "proposer": "claude",
+  "edit": {"features": ["mom15m", "mom60m", "mom180m", "since_open", "prior1d", "prior3d", "prior10d", "rv_today", "tod", "tod2", "first30"],
+           "extra_features": ["or_formed", "or_width", "dist_orh", "dist_orl", "orb_side", "orb_pos"]},
+  "rationale": "Same, but drop the 45 one-minute lags so the slower context and the ORB state carry the decision.",
+  "prediction": {"sharpe": 0.6, "text": "Fewer noisy inputs, fewer contracts; closest to the ORB filled at closes."}},
+ {"root_cause": "RC7", "parent": "A0014", "proposer": "claude",
+  "edit": {"extra_features": ["or_formed", "or_width", "dist_orh", "dist_orl", "orb_side", "orb_pos"], "cost_mult": 4.0},
+  "rationale": "With the ORB state available, a higher training cost should push the policy toward the ORB's low turnover (about 2 contracts a day) rather than into an all-day bias.",
+  "prediction": {"sharpe": 0.5, "text": "Contracts per day near 2-3; Sharpe similar to the first candidate, lower costs."}}
+]

@@ -1,0 +1,83 @@
+# Self-improving direct-RL loop for MNQ (research only)
+
+This loop places no orders. It combines three sources:
+
+| Source | What it supplies | Where |
+|---|---|---|
+| Assignment 5 (Deng et al. 2016 FDDR review, aim/speed extension) | The trader: recurrent direct-RL policy, reward `delta_{t-1} r_t - c abs(delta_t - delta_{t-1})`, truncated BPTT with tau = 2, walk-forward retraining, fuzzy layer, aim and speed heads | `model.py`, `train.py` |
+| Self-Improvement Memory (Yu et al. 2026, arXiv 2611.18856) | The research memory: edits grouped by root cause, each with its rationale, a prediction written before the run, the observed result and its provenance. Regressions are kept. Proposers see the whole memory. | `ledger.py`, `reports/drl_mnq/ledger.jsonl` |
+| Recursive self-improvement survey (arXiv 2607.07663) | The guard rails: an executable evaluator the optimizer cannot edit; held-out splits; every trial counted; a human on the loop for promotion. Each rail targets a failure mode the survey names (self-confirming loops, Goodhart, scientific amnesia). | `evaluate.py`, splits in `ledger.py`, `scripts/drl_mnq_loop.py` |
+
+## The two loops
+
+- **Inner loop (learns on its own).** The policy's weights are refit on the last
+  `train_days` sessions, it trades the next `test_days` out of sample, and it
+  rolls forward. That is how it would run live: refit each weekend on the newest bars.
+- **Outer loop (research, human on the loop).** A proposer changes the training
+  `Config`: architecture, inputs, objective, training cost or window. Claude
+  in a session, you, or a script can act as proposer. Each change runs on the
+  evolve split only and is judged by a fixed rule, and the result goes in the
+  ledger even when it makes things worse. `memory` prints what the proposer is
+  allowed to read.
+
+## Options added during the loop
+
+- **`ensemble: 5`**: the position is the average of 5 independently trained seeds, which run in parallel processes. Each seed's own Sharpe is recorded as `member_sharpes`. This was added after A0003 and A0007, identical except for the seed, scored 0.66 apart.
+- **`extra_features: data.ORB_FEATURES`**: six inputs from the opening-range breakout state (range formed, width, distance to the range high and low, first-break side, the ORB's live position). They match the backtest's trades exactly on 2022-2024. The base 56 inputs are unchanged.
+- **`orb_at_close` benchmark**: the ORB's own position filled at bar closes, like the policy. It scores +0.65 on evolve, against +0.88 with stop orders at the range edge.
+
+## Splits
+
+| Split | Days | Who sees results |
+|---|---|---|
+| evolve | 2019-06 to 2024-12 | the proposer |
+| gate | 2025-01 to 2026-07-24 | the human only; run to promote a champion; every run counted |
+| lockbox | 2026-07-27 onward (IBKR data and every new day) | the human, who opens it with `--human-ok`; each opening uses up its days |
+
+## The evaluator (fixed)
+
+- **Positions:** rounded to {-1, 0, +1} contracts, flat at 15:45.
+- **Costs:** $0.62 commission plus 1 tick per side; a pessimistic run uses 2 ticks.
+- **Statistics:** Sharpe with a stationary-bootstrap CI, PSR, deflated Sharpe over all trials on the split, and a day-shuffle test.
+- **Comparisons on the same days:** the ORB, and a long-only position from 09:30 to 15:45.
+
+## Selection and promotion rules (fixed before any result)
+
+- **Champion.** A candidate becomes champion if its complexity-penalised evolve Sharpe beats the current champion's by 0.10, and it is ahead in at least half the evolve years.
+- **Paper trading.** Needs:
+  - a gate DSR of 0.95 or more;
+  - a gate Sharpe above 0 at pessimistic cost;
+  - a beat over the ORB on the same days;
+  - your decision.
+
+  Live money is a separate decision.
+
+## Status (2026-12-17)
+
+- **Evolve:** 24 trials. The champion is A0016 (linear, ORB features, five seeds), Sharpe +0.58. The ORB on the same days scores +0.88.
+- **Gate:** opened once for A0016, at the user's request, after the last round. On 382 sessions it scored Sharpe +0.88 (+$10,244), against +0.34 for the ORB, with a pessimistic Sharpe of +0.79.
+  - It fails the paper-trading bar: DSR 0.87 < 0.95.
+  - 2025 was +1.79 and 2026 to July was -0.60.
+  - Not promoted.
+- **Lockbox:** closed; it is reserved for a candidate that passes the gate.
+- **Engram and SADL:** tested in rounds 5–6 (A0019–A0022). See `reports/drl_mnq/MEMORY.md`.
+
+## Commands
+
+```
+python scripts/drl_mnq_loop.py status
+python scripts/drl_mnq_loop.py memory
+python scripts/drl_mnq_loop.py root-cause --hypothesis "..." --evidence "..."
+python scripts/drl_mnq_loop.py try --root-cause RC2 --parent A0001 --set cost_mult=5 \
+    --rationale "..." --predict-sharpe -0.3 --predict "..."
+python scripts/drl_mnq_loop.py batch reports/drl_mnq/proposals/round1.json
+python scripts/drl_mnq_loop.py gate --id A000N
+python scripts/drl_mnq_loop.py lockbox --id A000N --human-ok
+```
+
+Tests: `pytest tests/test_drl_mnq.py`. They cover:
+- no lookahead in features;
+- no training on traded days;
+- P&L arithmetic;
+- the BPTT shortcut matching the exact path;
+- the ledger's rules.

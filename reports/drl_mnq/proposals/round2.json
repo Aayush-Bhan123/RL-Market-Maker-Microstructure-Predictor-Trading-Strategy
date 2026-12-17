@@ -1,0 +1,22 @@
+[
+ {"root_cause": "RC5", "parent": "A0003", "proposer": "claude",
+  "edit": {"seed": 1},
+  "rationale": "Regression-risk check: the same config with different initial weights. If the result is seed luck, this will not reproduce it.",
+  "prediction": {"sharpe": 0.25, "text": "Regression toward zero; a result below 0 would mean A0003 was seed luck."}},
+ {"root_cause": "RC5", "parent": "A0003", "proposer": "claude",
+  "edit": {"test_days": 10},
+  "rationale": "Ablation: A0003 changed two things. Keep the 250-day window and refit every 10 days, as A0001 did, to isolate the window length.",
+  "prediction": {"sharpe": 0.5, "text": "Refitting more often should change little; if so, the window length carries the effect."}},
+ {"root_cause": "RC3", "parent": "A0003", "proposer": "claude",
+  "edit": {"train_days": 120},
+  "rationale": "A dose check on the window: halfway between A0001 (60) and A0003 (250).",
+  "prediction": {"sharpe": 0.1, "text": "Between A0001 and A0003, if the window length is the cause."}},
+ {"root_cause": "RC2", "parent": "A0003", "proposer": "claude",
+  "edit": {"cell": "aimspeed", "gbar": 0.1},
+  "rationale": "The aim and speed heads cut contracts by 60% on the 60-day policy (A0005 vs A0001); apply them to the champion.",
+  "prediction": {"sharpe": 0.5, "text": "Fewer contracts (from 4.4 to about 2.5 a day) and similar gross."}},
+ {"root_cause": "RC4", "parent": "A0003", "proposer": "claude",
+  "edit": {"objective": "tp"},
+  "rationale": "The Sharpe objective may be what keeps the policy flat in quiet years; total profit, as in Deng et al., trades in more of them.",
+  "prediction": {"sharpe": 0.2, "text": "More days traded, more noise; lower Sharpe than A0003."}}
+]

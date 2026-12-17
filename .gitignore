@@ -92,3 +92,11 @@ models/*.zip
 data/live_sessions/*.jsonl
 data/live_sessions/*.log
 data/strategy_state/
+
+# DRL-MNQ research loop: saved positions and weights are large and reproducible from the ledger
+reports/drl_mnq/runs/*/*.npz
+reports/drl_mnq/runs/*/*.pt
+reports/drl_mnq/cache/
+
+# Alpaca research loop: cached cointegration p-values (rebuilt on demand)
+reports/alpaca/cache/

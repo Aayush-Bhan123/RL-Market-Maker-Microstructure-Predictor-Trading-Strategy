@@ -1,0 +1,60 @@
+{
+  "evaluator": 2,
+  "days": 1111,
+  "first": "2020-07-01",
+  "last": "2024-12-31",
+  "net_usd": -927.0,
+  "gross_usd": 8752.0,
+  "cost_usd": 9679.0,
+  "sharpe": -0.045,
+  "sharpe_ci95": [
+    -0.89,
+    0.8
+  ],
+  "psr": 0.462,
+  "dsr": 0.001,
+  "n_trials": 9,
+  "daily_sr": -0.00283,
+  "shuffle_p": 0.1844,
+  "max_dd_usd": -10499.0,
+  "contracts_per_day": 7.78,
+  "days_traded_pct": 96.5,
+  "hit_rate_traded_days": 48.9,
+  "exposure_pct": 90.4,
+  "continuous_sharpe": -0.179,
+  "by_year": {
+    "2020": {
+      "net": 967.0,
+      "sharpe": 0.75
+    },
+    "2021": {
+      "net": 120.0,
+      "sharpe": 0.03
+    },
+    "2022": {
+      "net": -6759.0,
+      "sharpe": -1.09
+    },
+    "2023": {
+      "net": 2914.0,
+      "sharpe": 0.73
+    },
+    "2024": {
+      "net": 1832.0,
+      "sharpe": 0.37
+    }
+  },
+  "pessimistic_sharpe": -0.254,
+  "benchmarks": {
+    "long_0930_1545": {
+      "net_usd": 250.0,
+      "sharpe": 0.011
+    },
+    "orb_rth": {
+      "net_usd": 8650.0,
+      "sharpe": 0.881
+    }
+  },
+  "n_params": 58,
+  "train_seconds": 43.1
+}

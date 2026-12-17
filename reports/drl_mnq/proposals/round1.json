@@ -1,0 +1,22 @@
+[
+ {"root_cause": "RC2", "parent": "A0001", "proposer": "claude",
+  "edit": {"cost_mult": 5.0},
+  "rationale": "Deng et al. trained with an inflated fee to stop churn. Five times the real cost in training should cut turnover sharply.",
+  "prediction": {"sharpe": -0.35, "text": "Turnover falls by more than half, so the loss shrinks, but the gross is near zero so the net stays negative."}},
+ {"root_cause": "RC3", "parent": "A0001", "proposer": "claude",
+  "edit": {"train_days": 250, "test_days": 20},
+  "rationale": "A year of training days averages over more regimes and leaves less room to fit noise.",
+  "prediction": {"sharpe": -0.30, "text": "Smoother, smaller positions; still negative because turnover is unchanged."}},
+ {"root_cause": "RC3", "parent": "A0001", "proposer": "claude",
+  "edit": {"features": ["mom15m", "mom60m", "mom180m", "since_open", "prior1d", "prior3d", "prior10d", "rv_today", "tod", "tod2", "first30"]},
+  "rationale": "Drop the 45 raw one-minute lags, which are mostly noise, and keep the 11 slower momentum and context inputs.",
+  "prediction": {"sharpe": -0.30, "text": "Fewer, slower inputs mean fewer flips; net still negative."}},
+ {"root_cause": "RC2", "parent": "A0001", "proposer": "claude",
+  "edit": {"cell": "aimspeed", "gbar": 0.1},
+  "rationale": "Assignment 5's aim and speed heads: closing at most 10% of the gap per minute should smooth the path and trade less.",
+  "prediction": {"sharpe": -0.40, "text": "Fewer contracts per day, but rounding to whole contracts limits the smoothing; still negative."}},
+ {"root_cause": "RC4", "parent": "A0001", "proposer": "claude",
+  "edit": {"arch": "fuzzy", "hidden": [32, 32]},
+  "rationale": "FDDR's fuzzy layer plus a small deep network, as in Deng et al., to test whether more capacity finds structure.",
+  "prediction": {"sharpe": -0.90, "text": "Worse: more capacity on 60 days fits more noise and trades more (the 2020 MLP smoke run did)."}}
+]

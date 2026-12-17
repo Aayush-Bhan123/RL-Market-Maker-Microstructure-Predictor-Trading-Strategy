@@ -1,0 +1,14 @@
+[
+ {"root_cause": "RC8", "parent": "A0016", "proposer": "claude",
+  "edit": {"engram": true},
+  "rationale": "Add Engram conditional memory to the champion: 2-, 3- and 4-grams of 5-level minute moves, 2 hash heads each, 256-row tables, 4-dim embeddings, context-gated into the position signal.",
+  "prediction": {"sharpe": 0.45, "text": "Slightly worse than A0016 (+0.58): minute-move patterns carry little beyond the lags already present, and the memory adds ~8k parameters per seed to fit."}},
+ {"root_cause": "RC9", "parent": "A0016", "proposer": "claude",
+  "edit": {"arch": "mlp", "hidden": [32, 32]},
+  "rationale": "Control for the SADL test: the champion's setup with a two-layer neural extractor instead of a linear one, with the collapse check recorded.",
+  "prediction": {"sharpe": 0.25, "text": "Worse than the linear champion, as every neural variant so far; some refits may show a low-rank encoder."}},
+ {"root_cause": "RC9", "parent": "A0016", "proposer": "claude",
+  "edit": {"arch": "mlp", "hidden": [32, 32], "sadl": 0.1},
+  "rationale": "The control plus the SADL-style conditional constraint: penalise the encoder only when its effective rank falls under 8 of 32 dimensions.",
+  "prediction": {"sharpe": 0.3, "text": "Fewer collapsed refits than the control and a similar or slightly better Sharpe. If the control never collapses, the constraint never fires and the result equals the control exactly."}}
+]

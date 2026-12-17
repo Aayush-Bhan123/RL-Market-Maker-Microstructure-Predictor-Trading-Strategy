@@ -1,0 +1,18 @@
+[
+ {"root_cause": "RC6", "parent": "A0003", "proposer": "claude",
+  "edit": {"ensemble": 5},
+  "rationale": "Re-measure the champion: average 5 seeds, so the result reflects the config rather than one draw.",
+  "prediction": {"sharpe": 0.25, "text": "Near the mean of its two single seeds (+0.62, -0.04); seed spread about 0.6."}},
+ {"root_cause": "RC6", "parent": "A0011", "proposer": "claude",
+  "edit": {"ensemble": 5},
+  "rationale": "The best single-seed result (total-profit objective) re-measured over 5 seeds; it had the lowest shuffle p (0.0015) of any attempt.",
+  "prediction": {"sharpe": 0.4, "text": "Lower than +0.67 (selection luck) but positive; averaging also cuts contracts per day."}},
+ {"root_cause": "RC2", "parent": "A0011", "proposer": "claude",
+  "edit": {"ensemble": 5, "cost_mult": 2.0},
+  "rationale": "A0011 paid $13.4k in costs on $27.2k gross at 10.8 contracts a day; twice the cost in training should trim the churn without the all-day bias that 5x caused (A0002).",
+  "prediction": {"sharpe": 0.45, "text": "Fewer contracts (about 6 a day), similar gross, slightly better net than the ensemble of A0011."}},
+ {"root_cause": "RC6", "parent": "A0001", "proposer": "claude",
+  "edit": {"ensemble": 5},
+  "rationale": "Does averaging seeds rescue the 60-day window, or is the short window bad whatever the seed?",
+  "prediction": {"sharpe": -0.7, "text": "Still clearly negative: the 60-day policy overfits, and averaging overfit seeds mostly averages noise."}}
+]

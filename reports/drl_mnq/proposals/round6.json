@@ -1,0 +1,6 @@
+[
+ {"root_cause": "RC8", "parent": "A0019", "proposer": "claude",
+  "edit": {"cost_mult": 5.0},
+  "rationale": "A0019 (Engram) had day-specific skill before costs (gross +$21.5k, shuffle p 0.0075) but traded 80 contracts a day. Five times the real cost in training (Deng et al.'s device, here on top of the champion's 2x) targets the churn without removing the memory.",
+  "prediction": {"sharpe": 0.1, "text": "Turnover falls to roughly 10 contracts a day and most of the gross goes with it: near zero, below the champion A0016 (+0.58)."}}
+]

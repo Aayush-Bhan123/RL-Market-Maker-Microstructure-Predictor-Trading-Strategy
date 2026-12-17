@@ -1,0 +1,36 @@
+{
+  "arch": "linear",
+  "cell": "ms",
+  "hidden": [
+    32,
+    32
+  ],
+  "gbar": 1.0,
+  "features": [
+    "mom15m",
+    "mom60m",
+    "mom180m",
+    "since_open",
+    "prior1d",
+    "prior3d",
+    "prior10d",
+    "rv_today",
+    "tod",
+    "tod2",
+    "first30"
+  ],
+  "objective": "sharpe",
+  "lam": 0.0,
+  "train_days": 60,
+  "test_days": 10,
+  "epochs_first": 300,
+  "epochs": 40,
+  "warm_start": true,
+  "restarts": 3,
+  "lr": 0.003,
+  "weight_decay": 0.0001,
+  "tau": 2,
+  "cost_mult": 1.0,
+  "slip_ticks": 1.0,
+  "seed": 0
+}

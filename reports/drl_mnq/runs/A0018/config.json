@@ -1,0 +1,33 @@
+{
+  "arch": "linear",
+  "cell": "ms",
+  "hidden": [
+    32,
+    32
+  ],
+  "gbar": 1.0,
+  "features": null,
+  "extra_features": [
+    "or_formed",
+    "or_width",
+    "dist_orh",
+    "dist_orl",
+    "orb_side",
+    "orb_pos"
+  ],
+  "objective": "tp",
+  "lam": 0.0,
+  "train_days": 250,
+  "test_days": 20,
+  "epochs_first": 300,
+  "epochs": 40,
+  "warm_start": true,
+  "restarts": 3,
+  "lr": 0.003,
+  "weight_decay": 0.0001,
+  "tau": 2,
+  "cost_mult": 4.0,
+  "slip_ticks": 1.0,
+  "seed": 0,
+  "ensemble": 5
+}
