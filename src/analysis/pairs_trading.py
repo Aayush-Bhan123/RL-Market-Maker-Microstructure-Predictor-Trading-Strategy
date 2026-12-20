@@ -85,11 +85,14 @@ class PairsTradingStrategy:
                             # Align
                             common = spread_lag.index.intersection(spread_diff.index)
                             if len(common) > 10:
-                                X = spread_lag.loc[common].values.reshape(-1, 1)
+                                lagged = spread_lag.loc[common].values
+                                X = np.column_stack([np.ones(len(lagged)), lagged])
                                 y = spread_diff.loc[common].values
-                                
-                                # OLS: spread_diff = alpha + beta * spread_lag
-                                beta = np.linalg.lstsq(X, y, rcond=None)[0][0]
+
+                                # OLS: spread_diff = alpha + beta * spread_lag. The intercept
+                                # matters: the spread has a non-zero mean, and without alpha the
+                                # slope came out near zero (half-lives of 700 to 26,000 days).
+                                beta = np.linalg.lstsq(X, y, rcond=None)[0][1]
                                 
                                 if beta < 0:
                                     half_life = -np.log(2) / beta

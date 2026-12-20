@@ -16,6 +16,15 @@ PROJ_DIR="/Users/aayushbhan/RL-Market-Maker-Microstructure-Predictor-Trading-Str
 cd "$PROJ_DIR"
 source .venv/bin/activate
 
+# Keep the Mac awake until this script exits. The Mac sleeps after 1 minute idle, which
+# froze the session mid-day (Dec 9 and Dec 11 stopped with no error). A closed lid on
+# battery still puts it to sleep.
+caffeinate -is -w $$ &
+
+# Write the background strategies' output as it happens. Python buffered it, so when the
+# autorun stopped them at the close their logs were lost (gap fade on Dec 18 was empty).
+export PYTHONUNBUFFERED=1
+
 # Export every var in .env so background strategy scripts inherit the
 # Alpaca credentials (monday_session.py reads .env on its own, but the
 # Tier-1/2/3 scripts launched in the background only read os.environ).
