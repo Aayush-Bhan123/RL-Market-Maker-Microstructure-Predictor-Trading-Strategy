@@ -15,6 +15,9 @@ Exit conditions:
   * -3% adverse move from entry (stop loss)
   * Held >= max-hold-days (default 3 trading days)
 
+Prices are the last IEX trade, for entries and exits. A new fade also needs a
+quote no wider than 1%.
+
 State is persisted to ``data/strategy_state/gap_fade.json`` so multi-day
 holds survive restarts. It also lists the symbols traded today: one fade per
 symbol per day.
@@ -56,6 +59,9 @@ DEFAULT_WATCHLIST: List[str] = [
     "UBER", "LYFT", "ABNB", "DASH",
     "SNAP", "PINS", "ROKU", "ZM",
 ]
+
+MAX_TRADE_AGE_S = 300      # an older last trade is not the current price
+MAX_ENTRY_SPREAD = 0.01    # no new fade when the quote is wider than this (fraction of mid)
 
 STATE_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "strategy_state")
 STATE_PATH = os.path.join(STATE_DIR, "gap_fade.json")
@@ -130,11 +136,23 @@ def trading_days_since(date_str: str) -> int:
 
 
 # ----------------------------------------------------------------- gap detection
-def _mid_price(client: AlpacaRestClient, sym: str) -> Optional[float]:
-    q = client.fetch_latest_quote(sym)
-    if not q or q["bid"] <= 0 or q["ask"] <= 0:
+def _last_price(client: AlpacaRestClient, sym: str) -> Optional[float]:
+    """Price of the last actual trade, or None when there is none from the last 5 minutes.
+
+    The quote midpoint used before was a median 2.2% away from the fills (Jun-Dec 2026):
+    IEX's own bid and ask are often several percent apart."""
+    trade = client.fetch_latest_trade(sym)
+    if not trade:
         return None
-    return (q["bid"] + q["ask"]) / 2.0
+    age = (datetime.now(timezone.utc) - trade["time"]).total_seconds()
+    return trade["price"] if age <= MAX_TRADE_AGE_S else None
+
+
+def _quote_is_tight(client: AlpacaRestClient, sym: str) -> bool:
+    q = client.fetch_latest_quote(sym)
+    if not q or q["bid"] <= 0 or q["ask"] < q["bid"]:
+        return False
+    return q["ask"] - q["bid"] <= MAX_ENTRY_SPREAD * (q["ask"] + q["bid"]) / 2.0
 
 
 def detect_gaps(
@@ -157,12 +175,8 @@ def detect_gaps(
         if bars is None or "close" not in bars or len(bars) < 2:
             continue
         prev_close = float(bars["close"].iloc[-2])
-        # Current price = today's open if market just opened; else live mid.
-        current = _mid_price(client, sym)
-        if current is None:
-            # fall back to today's close (last bar)
-            current = float(bars["close"].iloc[-1])
-        if prev_close <= 0:
+        current = _last_price(client, sym)
+        if current is None or prev_close <= 0:
             continue
         gap = (current - prev_close) / prev_close
         if not (threshold <= abs(gap) <= max_gap):
@@ -289,9 +303,9 @@ def manage_existing(
     """Process exits; return updated trade list (closed trades dropped)."""
     remaining: List[GapTrade] = []
     for t in trades:
-        current = _mid_price(client, t.symbol)
+        current = _last_price(client, t.symbol)
         if current is None:
-            print(f"  [{t.symbol}] no quote — keeping open")
+            print(f"  [{t.symbol}] no recent trade — keeping open")
             remaining.append(t)
             continue
         # For a SHORT fade: profit when price falls back toward prev_close.
@@ -370,6 +384,9 @@ def open_new_fades(
         if len(new) >= max_concurrent:
             print(f"  Hit max concurrent ({max_concurrent}), stopping new entries.")
             break
+        if not _quote_is_tight(client, sym):
+            print(f"  [{sym}] quote missing or wider than {MAX_ENTRY_SPREAD:.0%}; no new fade")
+            continue
         trade = _enter_fade(client, sym, gap, prev_close, current, notional, dry_run)
         if trade is not None:
             new.append(trade)

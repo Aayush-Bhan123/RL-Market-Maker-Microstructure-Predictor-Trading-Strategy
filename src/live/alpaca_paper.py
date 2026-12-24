@@ -8,7 +8,7 @@ import os
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Dict, List, Optional, Tuple
 from urllib import error, parse, request
 from zoneinfo import ZoneInfo
@@ -186,6 +186,18 @@ class AlpacaRestClient:
             }
         except (TypeError, ValueError):
             return None
+
+    def fetch_latest_trade(self, symbol: str) -> Optional[Dict]:
+        """Last trade on the feed as {price, time (UTC)}, or None."""
+        url = f"{self.config.data_base_url}/v2/stocks/{symbol}/trades/latest"
+        try:
+            trade = self._request("GET", url, params={"feed": self.config.feed})["trade"]
+            price = float(trade["p"])
+            # "2026-12-24T17:59:59.123456789Z": fromisoformat cannot read the nanoseconds
+            when = datetime.fromisoformat(str(trade["t"])[:19]).replace(tzinfo=timezone.utc)
+        except Exception:
+            return None
+        return {"price": price, "time": when} if price > 0 else None
 
     def fetch_recent_bars(self, symbol: str, limit: int = 252, timeframe: str = "1Day") -> pd.DataFrame:
         url = f"{self.config.data_base_url}/v2/stocks/{symbol}/bars"

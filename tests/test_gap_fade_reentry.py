@@ -7,7 +7,7 @@ Fake broker and clock; the state file is redirected to tmp, so no live state is 
 import importlib.util
 import json
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -30,10 +30,11 @@ def _script(name):
 
 
 class Broker:
-    """GM with a scripted quote; positions follow the orders."""
+    """GM with scripted trade prices and a tight quote; positions follow the orders."""
 
-    def __init__(self, quotes):
-        self.quotes, self.positions, self.orders = list(quotes), {}, []
+    def __init__(self, prices):
+        self.prices, self.positions, self.orders = list(prices), {}, []
+        self.last = self.prices[0]
 
     def get_calendar(self, start, end):
         return [{"date": d, "open": "09:30", "close": "16:00"} for d in ("2026-12-28", "2026-12-29")]
@@ -47,9 +48,12 @@ class Broker:
     def fetch_recent_bars(self, symbol, limit, timeframe):
         return pd.DataFrame({"close": [85.0, 85.09, 86.0]})      # previous close 85.09
 
+    def fetch_latest_trade(self, symbol):
+        self.last = self.prices.pop(0) if len(self.prices) > 1 else self.prices[0]
+        return {"price": self.last, "time": datetime.now(timezone.utc)}
+
     def fetch_latest_quote(self, symbol):
-        price = self.quotes.pop(0) if len(self.quotes) > 1 else self.quotes[0]
-        return {"bid": price, "ask": price}
+        return {"bid": self.last, "ask": self.last}
 
     def submit_order(self, symbol, side, qty, **kw):
         self.orders.append((symbol, side, qty))
