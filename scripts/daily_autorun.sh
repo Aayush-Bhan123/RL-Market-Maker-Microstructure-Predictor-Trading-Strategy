@@ -9,6 +9,7 @@
 #   2. Run the full-day session in HYBRID mode
 #      (cointegration gate + z-score confirmation + RL timing).
 #   3. Generate the daily PDF report after close.
+# Around that: a pre-market check first and a daily review last (macOS alerts).
 # ─────────────────────────────────────────────────────────────────
 set -euo pipefail
 
@@ -156,6 +157,12 @@ echo "Signal mode: $SIGNAL_MODE | RL timesteps: $RL_TIMESTEPS | RL tf: $RL_TIMEF
 echo "Multi-tf: $MULTI_TIMEFRAME (intraday $INTRADAY_TIMEFRAME) | Overnight: flatten if P&L below $OVERNIGHT_FLATTEN_PNL after $OVERNIGHT_CHECK_AFTER ET (hard=$HARD_FLATTEN, weekend=$WEEKEND_FLATTEN@$WEEKEND_FLATTEN_AFTER, sleeve=$WEEKNIGHT_SLEEVE_FLATTEN@$WEEKNIGHT_SLEEVE_FLATTEN_AFTER, late-entry-cutoff=$SLEEVE_LATE_ENTRY_CUTOFF)" >> "$RUN_LOG"
 echo "Started: $(TZ='America/New_York' date '+%H:%M:%S ET')" >> "$RUN_LOG"
 echo "═══════════════════════════════════════════════" >> "$RUN_LOG"
+
+# ─── Step 0: pre-market checks (alerts only; never stops the session) ───
+if [ "${PREMARKET_CHECK:-1}" = "1" ]; then
+    python3 scripts/premarket_check.py >> "$RUN_LOG" 2>&1 || \
+        echo "  [WARN] pre-market check found problems; see above." >> "$RUN_LOG"
+fi
 
 # ─── Step 1: Pre-train RL models (skip for pure z-score mode) ───
 if [ "$SIGNAL_MODE" != "zscore" ]; then
@@ -392,6 +399,13 @@ echo "Session ended: $(TZ='America/New_York' date '+%H:%M:%S ET')" >> "$RUN_LOG"
 
 # ─── Step 3: Generate daily PDF report ───
 echo "[3/3] Generating PDF report..." >> "$RUN_LOG"
-python3 scripts/generate_daily_report.py --date "$DATE" 2>&1 | tee -a "$RUN_LOG"
+python3 scripts/generate_daily_report.py --date "$DATE" 2>&1 | tee -a "$RUN_LOG" || \
+    echo "  [WARN] PDF report failed (no or incomplete session log)." >> "$RUN_LOG"
+
+# ─── Step 4: daily review: checks, brief and a macOS notification ───
+if [ "${DAILY_REVIEW:-1}" = "1" ]; then
+    python3 scripts/daily_review.py --date "$DATE" >> "$RUN_LOG" 2>&1 || \
+        echo "  [WARN] daily review failed." >> "$RUN_LOG"
+fi
 
 echo "Autorun complete." >> "$RUN_LOG"
