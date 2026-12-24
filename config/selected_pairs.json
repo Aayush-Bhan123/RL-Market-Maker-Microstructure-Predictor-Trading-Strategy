@@ -1,110 +1,108 @@
 {
-  "generated_at": "2026-06-26T01:02:48Z",
+  "generated_at": "2026-12-24T23:07:20Z",
   "lookback_days": 252,
   "coint_pvalue_gate": 0.2,
   "universe_size": 55,
-  "scanned": 55,
-  "selected_count": 10,
+  "scanned": 54,
+  "selected_count": 7,
   "pairs": [
     {
-      "symbol1": "JPM",
-      "symbol2": "BAC",
-      "pvalue": 0.0001,
-      "half_life": 1136.61,
-      "hedge_ratio": 0.2266,
-      "avg_dollar_volume": 68714286.17,
-      "score": 0.6667,
+      "symbol1": "TLT",
+      "symbol2": "IEF",
+      "pvalue": 0.00648,
+      "half_life": 8.83,
+      "hedge_ratio": 1.4083,
+      "shares": [
+        3,
+        4
+      ],
+      "avg_dollar_volume": 34082285.13,
+      "score": 0.8269,
       "rank": 1
-    },
-    {
-      "symbol1": "NVDA",
-      "symbol2": "AMD",
-      "pvalue": 0.01784,
-      "half_life": 812.66,
-      "hedge_ratio": 5.9921,
-      "avg_dollar_volume": 226539922.42,
-      "score": 0.5556,
-      "rank": 2
     },
     {
       "symbol1": "UNP",
       "symbol2": "CSX",
-      "pvalue": 0.00119,
-      "half_life": 432.35,
-      "hedge_ratio": 0.239,
-      "avg_dollar_volume": 35895899.79,
-      "score": 0.5556,
+      "pvalue": 0.06005,
+      "half_life": 8.61,
+      "hedge_ratio": 4.5885,
+      "shares": [
+        1,
+        5
+      ],
+      "avg_dollar_volume": 40139761.31,
+      "score": 0.7885,
+      "rank": 2
+    },
+    {
+      "symbol1": "OXY",
+      "symbol2": "DVN",
+      "pvalue": 0.08207,
+      "half_life": 11.49,
+      "hedge_ratio": 1.3886,
+      "shares": [
+        4,
+        6
+      ],
+      "avg_dollar_volume": 35180736.93,
+      "score": 0.7308,
       "rank": 3
     },
     {
-      "symbol1": "ADBE",
-      "symbol2": "CRM",
-      "pvalue": 0.01891,
-      "half_life": 70.49,
-      "hedge_ratio": 0.6523,
-      "avg_dollar_volume": 47504943.9,
-      "score": 0.4761,
+      "symbol1": "GLD",
+      "symbol2": "SLV",
+      "pvalue": 0.18465,
+      "half_life": 11.75,
+      "hedge_ratio": 2.773,
+      "shares": [
+        1,
+        3
+      ],
+      "avg_dollar_volume": 80274999.71,
+      "score": 0.4808,
       "rank": 4
     },
     {
-      "symbol1": "AMGN",
-      "symbol2": "GILD",
-      "pvalue": 0.06008,
-      "half_life": 31.78,
-      "hedge_ratio": 0.3615,
-      "avg_dollar_volume": 28459112.57,
-      "score": 0.4722,
+      "symbol1": "SLB",
+      "symbol2": "HAL",
+      "pvalue": 0.13088,
+      "half_life": 11.7,
+      "hedge_ratio": 0.9473,
+      "shares": [
+        5,
+        5
+      ],
+      "avg_dollar_volume": 28686034.55,
+      "score": 0.4808,
       "rank": 5
     },
     {
-      "symbol1": "PSX",
-      "symbol2": "VLO",
-      "pvalue": 0.00481,
-      "half_life": 566.9,
-      "hedge_ratio": 1.9469,
-      "avg_dollar_volume": 21163173.15,
-      "score": 0.4167,
+      "symbol1": "AXP",
+      "symbol2": "COF",
+      "pvalue": 0.18246,
+      "half_life": 11.74,
+      "hedge_ratio": 1.015,
+      "shares": [
+        1,
+        1
+      ],
+      "avg_dollar_volume": 42093934.22,
+      "score": 0.4231,
       "rank": 6
     },
     {
-      "symbol1": "BA",
-      "symbol2": "LMT",
-      "pvalue": 0.05263,
-      "half_life": 3927.95,
-      "hedge_ratio": 1.0453,
-      "avg_dollar_volume": 30170350.35,
-      "score": 0.3056,
+      "symbol1": "MMM",
+      "symbol2": "EMR",
+      "pvalue": 0.17461,
+      "half_life": 8.14,
+      "hedge_ratio": 1.0268,
+      "shares": [
+        1,
+        1
+      ],
+      "avg_dollar_volume": 23394958.92,
+      "score": 0.3846,
       "rank": 7
-    },
-    {
-      "symbol1": "GOOGL",
-      "symbol2": "META",
-      "pvalue": 0.12302,
-      "half_life": 2010.75,
-      "hedge_ratio": -0.7251,
-      "avg_dollar_volume": 275769773.31,
-      "score": 0.25,
-      "rank": 8
-    },
-    {
-      "symbol1": "INTC",
-      "symbol2": "AMD",
-      "pvalue": 0.09757,
-      "half_life": 134.9,
-      "hedge_ratio": 3.2684,
-      "avg_dollar_volume": 179879651.58,
-      "score": 0.25,
-      "rank": 9
-    },
-    {
-      "symbol1": "IEF",
-      "symbol2": "SHY",
-      "pvalue": 0.0648,
-      "half_life": 19878.89,
-      "hedge_ratio": 0.2706,
-      "avg_dollar_volume": 11432091.3,
-      "score": 0.1111,
-      "rank": 10
     }
   ]
 }

@@ -44,10 +44,10 @@ def test_scanner_sizes_pairs_exactly_like_the_live_bot(su, tmp_path, p1, p2, bet
     assert su.live_quantities(p1, p2, beta) == bot._cap_leg_notional(q1, q2, p1, p2, pair)
 
 
-def _row(pair, beta, p1, p2, score):
+def _row(pair, beta, p1, p2, score, half_life=9.0):
     s1, s2 = pair.split("/")
     return {"symbol1": s1, "symbol2": s2, "hedge_ratio": beta, "price1": p1, "price2": p2,
-            "score": score, "pvalue": 0.05, "half_life": 9.0}
+            "score": score, "pvalue": 0.05, "half_life": half_life}
 
 
 def test_selection_skips_pairs_the_bot_cannot_trade(su):
@@ -67,3 +67,10 @@ def test_selection_skips_pairs_the_bot_cannot_trade(su):
     assert "leg cap" in reasons["COST/WMT"] and "off the hedge ratio" in reasons["XOM/CVX"]
     assert "not positive" in reasons["GOOGL/META"] and reasons["IEF/SHY"] == "shares IEF with TLT/IEF"
     assert "AXP/COF" not in reasons                         # never reached: top=2 already filled
+
+
+def test_selection_skips_pairs_that_revert_faster_than_the_noise_floor(su):
+    selected, rejected = su.select([_row("AGG/BND", 1.369, 99.0, 73.0, 0.9, half_life=1.0),
+                                    _row("OXY/DVN", 1.412, 50.13, 40.94, 0.5)], top=5)
+    assert [r["symbol1"] for r in selected] == ["OXY"]
+    assert "noise" in rejected[0]["rejected"]

@@ -14,8 +14,9 @@ and writes the top-N freshest relationships to ``config/selected_pairs.json``.
 
 Only pairs the live bot can actually trade are selected: a positive hedge ratio,
 legs that fit the per-leg notional cap, a hedge that survives rounding to whole
-shares, and no stock shared with a pair already selected (two bots on one symbol
-read each other's shares as their own).
+shares, a spread that does not revert faster than HALF_LIFE_MIN, and no stock
+shared with a pair already selected (two bots on one symbol read each other's
+shares as their own).
 The live session and the RL pre-trainer read that file (falling back to their
 built-in defaults when it is absent), so a Sunday run rotates next week's book.
 
@@ -229,6 +230,9 @@ def untradeable_reason(row, leg_notional: float = LEG_NOTIONAL,
                        max_leg_notional: float = MAX_LEG_NOTIONAL,
                        max_hedge_error: float = MAX_HEDGE_ERROR):
     """Why the live bot could not trade this pair sensibly, or None if it can."""
+    if row["half_life"] < HALF_LIFE_MIN:
+        return (f"reverts in {row['half_life']:.1f} days, under {HALF_LIFE_MIN:.0f}: noise "
+                f"(e.g. AGG/BND hold the same bonds), and costs exceed the move")
     beta = row["hedge_ratio"]
     if beta <= 0:
         return f"hedge ratio {beta:+.3f} (the bot blocks entries when it is not positive)"
