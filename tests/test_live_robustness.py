@@ -512,7 +512,7 @@ def test_gap_fade_waits_for_the_open_instead_of_exiting(clock, monkeypatch):
     monkeypatch.setattr(gf, "AlpacaRestClient", lambda cfg: ClockClient())
     monkeypatch.setattr(gf.halt_flag, "read_halt", lambda: None)
     monkeypatch.setattr(gf, "_load_state", lambda: [])
-    monkeypatch.setattr(gf, "_save_state", lambda trades: None)    # never touch the live state file
+    monkeypatch.setattr(gf, "_save_state", lambda *a, **k: None)    # never touch the live state file
     scans = []
     monkeypatch.setattr(gf, "open_new_fades", lambda client, trades, *a, **k: scans.append(clock.t) or trades)
     assert gf.main() == 0

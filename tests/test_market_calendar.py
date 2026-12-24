@@ -258,7 +258,7 @@ def gf(monkeypatch):
     monkeypatch.setattr(mod, "_time", SimpleNamespace(sleep=clock.sleep))
     monkeypatch.setattr(mod.halt_flag, "read_halt", lambda: None)
     monkeypatch.setattr(mod, "_load_state", lambda: [])
-    monkeypatch.setattr(mod, "_save_state", lambda trades: None)    # never touch the live state file
+    monkeypatch.setattr(mod, "_save_state", lambda *a, **k: None)    # never touch the live state file
     monkeypatch.setattr(mod, "AlpacaRestClient", lambda cfg: CalendarClient())
     monkeypatch.setenv("ALPACA_API_KEY", "k")
     monkeypatch.setenv("ALPACA_API_SECRET", "s")

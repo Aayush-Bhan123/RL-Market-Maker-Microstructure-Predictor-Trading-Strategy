@@ -16,7 +16,8 @@ Exit conditions:
   * Held >= max-hold-days (default 3 trading days)
 
 State is persisted to ``data/strategy_state/gap_fade.json`` so multi-day
-holds survive restarts.
+holds survive restarts. It also lists the symbols traded today: one fade per
+symbol per day.
 
 Quick start
 -----------
@@ -85,12 +86,25 @@ def _load_state() -> List[GapTrade]:
         return []
 
 
-def _save_state(trades: List[GapTrade]) -> None:
+def _load_traded_today() -> set:
+    """Symbols already faded today (entered or closed); they are not faded again today."""
+    try:
+        with open(STATE_PATH, "r") as f:
+            entry = json.load(f).get("traded_today") or {}
+    except Exception:
+        return set()
+    return set(entry.get("symbols", [])) if entry.get("date") == today_et_str() else set()
+
+
+def _save_state(trades: List[GapTrade], traded_today: Optional[set] = None) -> None:
+    if traded_today is None:   # keep the day's list
+        traded_today = _load_traded_today()
     os.makedirs(STATE_DIR, exist_ok=True)
     with open(STATE_PATH, "w") as f:
         json.dump({
             "updated_at": datetime.now(timezone.utc).isoformat(),
             "trades": [asdict(t) for t in trades],
+            "traded_today": {"date": today_et_str(), "symbols": sorted(traded_today)},
         }, f, indent=2)
 
 
@@ -322,6 +336,7 @@ def open_new_fades(
     max_concurrent: int,
     dry_run: bool,
     close_shift_minutes: int = 0,
+    skip_symbols: Optional[set] = None,
 ) -> List[GapTrade]:
     # Late-day cutoff: gap-fade holds for DAYS by design (max_hold_days), so a
     # trade opened near the close will definitely carry naked overnight. Refuse
@@ -331,6 +346,7 @@ def open_new_fades(
         print("  Late-day cutoff: not opening new gap fades.")
         return existing
     held_syms = {t.symbol for t in existing}
+    skip_symbols = set(skip_symbols or ())
     if len(existing) >= max_concurrent:
         print(f"  Max concurrent ({max_concurrent}) reached, no new entries.")
         return existing
@@ -346,6 +362,10 @@ def open_new_fades(
     new = list(existing)
     for sym, gap, prev_close, current in gaps:
         if sym in held_syms:
+            continue
+        if sym in skip_symbols:
+            # On Dec 21 GM was closed for profit and shorted again seconds later.
+            print(f"  [{sym}] already traded today; no second fade")
             continue
         if len(new) >= max_concurrent:
             print(f"  Hit max concurrent ({max_concurrent}), stopping new entries.")
@@ -432,21 +452,28 @@ def main() -> int:
 
         print(f"\n=== gap-fade cycle @ {datetime.now(timezone.utc).astimezone().strftime('%H:%M:%S')} ===")
         trades = _load_state()
+        traded = _load_traded_today()
         # 0) Drop or shrink fades that something else already closed (see reconcile_with_broker)
         if trades and not args.dry_run:
             held = broker_positions(client)
             if held is not None:
-                trades = reconcile_with_broker(trades, held)
+                kept = reconcile_with_broker(trades, held)
+                # Only today's: a position flattened last evening may gap again this morning.
+                traded |= ({t.symbol for t in trades if t.entry_date == today_et_str()}
+                           - {t.symbol for t in kept})
+                trades = kept
         # 1) Manage existing positions (exits)
         if trades:
             print(f"Managing {len(trades)} open fade(s):")
-            trades = manage_existing(
+            remaining = manage_existing(
                 client, trades,
                 stop_loss_pct=args.stop_loss_pct,
                 take_profit_fill=args.take_profit_fill,
                 max_hold_days=args.max_hold_days,
                 dry_run=args.dry_run,
             )
+            traded |= {t.symbol for t in trades} - {t.symbol for t in remaining}
+            trades = remaining
         # 2) Look for new entries
         print("Scanning for new gaps:")
         trades = open_new_fades(
@@ -456,8 +483,10 @@ def main() -> int:
             max_concurrent=args.max_concurrent,
             dry_run=args.dry_run,
             close_shift_minutes=day.close_shift_minutes if day is not None else 0,
+            skip_symbols=traded,
         )
-        _save_state(trades)
+        traded |= {t.symbol for t in trades if t.entry_date == today_et_str()}
+        _save_state(trades, traded)
         cycle += 1
         if args.cycles and cycle >= args.cycles:
             break
