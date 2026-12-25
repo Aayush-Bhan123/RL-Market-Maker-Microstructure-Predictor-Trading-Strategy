@@ -15,8 +15,8 @@ Exit conditions:
   * -3% adverse move from entry (stop loss)
   * Held >= max-hold-days (default 3 trading days)
 
-Prices are the last IEX trade, for entries and exits. A new fade also needs a
-quote no wider than 1%.
+Prices are the last IEX trade, for entries and exits. Quotes are not used: IEX's
+bid and ask are often several percent apart when the real market is not.
 
 State is persisted to ``data/strategy_state/gap_fade.json`` so multi-day
 holds survive restarts. It also lists the symbols traded today: one fade per
@@ -61,7 +61,6 @@ DEFAULT_WATCHLIST: List[str] = [
 ]
 
 MAX_TRADE_AGE_S = 300      # an older last trade is not the current price
-MAX_ENTRY_SPREAD = 0.01    # no new fade when the quote is wider than this (fraction of mid)
 
 STATE_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "strategy_state")
 STATE_PATH = os.path.join(STATE_DIR, "gap_fade.json")
@@ -146,13 +145,6 @@ def _last_price(client: AlpacaRestClient, sym: str) -> Optional[float]:
         return None
     age = (datetime.now(timezone.utc) - trade["time"]).total_seconds()
     return trade["price"] if age <= MAX_TRADE_AGE_S else None
-
-
-def _quote_is_tight(client: AlpacaRestClient, sym: str) -> bool:
-    q = client.fetch_latest_quote(sym)
-    if not q or q["bid"] <= 0 or q["ask"] < q["bid"]:
-        return False
-    return q["ask"] - q["bid"] <= MAX_ENTRY_SPREAD * (q["ask"] + q["bid"]) / 2.0
 
 
 def detect_gaps(
@@ -384,9 +376,6 @@ def open_new_fades(
         if len(new) >= max_concurrent:
             print(f"  Hit max concurrent ({max_concurrent}), stopping new entries.")
             break
-        if not _quote_is_tight(client, sym):
-            print(f"  [{sym}] quote missing or wider than {MAX_ENTRY_SPREAD:.0%}; no new fade")
-            continue
         trade = _enter_fade(client, sym, gap, prev_close, current, notional, dry_run)
         if trade is not None:
             new.append(trade)

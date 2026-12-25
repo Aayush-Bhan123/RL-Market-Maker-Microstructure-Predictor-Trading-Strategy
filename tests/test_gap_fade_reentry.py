@@ -30,11 +30,10 @@ def _script(name):
 
 
 class Broker:
-    """GM with scripted trade prices and a tight quote; positions follow the orders."""
+    """GM with scripted trade prices; positions follow the orders."""
 
     def __init__(self, prices):
         self.prices, self.positions, self.orders = list(prices), {}, []
-        self.last = self.prices[0]
 
     def get_calendar(self, start, end):
         return [{"date": d, "open": "09:30", "close": "16:00"} for d in ("2026-12-28", "2026-12-29")]
@@ -49,11 +48,8 @@ class Broker:
         return pd.DataFrame({"close": [85.0, 85.09, 86.0]})      # previous close 85.09
 
     def fetch_latest_trade(self, symbol):
-        self.last = self.prices.pop(0) if len(self.prices) > 1 else self.prices[0]
-        return {"price": self.last, "time": datetime.now(timezone.utc)}
-
-    def fetch_latest_quote(self, symbol):
-        return {"bid": self.last, "ask": self.last}
+        price = self.prices.pop(0) if len(self.prices) > 1 else self.prices[0]
+        return {"price": price, "time": datetime.now(timezone.utc)}
 
     def submit_order(self, symbol, side, qty, **kw):
         self.orders.append((symbol, side, qty))

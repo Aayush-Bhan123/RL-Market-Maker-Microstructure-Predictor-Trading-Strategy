@@ -78,21 +78,18 @@ def test_the_midpoint_of_a_wide_quote_no_longer_makes_a_gap(gf):
     assert gf.detect_gaps(broker, ["COIN"], 0.05) == []        # really -2.8%
 
 
-def test_a_real_gap_with_a_tight_quote_is_entered_at_the_last_trade(gf):
-    broker = Broker(last=91.50, bid=91.48, ask=91.53)
+@pytest.mark.parametrize("bid, ask", [(91.48, 91.53), (88.00, 95.70), (0.0, 91.52)])
+def test_a_real_gap_is_entered_at_the_last_trade_whatever_iex_quotes(gf, bid, ask):
+    # tight, wide or one-sided: a 1% quote rule would have dropped 20 of 57 real gaps, while
+    # the all-exchange spread at those moments was never over 1%
+    broker = Broker(last=91.50, bid=bid, ask=ask)
     trades = _scan(gf, broker)
     assert broker.orders == [("COIN", "buy", 2)] and trades[0].entry_price == 91.50
 
 
-@pytest.mark.parametrize("bid, ask", [(88.00, 95.70), (0.0, 91.52), (91.60, 91.40)])
-def test_no_new_fade_on_a_wide_one_sided_or_crossed_quote(gf, bid, ask):
-    broker = Broker(last=91.50, bid=bid, ask=ask)
-    assert _scan(gf, broker) == [] and broker.orders == []
-
-
 def test_a_stale_last_trade_is_not_a_price(gf):
     broker = Broker(last=91.50, bid=91.48, ask=91.53, age_s=600, held=2)
-    assert gf.detect_gaps(broker, ["COIN"], 0.05) == []
+    assert gf.detect_gaps(broker, ["COIN"], 0.05) == [] and _scan(gf, broker) == []
     assert len(_manage(gf, broker)) == 1 and broker.orders == []
 
 
