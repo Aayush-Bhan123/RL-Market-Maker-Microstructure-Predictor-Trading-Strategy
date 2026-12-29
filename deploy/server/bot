@@ -48,12 +48,53 @@ print(f"Connected to your paper account: equity ${float(account['equity']):,.2f}
 END
 }
 
+# Sets key and secret from what you paste: one after the other, or all the ALPACA_ lines at once.
+# None of it shows on the screen, and no line of it is left over for the shell to run.
+read_keys() {
+    local line value
+    key="" secret=""
+    stty -echo
+    trap 'stty echo' EXIT
+    echo "Paste your paper key and press Enter. All the ALPACA_ lines at once work too."
+    echo "Nothing shows while you paste."
+    IFS= read -r line || return 0
+    while true; do
+        read -r value _ <<< "${line#*=}"
+        value=${value//[\"\']/}
+        case $line in
+            "#"*) ;;
+            *ALPACA_API_KEY*=*) key=$value ;;
+            *ALPACA_API_SECRET*=*) secret=$value ;;
+            *=*) ;; # another setting
+            *) # a value on its own, unless it is too short to be one
+                if [ ${#value} -lt 16 ]; then
+                    :
+                elif [ -z "$key" ] && [[ $value == PK* ]]; then
+                    key=$value
+                else
+                    secret=$value
+                fi
+                ;;
+        esac
+        if [ -n "$key" ] && [ -n "$secret" ]; then break; fi
+
+        IFS= read -r -t 1 line && continue # the next line of the same paste
+        if [ -n "$key" ]; then
+            echo "Got the key. Now paste the secret, or press Enter if it was in the same paste."
+        elif [ -n "$secret" ]; then
+            echo "Got the secret. Now paste the key, or press Enter if it was in the same paste."
+        else
+            echo "No key yet. A paper key starts with PK. Paste it and press Enter."
+        fi
+        IFS= read -r line || return 0
+    done
+    while IFS= read -r -t 1 line; do :; done
+    stty echo
+}
+
 keys() {
     local key secret
-    read -rp "Paper API key: " key
-    read -rsp "Secret (stays hidden while you paste it): " secret
-    echo
-    key=${key//[[:space:]]/} secret=${secret//[[:space:]]/}
+    read_keys
     if [ -z "$key" ] || [ -z "$secret" ]; then
         echo "Both are needed. Nothing was changed."
         exit 1
@@ -64,6 +105,7 @@ keys() {
     if check_account; then
         rm .env.before
         turn_on
+        [ -n "$(setting ALERT_URL)" ] || echo "To get its alerts on your phone, type: bot alerts"
     else
         mv .env.before .env
         echo "Nothing was changed."

@@ -1,6 +1,7 @@
 """Running the bot on a server: the timers, the updater and the alerts to your phone."""
 
 import os
+import pty
 import re
 import shutil
 import subprocess
@@ -40,6 +41,51 @@ def test_every_timer_has_its_service_and_the_update_comes_before_the_session():
     when = {n: re.search(r"^OnCalendar=(.+)$", t, re.M)[1] for n, t in timers.items()}
     assert all(w.endswith(" America/New_York") for w in when.values())
     assert when["trading-bot-update"] < when["trading-bot"] < "Mon..Fri 09:00"
+
+
+# ---------------------------------------------------------------- bot keys
+KEY, SECRET = "PKMADEUPKEY000000000000001", "madeUpSecret0000000000000000000000000000abcd"
+BLOCK = f"""# from my .env
+ALPACA_BASE_URL=https://paper-api.alpaca.markets
+ALPACA_API_KEY={KEY}
+ALPACA_API_SECRET={SECRET}"""
+
+
+def paste(text, result):
+    """Paste `text` into `bot keys` on a terminal; return (key and secret, what the terminal shows)"""
+    read_keys = re.search(r"^read_keys\(\) {.*?^}$", (SERVER / "bot").read_text(), re.M | re.S)[0]
+    code = f'set -euo pipefail\n{read_keys}\nread_keys\necho "$key $secret" > "{result}"'
+    screen, terminal = pty.openpty()
+    bot = subprocess.Popen(["bash", "-c", code], stdin=terminal, stdout=terminal, stderr=terminal)
+    shown = b""
+    while b"while you paste." not in shown:
+        shown += os.read(screen, 1024)
+    os.write(screen, text.encode())
+    assert bot.wait(timeout=30) == 0
+    os.write(terminal, b"END")
+    while b"END" not in shown:
+        shown += os.read(screen, 1024)
+    os.close(terminal)
+    os.close(screen)
+    return result.read_text().split(), shown.decode()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"{BLOCK}\n",
+        f"{BLOCK} and some words\n",
+        f"{BLOCK}\nALERT_URL=https://ntfy.example/topic\n",
+        f"{KEY}\n{SECRET}\n",
+        f"{SECRET}\n{KEY}\n",
+        f"\n export ALPACA_API_KEY = '{KEY}' \nALPACA_API_SECRET=\"{SECRET}\"\n",
+    ],
+    ids=["block", "words after it", "more settings", "one by one", "secret first", "quotes"],
+)
+def test_the_keys_can_be_pasted_in_any_way_and_never_show(text, tmp_path):
+    keys, shown = paste(text, tmp_path / "result")
+    assert keys == [KEY, SECRET]
+    assert KEY not in shown and SECRET not in shown
 
 
 # ---------------------------------------------------------------- update.sh

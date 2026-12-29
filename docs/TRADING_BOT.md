@@ -130,15 +130,18 @@ Ubuntu 24.04 server with 2 GB of memory and 20 GB of disk will do.
    ```
 
 2. Create it and give it 15 minutes; a new server can be slow. Then press **SSH** next to it in the
-   list and type `bot keys`. It asks for the key and secret of your paper account, checks them, and
-   turns the bot on.
+   list and type `bot keys`. Paste the key and secret of your paper account, or all the `ALPACA_`
+   lines of a `.env` at once. It checks them and turns the bot on.
 3. Type `bot alerts` to get the pre-market check and the daily review on your phone.
 4. Turn the bot off everywhere else. Two machines on one account would both trade. On the Mac,
    delete `com.aayush.pairs-trading-bot.plist` and `com.aayush.pairs-universe-scan.plist` from
    `~/Library/LaunchAgents` and restart it.
 
-Switch over while the account holds nothing, such as after the close before a weekend. The server
-does not know when the Mac opened a pair, so it would count its seven days from the switch.
+Generate new keys for the server and give them to nothing else. Alpaca drops the old pair at that
+moment, so the Mac can no longer trade even before step 4.
+
+Switch over before 07:30 or after the close; keys entered in between start the bot the next morning.
+The server takes over the pairs that are open and on its list, and closes anything else at 15:50.
 
 | Command | |
 |---|---|
