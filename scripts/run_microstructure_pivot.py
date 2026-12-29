@@ -16,12 +16,14 @@ What this script does:
    - symmetric market maker
 4) Export reports for the RL-pivot story
 """
+
 import os
 from typing import Dict, List
 
 import numpy as np
 import pandas as pd
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
@@ -31,9 +33,7 @@ DATA_DIR = os.path.join(ROOT, "data")
 OUT_DIR = os.path.join(ROOT, "reports")
 os.makedirs(OUT_DIR, exist_ok=True)
 
-SYMBOLS = [
-    "AAPL", "BAC", "CVX", "IVV", "JPM", "KO", "MSFT", "PEP", "QQQ", "SPY", "XOM"
-]
+SYMBOLS = ["AAPL", "BAC", "CVX", "IVV", "JPM", "KO", "MSFT", "PEP", "QQQ", "SPY", "XOM"]
 
 TRAIN_FRAC = 0.60
 
@@ -143,8 +143,11 @@ def run_always_flat(df_test: pd.DataFrame) -> pd.Series:
 
 
 def run_momentum_rule(df_test: pd.DataFrame, cost_bps: float = TRADE_COST_BPS) -> pd.Series:
-    signal = np.where(df_test["mom_3"] > MOM_THRESHOLD, 1.0,
-             np.where(df_test["mom_3"] < -MOM_THRESHOLD, -1.0, 0.0))
+    signal = np.where(
+        df_test["mom_3"] > MOM_THRESHOLD,
+        1.0,
+        np.where(df_test["mom_3"] < -MOM_THRESHOLD, -1.0, 0.0),
+    )
     pos = pd.Series(signal, index=df_test.index).shift(1).fillna(0.0)
     gross = pos * df_test["ret_1m"]
     turns = pos.diff().abs().fillna(pos.abs())
@@ -153,8 +156,11 @@ def run_momentum_rule(df_test: pd.DataFrame, cost_bps: float = TRADE_COST_BPS) -
 
 
 def run_ofi_rule(df_test: pd.DataFrame, cost_bps: float = TRADE_COST_BPS) -> pd.Series:
-    signal = np.where(df_test["ofi_20"] > OFI_THRESHOLD, 1.0,
-             np.where(df_test["ofi_20"] < -OFI_THRESHOLD, -1.0, 0.0))
+    signal = np.where(
+        df_test["ofi_20"] > OFI_THRESHOLD,
+        1.0,
+        np.where(df_test["ofi_20"] < -OFI_THRESHOLD, -1.0, 0.0),
+    )
     pos = pd.Series(signal, index=df_test.index).shift(1).fillna(0.0)
     gross = pos * df_test["ret_1m"]
     turns = pos.diff().abs().fillna(pos.abs())
@@ -183,7 +189,9 @@ def run_symmetric_mm(df_test: pd.DataFrame) -> pd.DataFrame:
         mid_cur = float(cur["mid"])
 
         base_half = mid_prev * (MM_BASE_HALF_WIDTH_BPS / 10000.0)
-        dyn_half = mid_prev * (0.50 * float(prev["spread_proxy"]) + MM_VOL_MULT * float(prev["vol_15"]))
+        dyn_half = mid_prev * (
+            0.50 * float(prev["spread_proxy"]) + MM_VOL_MULT * float(prev["vol_15"])
+        )
         half_width = max(base_half, dyn_half)
 
         bid = mid_prev - half_width
@@ -214,7 +222,7 @@ def run_symmetric_mm(df_test: pd.DataFrame) -> pd.DataFrame:
         equity_cur = cash + inv * mid_cur
         delta_equity = equity_cur - equity_prev
 
-        inv_penalty = MM_INV_PENALTY * (inv ** 2)
+        inv_penalty = MM_INV_PENALTY * (inv**2)
         adverse_penalty = MM_ADVERSE_PENALTY * adverse
         reward = delta_equity - inv_penalty - adverse_penalty
 
@@ -281,10 +289,14 @@ def run_symbol(symbol: str):
             "symmetric_market_maker",
             symbol,
             extras={
-                "avg_abs_inventory": float(mm_df["inventory"].abs().mean()) if not mm_df.empty else 0.0,
+                "avg_abs_inventory": float(mm_df["inventory"].abs().mean())
+                if not mm_df.empty
+                else 0.0,
                 "mean_half_width": float(mm_df["half_width"].mean()) if not mm_df.empty else 0.0,
                 "mean_reward": float(mm_df["reward"].mean()) if not mm_df.empty else 0.0,
-                "fill_rate": float((mm_df["buy_fill"] + mm_df["sell_fill"]).mean()) if not mm_df.empty else 0.0,
+                "fill_rate": float((mm_df["buy_fill"] + mm_df["sell_fill"]).mean())
+                if not mm_df.empty
+                else 0.0,
             },
         ),
     ]
@@ -392,7 +404,7 @@ def main():
             pnl_rows.append(pnl_df)
 
             print(
-                f"{sym:<5} bars={len(train_df)+len(test_df):>5} "
+                f"{sym:<5} bars={len(train_df) + len(test_df):>5} "
                 f"train={len(train_df):>5} test={len(test_df):>5}"
             )
         except Exception as exc:
@@ -412,10 +424,29 @@ def main():
     pnl_path = os.path.join(OUT_DIR, "microstructure_baselines_1min_pnl.csv")
 
     feature_cols = [
-        "symbol", "date", "split", "open", "high", "low", "close", "volume",
-        "mid", "ret_1m", "mom_3", "mom_10", "vol_15", "vol_60",
-        "volume_imbalance_20", "ofi_1", "ofi_20", "spread_proxy",
-        "mid_change_1m", "vwap_20", "vwap_dist", "fwd_ret_5m", "target_up_5m"
+        "symbol",
+        "date",
+        "split",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "mid",
+        "ret_1m",
+        "mom_3",
+        "mom_10",
+        "vol_15",
+        "vol_60",
+        "volume_imbalance_20",
+        "ofi_1",
+        "ofi_20",
+        "spread_proxy",
+        "mid_change_1m",
+        "vwap_20",
+        "vwap_dist",
+        "fwd_ret_5m",
+        "target_up_5m",
     ]
     feature_df[feature_cols].to_csv(feature_path, index=False)
     summary_df.to_csv(summary_path, index=False)

@@ -9,6 +9,7 @@ The daily autorun launches them right after RL pretraining. Pretraining now take
 minute, so they started around 09:16 ET, saw the market closed and exited for the day:
 gap fade and VXX both did that on 2026-12-17, and vol_meanrev did on about half of all days.
 """
+
 from __future__ import annotations
 
 import time
@@ -40,8 +41,9 @@ def _parse_ts(ts: str) -> datetime:
     return datetime.fromisoformat(ts)
 
 
-def session_open_today(client=None, now: Optional[datetime] = None,
-                       log: Callable[[str], None] = print) -> Optional[datetime]:
+def session_open_today(
+    client=None, now: Optional[datetime] = None, log: Callable[[str], None] = print
+) -> Optional[datetime]:
     """Today's opening time (ET) if the market is open now or opens later today, else None.
 
     Uses Alpaca's clock when a client is given (it knows holidays); falls back to
@@ -71,6 +73,7 @@ class TradingDay:
     From Alpaca's calendar, which knows holidays (Dec 25 is missing) and early closes
     (Dec 24 closes at 13:00). Without it: 09:30-16:00 on weekdays (`regular`).
     """
+
     day: date
     open: datetime
     close: datetime
@@ -114,9 +117,11 @@ class TradingDay:
         return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
     def describe(self) -> str:
-        text = (f"{self.day:%a %b %d}: {self.open:%H:%M}-{self.close:%H:%M} ET"
-                f"{' (early close)' if self.early_close else ''}; "
-                f"next session {self.next_session:%a %b %d}")
+        text = (
+            f"{self.day:%a %b %d}: {self.open:%H:%M}-{self.close:%H:%M} ET"
+            f"{' (early close)' if self.early_close else ''}; "
+            f"next session {self.next_session:%a %b %d}"
+        )
         return text if self.source == "calendar" else f"{text} [{self.source}]"
 
 
@@ -129,8 +134,13 @@ def _parse_hhmm(text: str):
     return int(digits[:2]), int(digits[2:4])
 
 
-def trading_day(client=None, day: Optional[date] = None, log: Callable[[str], None] = print,
-                attempts: int = 1, retry_wait: float = 30.0) -> Optional[TradingDay]:
+def trading_day(
+    client=None,
+    day: Optional[date] = None,
+    log: Callable[[str], None] = print,
+    attempts: int = 1,
+    retry_wait: float = 30.0,
+) -> Optional[TradingDay]:
     """The regular session on `day` (default today, ET), or None if the market is closed.
 
     Asks Alpaca's calendar; if that fails `attempts` times, falls back to 09:30-16:00 on
@@ -149,23 +159,32 @@ def trading_day(client=None, day: Optional[date] = None, log: Callable[[str], No
                     return None  # holiday or weekend
                 later = sorted(k for k in dates if k > d.isoformat())
                 nxt = date.fromisoformat(later[0]) if later else TradingDay.regular(d).next_session
-                return TradingDay(d, _at(d, _parse_hhmm(row["open"])),
-                                  _at(d, _parse_hhmm(row["close"])), nxt)
+                return TradingDay(
+                    d, _at(d, _parse_hhmm(row["open"])), _at(d, _parse_hhmm(row["close"])), nxt
+                )
             except Exception as exc:
                 if attempt < attempts:
-                    log(f"Market calendar failed ({exc}); retry {attempt}/{attempts - 1} "
-                        f"in {retry_wait:.0f}s")
+                    log(
+                        f"Market calendar failed ({exc}); retry {attempt}/{attempts - 1} "
+                        f"in {retry_wait:.0f}s"
+                    )
                     _sleep(retry_wait)
                 else:
-                    log(f"Market calendar unavailable ({exc}); assuming 09:30-16:00 ET on "
-                        f"weekdays (holidays and early closes are not known)")
+                    log(
+                        f"Market calendar unavailable ({exc}); assuming 09:30-16:00 ET on "
+                        f"weekdays (holidays and early closes are not known)"
+                    )
     if d.weekday() >= 5:
         return None
     return TradingDay.regular(d)
 
 
-def wait_for_open(client=None, settle_seconds: float = 60.0, max_wait_seconds: float = 4 * 3600,
-                  log: Callable[[str], None] = print) -> bool:
+def wait_for_open(
+    client=None,
+    settle_seconds: float = 60.0,
+    max_wait_seconds: float = 4 * 3600,
+    log: Callable[[str], None] = print,
+) -> bool:
     """Block until the session has been open `settle_seconds`. False if it does not open today."""
     t = _now()
     opens = session_open_today(client, t, log)
@@ -177,9 +196,13 @@ def wait_for_open(client=None, settle_seconds: float = 60.0, max_wait_seconds: f
     if wait <= 0:
         return True
     if wait > max_wait_seconds:
-        log(f"Market opens at {opens:%H:%M} ET, more than {max_wait_seconds / 3600:.1f}h away; not waiting.")
+        log(
+            f"Market opens at {opens:%H:%M} ET, more than {max_wait_seconds / 3600:.1f}h away; not waiting."
+        )
         return False
-    log(f"Market opens at {opens:%H:%M} ET; waiting {wait / 60:.1f} min (until {ready:%H:%M:%S} ET).")
+    log(
+        f"Market opens at {opens:%H:%M} ET; waiting {wait / 60:.1f} min (until {ready:%H:%M:%S} ET)."
+    )
     while True:
         remaining = (ready - _now()).total_seconds()
         if remaining <= 0:

@@ -8,6 +8,7 @@ Profit overlay on top of monthly retrained RL:
 
 This is a practical deployment overlay to improve profitability.
 """
+
 import argparse
 import os
 import sys
@@ -15,6 +16,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Tuple
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -38,9 +40,17 @@ OUT_SUMMARY = os.path.join(OUT_DIR, "microstructure_rl_profit_overlay_summary.cs
 OUT_CHART = os.path.join(OUT_DIR, "microstructure_rl_profit_overlay.png")
 
 FEATURE_COLS = [
-    "ret_1m", "mom_3", "mom_10", "vol_15", "vol_60",
-    "volume_imbalance_20", "ofi_1", "ofi_20",
-    "spread_proxy", "mid_change_1m", "vwap_dist",
+    "ret_1m",
+    "mom_3",
+    "mom_10",
+    "vol_15",
+    "vol_60",
+    "volume_imbalance_20",
+    "ofi_1",
+    "ofi_20",
+    "spread_proxy",
+    "mid_change_1m",
+    "vwap_dist",
 ]
 
 
@@ -73,7 +83,9 @@ def annualized_sharpe(ret: pd.Series, bars_per_year: int = 98_280) -> float:
 
 def load_features() -> pd.DataFrame:
     if not os.path.exists(FEATURE_CSV):
-        raise FileNotFoundError(f"Missing {FEATURE_CSV}; run scripts/run_microstructure_pivot.py first")
+        raise FileNotFoundError(
+            f"Missing {FEATURE_CSV}; run scripts/run_microstructure_pivot.py first"
+        )
     df = pd.read_csv(FEATURE_CSV)
     df["date"] = pd.to_datetime(df["date"])
     df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
@@ -112,7 +124,9 @@ def run_symmetric_mm(
         mid_cur = float(cur["mid"])
 
         base_half = mid_prev * (MM_BASE_HALF_WIDTH_BPS / 10000.0)
-        dyn_half = mid_prev * (0.50 * float(prev["spread_proxy"]) + MM_VOL_MULT * float(prev["vol_15"]))
+        dyn_half = mid_prev * (
+            0.50 * float(prev["spread_proxy"]) + MM_VOL_MULT * float(prev["vol_15"])
+        )
         half_width = max(base_half, dyn_half)
 
         bid = mid_prev - half_width
@@ -141,7 +155,14 @@ def run_symmetric_mm(
     return pd.Series(pnl)
 
 
-def train_model(cfg: RLConfig, train_frames: Dict[str, pd.DataFrame], n_envs: int, episode_length: int, path_len: int, seed: int) -> PPO:
+def train_model(
+    cfg: RLConfig,
+    train_frames: Dict[str, pd.DataFrame],
+    n_envs: int,
+    episode_length: int,
+    path_len: int,
+    seed: int,
+) -> PPO:
     env_kwargs = dict(
         symbol_frames=train_frames,
         feature_cols=FEATURE_COLS,
@@ -261,10 +282,18 @@ def main():
     parser.add_argument("--min-prev-mean-sharpe", type=float, default=0.0)
     parser.add_argument("--min-prev-mean-pnl", type=float, default=0.0)
     parser.add_argument("--min-prev-positive-frac", type=float, default=0.5)
-    parser.add_argument("--min-prev-win-rate", type=float, default=0.50,
-                        help="Gate: min win rate in prev month to allow trading")
-    parser.add_argument("--symbol-allowlist", type=str, default="",
-                        help="Comma-separated symbols to restrict universe, e.g. XOM,CVX")
+    parser.add_argument(
+        "--min-prev-win-rate",
+        type=float,
+        default=0.50,
+        help="Gate: min win rate in prev month to allow trading",
+    )
+    parser.add_argument(
+        "--symbol-allowlist",
+        type=str,
+        default="",
+        help="Comma-separated symbols to restrict universe, e.g. XOM,CVX",
+    )
     parser.add_argument("--kill-window", type=int, default=180)
     parser.add_argument("--kill-pnl", type=float, default=-0.10)
     parser.add_argument("--kill-sharpe", type=float, default=-8.0)
@@ -275,7 +304,11 @@ def main():
     df = load_features()
 
     # Apply symbol allowlist if provided
-    allowlist = {s.strip().upper() for s in args.symbol_allowlist.split(",") if s.strip()} if args.symbol_allowlist else None
+    allowlist = (
+        {s.strip().upper() for s in args.symbol_allowlist.split(",") if s.strip()}
+        if args.symbol_allowlist
+        else None
+    )
     if allowlist:
         df = df[df["symbol"].str.upper().isin(allowlist)].copy()
         print(f"Symbol allowlist: {sorted(allowlist)}")
@@ -300,15 +333,24 @@ def main():
             continue
 
         print(f"Training for test month {test_month}...")
-        model = train_model(cfg, train_frames, args.n_envs, args.episode_length, args.path_len, args.seed)
+        model = train_model(
+            cfg, train_frames, args.n_envs, args.episode_length, args.path_len, args.seed
+        )
 
         # Ungated RL by symbol
         rl_rows_month = []
         rl_pnls = {}
         for sym, sdf in sorted(test_frames.items()):
             pnl, row = eval_symbol(
-                model, cfg, sym, sdf, args.path_len, args.extra_slippage_bps,
-                kill_window=args.kill_window, kill_pnl=args.kill_pnl, kill_sharpe=args.kill_sharpe,
+                model,
+                cfg,
+                sym,
+                sdf,
+                args.path_len,
+                args.extra_slippage_bps,
+                kill_window=args.kill_window,
+                kill_pnl=args.kill_pnl,
+                kill_sharpe=args.kill_sharpe,
             )
             row["test_month"] = str(test_month)
             rl_rows_month.append(row)
@@ -328,12 +370,14 @@ def main():
                 transaction_cost_bps=args.transaction_cost_bps,
                 extra_slippage_bps=args.extra_slippage_bps,
             )
-            sym_rows.append({
-                "symbol": sym,
-                "test_month": str(test_month),
-                "total_pnl": float(p.sum()),
-                "sharpe": float(annualized_sharpe(p)),
-            })
+            sym_rows.append(
+                {
+                    "symbol": sym,
+                    "test_month": str(test_month),
+                    "total_pnl": float(p.sum()),
+                    "sharpe": float(annualized_sharpe(p)),
+                }
+            )
             sym_pnls[sym] = p
         sym_df = pd.DataFrame(sym_rows)
 
@@ -360,13 +404,10 @@ def main():
             prev_mean_pnl = float(prev_month_rl["total_pnl"].mean())
             prev_pos_frac = float((prev_month_rl["total_pnl"] > 0).mean())
 
-            risk_off = (
-                args.strict_risk_off
-                and (
-                    prev_mean_sh < args.min_prev_mean_sharpe
-                    or prev_mean_pnl < args.min_prev_mean_pnl
-                    or prev_pos_frac < args.min_prev_positive_frac
-                )
+            risk_off = args.strict_risk_off and (
+                prev_mean_sh < args.min_prev_mean_sharpe
+                or prev_mean_pnl < args.min_prev_mean_pnl
+                or prev_pos_frac < args.min_prev_positive_frac
             )
 
             # Strict triple gate: need positive PnL + positive Sharpe + win_rate >= threshold
@@ -410,24 +451,26 @@ def main():
             gated_mean_sh = float(gate_df["sharpe"].mean())
             gated_mean_pnl = float(gate_df["total_pnl"].mean())
 
-        fold_rows.append({
-            "test_month": str(test_month),
-            "rl_mean_sharpe": rl_mean_sh,
-            "sym_mean_sharpe": sym_mean_sh,
-            "gated_rl_mean_sharpe": gated_mean_sh,
-            "rl_mean_total_pnl": rl_mean_pnl,
-            "sym_mean_total_pnl": sym_mean_pnl,
-            "gated_rl_mean_total_pnl": gated_mean_pnl,
-            "active_symbols": ",".join(active),
-            "n_active": int(len(active)),
-            "gate_source": gate_src,
-            "risk_off": bool(risk_off),
-            "prev_month_mean_sharpe": prev_mean_sh,
-            "prev_month_mean_pnl": prev_mean_pnl,
-            "prev_month_positive_frac": prev_pos_frac,
-            "gated_beats_sym_sharpe": bool(gated_mean_sh > sym_mean_sh),
-            "gated_profitable": bool(gated_mean_pnl > 0),
-        })
+        fold_rows.append(
+            {
+                "test_month": str(test_month),
+                "rl_mean_sharpe": rl_mean_sh,
+                "sym_mean_sharpe": sym_mean_sh,
+                "gated_rl_mean_sharpe": gated_mean_sh,
+                "rl_mean_total_pnl": rl_mean_pnl,
+                "sym_mean_total_pnl": sym_mean_pnl,
+                "gated_rl_mean_total_pnl": gated_mean_pnl,
+                "active_symbols": ",".join(active),
+                "n_active": int(len(active)),
+                "gate_source": gate_src,
+                "risk_off": bool(risk_off),
+                "prev_month_mean_sharpe": prev_mean_sh,
+                "prev_month_mean_pnl": prev_mean_pnl,
+                "prev_month_positive_frac": prev_pos_frac,
+                "gated_beats_sym_sharpe": bool(gated_mean_sh > sym_mean_sh),
+                "gated_profitable": bool(gated_mean_pnl > 0),
+            }
+        )
 
         print(
             f"  test={test_month} active={active} gate={gate_src} "
@@ -445,52 +488,82 @@ def main():
     by_symbol.to_csv(OUT_BY_SYMBOL, index=False)
 
     if folds.empty:
-        summary = pd.DataFrame([{
-            "n_folds": 0,
-            "mean_rl_sharpe": np.nan,
-            "mean_sym_sharpe": np.nan,
-            "mean_gated_rl_sharpe": np.nan,
-            "mean_rl_total_pnl": np.nan,
-            "mean_sym_total_pnl": np.nan,
-            "mean_gated_rl_total_pnl": np.nan,
-            "gated_fold_win_rate_vs_sym_sharpe": np.nan,
-            "gated_profitable_fold_rate": np.nan,
-        }])
+        summary = pd.DataFrame(
+            [
+                {
+                    "n_folds": 0,
+                    "mean_rl_sharpe": np.nan,
+                    "mean_sym_sharpe": np.nan,
+                    "mean_gated_rl_sharpe": np.nan,
+                    "mean_rl_total_pnl": np.nan,
+                    "mean_sym_total_pnl": np.nan,
+                    "mean_gated_rl_total_pnl": np.nan,
+                    "gated_fold_win_rate_vs_sym_sharpe": np.nan,
+                    "gated_profitable_fold_rate": np.nan,
+                }
+            ]
+        )
     else:
-        summary = pd.DataFrame([{
-            "n_folds": int(len(folds)),
-            "mean_rl_sharpe": float(folds["rl_mean_sharpe"].mean()),
-            "mean_sym_sharpe": float(folds["sym_mean_sharpe"].mean()),
-            "mean_gated_rl_sharpe": float(folds["gated_rl_mean_sharpe"].mean()),
-            "mean_rl_total_pnl": float(folds["rl_mean_total_pnl"].mean()),
-            "mean_sym_total_pnl": float(folds["sym_mean_total_pnl"].mean()),
-            "mean_gated_rl_total_pnl": float(folds["gated_rl_mean_total_pnl"].mean()),
-            "gated_fold_win_rate_vs_sym_sharpe": float(folds["gated_beats_sym_sharpe"].mean()),
-            "gated_profitable_fold_rate": float(folds["gated_profitable"].mean()),
-        }])
+        summary = pd.DataFrame(
+            [
+                {
+                    "n_folds": int(len(folds)),
+                    "mean_rl_sharpe": float(folds["rl_mean_sharpe"].mean()),
+                    "mean_sym_sharpe": float(folds["sym_mean_sharpe"].mean()),
+                    "mean_gated_rl_sharpe": float(folds["gated_rl_mean_sharpe"].mean()),
+                    "mean_rl_total_pnl": float(folds["rl_mean_total_pnl"].mean()),
+                    "mean_sym_total_pnl": float(folds["sym_mean_total_pnl"].mean()),
+                    "mean_gated_rl_total_pnl": float(folds["gated_rl_mean_total_pnl"].mean()),
+                    "gated_fold_win_rate_vs_sym_sharpe": float(
+                        folds["gated_beats_sym_sharpe"].mean()
+                    ),
+                    "gated_profitable_fold_rate": float(folds["gated_profitable"].mean()),
+                }
+            ]
+        )
 
     summary.to_csv(OUT_SUMMARY, index=False)
 
     # plot
     fig, axes = plt.subplots(2, 2, figsize=(16, 10))
-    fig.suptitle("Profit Overlay: Gated RL (500k steps) vs Symmetric MM\n"
-                 "Strict gate: positive PnL + positive Sharpe + win_rate ≥ 50% in prior month",
-                 fontsize=11, fontweight="bold")
+    fig.suptitle(
+        "Profit Overlay: Gated RL (500k steps) vs Symmetric MM\n"
+        "Strict gate: positive PnL + positive Sharpe + win_rate ≥ 50% in prior month",
+        fontsize=11,
+        fontweight="bold",
+    )
     if not folds.empty:
         ax = axes[0, 0]
         ax.plot(folds["test_month"], folds["rl_mean_sharpe"], marker="o", label="RL (ungated)")
         ax.plot(folds["test_month"], folds["sym_mean_sharpe"], marker="o", label="Symmetric MM")
-        ax.plot(folds["test_month"], folds["gated_rl_mean_sharpe"], marker="o", lw=2.2, color="green", label="Gated RL")
+        ax.plot(
+            folds["test_month"],
+            folds["gated_rl_mean_sharpe"],
+            marker="o",
+            lw=2.2,
+            color="green",
+            label="Gated RL",
+        )
         ax.axhline(0, color="black", lw=0.8, ls="--")
         ax.set_title("Monthly Mean Sharpe")
         ax.tick_params(axis="x", rotation=25)
         ax.legend(fontsize=8)
 
         ax = axes[0, 1]
-        ax.bar(folds["test_month"], folds["gated_rl_mean_total_pnl"],
-               color=["#2196F3" if v >= 0 else "#F44336" for v in folds["gated_rl_mean_total_pnl"]],
-               label="Gated RL PnL")
-        ax.plot(folds["test_month"], folds["sym_mean_total_pnl"], marker="o", color="grey", lw=1.5, label="Sym MM")
+        ax.bar(
+            folds["test_month"],
+            folds["gated_rl_mean_total_pnl"],
+            color=["#2196F3" if v >= 0 else "#F44336" for v in folds["gated_rl_mean_total_pnl"]],
+            label="Gated RL PnL",
+        )
+        ax.plot(
+            folds["test_month"],
+            folds["sym_mean_total_pnl"],
+            marker="o",
+            color="grey",
+            lw=1.5,
+            label="Sym MM",
+        )
         ax.axhline(0, color="black", lw=0.8, ls="--")
         ax.set_title("Monthly Mean Total PnL")
         ax.tick_params(axis="x", rotation=25)
@@ -510,18 +583,23 @@ def main():
         ax.axis("off")
         tbl_data = [["Month", "Gate", "Active Syms", "Gated PnL", "Gated Profitable"]]
         for _, r in folds.iterrows():
-            tbl_data.append([
-                str(r["test_month"]),
-                str(r["gate_source"])[:22],
-                str(int(r["n_active"])),
-                f"{r['gated_rl_mean_total_pnl']:+.4f}",
-                "YES" if r["gated_profitable"] else "NO",
-            ])
+            tbl_data.append(
+                [
+                    str(r["test_month"]),
+                    str(r["gate_source"])[:22],
+                    str(int(r["n_active"])),
+                    f"{r['gated_rl_mean_total_pnl']:+.4f}",
+                    "YES" if r["gated_profitable"] else "NO",
+                ]
+            )
         t = ax.table(cellText=tbl_data[1:], colLabels=tbl_data[0], loc="center", cellLoc="center")
-        t.auto_set_font_size(False); t.set_fontsize(8); t.scale(1, 1.6)
+        t.auto_set_font_size(False)
+        t.set_fontsize(8)
+        t.scale(1, 1.6)
         for (row, col), cell in t.get_celld().items():
             if row == 0:
-                cell.set_facecolor("#1f2937"); cell.set_text_props(color="white", fontweight="bold")
+                cell.set_facecolor("#1f2937")
+                cell.set_text_props(color="white", fontweight="bold")
         ax.set_title("Fold Details", pad=14)
     else:
         for ax in axes.flat:

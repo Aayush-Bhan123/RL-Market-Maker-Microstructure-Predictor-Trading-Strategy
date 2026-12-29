@@ -8,6 +8,7 @@
 
 Fake brokers and fake clocks only: no network, and no live state files are touched.
 """
+
 import importlib.util
 import io
 import json
@@ -52,7 +53,9 @@ class FakeBroker:
     def fetch_recent_bars(self, symbol, limit=252, timeframe="1Day"):
         c = self.closes[symbol][-limit:]
         ts = pd.bdate_range(end=self.end, periods=len(c), tz="UTC")
-        return pd.DataFrame({"timestamp": ts, "open": c, "high": c, "low": c, "close": c, "volume": 1e6})
+        return pd.DataFrame(
+            {"timestamp": ts, "open": c, "high": c, "low": c, "close": c, "volume": 1e6}
+        )
 
     def fetch_latest_quote(self, symbol):
         px = float(self.closes[symbol][-1])
@@ -62,8 +65,13 @@ class FakeBroker:
         q = self.positions.get(symbol, 0)
         if q == 0:
             return None
-        return {"symbol": symbol, "qty": str(abs(q)), "side": "long" if q > 0 else "short",
-                "unrealized_pl": "0", "market_value": str(abs(q) * float(self.closes[symbol][-1]))}
+        return {
+            "symbol": symbol,
+            "qty": str(abs(q)),
+            "side": "long" if q > 0 else "short",
+            "unrealized_pl": "0",
+            "market_value": str(abs(q) * float(self.closes[symbol][-1])),
+        }
 
     def get_positions(self):
         return [p for p in (self.get_position(s) for s in list(self.positions)) if p]
@@ -75,16 +83,34 @@ class FakeBroker:
         sign = 1 if order["side"] == "buy" else -1
         self.positions[order["symbol"]] = self.positions.get(order["symbol"], 0) + sign * qty
         order["filled_qty"] = str(int(order["filled_qty"]) + qty)
-        order["status"] = "filled" if int(order["filled_qty"]) >= order["qty"] else "partially_filled"
+        order["status"] = (
+            "filled" if int(order["filled_qty"]) >= order["qty"] else "partially_filled"
+        )
 
     def add_resting(self, symbol, side, qty, cid):
         oid = f"o{len(self.orders) + 1}"
-        self.orders[oid] = {"id": oid, "symbol": symbol, "side": side, "qty": qty, "type": "limit",
-                            "client_order_id": cid, "status": "new", "filled_qty": "0"}
+        self.orders[oid] = {
+            "id": oid,
+            "symbol": symbol,
+            "side": side,
+            "qty": qty,
+            "type": "limit",
+            "client_order_id": cid,
+            "status": "new",
+            "filled_qty": "0",
+        }
         return oid
 
-    def submit_order(self, symbol, side, qty, order_type="market", time_in_force="day",
-                     client_order_id=None, limit_price=None):
+    def submit_order(
+        self,
+        symbol,
+        side,
+        qty,
+        order_type="market",
+        time_in_force="day",
+        client_order_id=None,
+        limit_price=None,
+    ):
         self.log.append((symbol, side, int(qty), order_type, client_order_id or ""))
         mode = self.fills.get(symbol, "fill")
         if mode == "reject":
@@ -122,8 +148,14 @@ def _prices(beta, a_level=None, b_level=50.0, b_step=0.5, n=260, seed=0, shock=-
 
 
 def _bot(broker, tmp_path, limit=False):
-    return AP.AlpacaPairsPaperBot(broker, ("AAA", "BBB"), signal_mode="zscore", use_guardrails=False,
-                                  use_limit_orders=limit, pair_state_dir=str(tmp_path))
+    return AP.AlpacaPairsPaperBot(
+        broker,
+        ("AAA", "BBB"),
+        signal_mode="zscore",
+        use_guardrails=False,
+        use_limit_orders=limit,
+        pair_state_dir=str(tmp_path),
+    )
 
 
 @pytest.fixture
@@ -133,12 +165,14 @@ def no_sleep(monkeypatch):
 
 # ---------------------------------------------------------------- 1. all-or-nothing entries
 def test_entry_with_one_leg_unfilled_is_finished_at_market(tmp_path, no_sleep):
-    broker = FakeBroker(_prices(1.0), fills={"BBB": "never"})    # BBB's limit order just rests
+    broker = FakeBroker(_prices(1.0), fills={"BBB": "never"})  # BBB's limit order just rests
     _bot(broker, tmp_path, limit=True).run_once()
     q1, q2 = broker.log[0][2], broker.log[1][2]
-    assert broker.positions == {"AAA": q1, "BBB": -q2}            # before: AAA alone, then "mismatch"
-    assert len(broker.cancelled) == 1                              # the resting BBB order was cancelled
-    assert broker.log[-1][:4] == ("BBB", "sell", q2, "market") and broker.log[-1][4].startswith("complete-BBB-")
+    assert broker.positions == {"AAA": q1, "BBB": -q2}  # before: AAA alone, then "mismatch"
+    assert len(broker.cancelled) == 1  # the resting BBB order was cancelled
+    assert broker.log[-1][:4] == ("BBB", "sell", q2, "market") and broker.log[-1][4].startswith(
+        "complete-BBB-"
+    )
     assert (tmp_path / "AAA_BBB.json").exists()
 
 
@@ -146,37 +180,39 @@ def test_entry_with_no_fills_is_cancelled_and_stays_flat(tmp_path, no_sleep):
     broker = FakeBroker(_prices(1.0), fills={"AAA": "never", "BBB": "never"})
     _bot(broker, tmp_path, limit=True).run_once()
     assert all(q == 0 for q in broker.positions.values())
-    assert len(broker.cancelled) == 2                              # before: both left resting
-    assert [o[3] for o in broker.log] == ["limit", "limit"]        # nothing sent at market
+    assert len(broker.cancelled) == 2  # before: both left resting
+    assert [o[3] for o in broker.log] == ["limit", "limit"]  # nothing sent at market
     assert not (tmp_path / "AAA_BBB.json").exists()
 
 
 def test_rejected_hedge_leg_unwinds_the_first_leg(tmp_path, no_sleep):
     broker = FakeBroker(_prices(1.0), fills={"BBB": "reject"})
-    _bot(broker, tmp_path, limit=True).run_once()                  # before: raised with AAA held alone
+    _bot(broker, tmp_path, limit=True).run_once()  # before: raised with AAA held alone
     assert broker.positions.get("AAA", 0) == 0 and broker.positions.get("BBB", 0) == 0
     assert broker.log[-1][4].startswith("unwind-AAA-")
 
 
 def test_open_orders_of_the_bot_block_new_orders(tmp_path, no_sleep, capsys):
     broker = FakeBroker(_prices(1.0))
-    oid = broker.add_resting("AAA", "buy", 2, "long-AAA-1700000000")   # leftover entry from this bot
+    oid = broker.add_resting("AAA", "buy", 2, "long-AAA-1700000000")  # leftover entry from this bot
     _bot(broker, tmp_path).run_once()
-    assert broker.log == []                                        # before: a second entry stacked on top
+    assert broker.log == []  # before: a second entry stacked on top
     assert broker.cancelled == [oid]
     assert "[ORDERS]" in capsys.readouterr().out
 
 
 def test_other_strategies_orders_do_not_block_the_pair(tmp_path, no_sleep):
     broker = FakeBroker(_prices(1.0))
-    broker.add_resting("BBB", "buy", 3, "gap-entry-1700000000-BBB")    # not this bot's order
+    broker.add_resting("BBB", "buy", 3, "gap-entry-1700000000-BBB")  # not this bot's order
     _bot(broker, tmp_path).run_once()
     assert [(s, side) for s, side, *_ in broker.log] == [("AAA", "buy"), ("BBB", "sell")]
     assert broker.cancelled == []
 
 
 # ---------------------------------------------------------------- 2. gate once a day
-def test_cointegration_gate_is_decided_once_a_day_on_completed_bars(tmp_path, no_sleep, monkeypatch):
+def test_cointegration_gate_is_decided_once_a_day_on_completed_bars(
+    tmp_path, no_sleep, monkeypatch
+):
     broker = FakeBroker(_prices(1.0))
     bot = _bot(broker, tmp_path)
     seen = []
@@ -187,20 +223,22 @@ def test_cointegration_gate_is_decided_once_a_day_on_completed_bars(tmp_path, no
         return real(data, pvalue_threshold=pvalue_threshold)
 
     monkeypatch.setattr(bot.strategy, "find_cointegrated_pairs", spy)
-    monkeypatch.setattr(AP, "_et_today", lambda: "2026-12-16", raising=False)  # last fake bar = today's
+    monkeypatch.setattr(
+        AP, "_et_today", lambda: "2026-12-16", raising=False
+    )  # last fake bar = today's
     for _ in range(3):
         bot.run_once()
-    assert len(seen) == 1                                          # before: once per cycle
+    assert len(seen) == 1  # before: once per cycle
     n, last = seen[0]
-    assert n == 252 and last == pd.Timestamp("2026-12-15", tz="UTC")   # today's forming bar left out
+    assert n == 252 and last == pd.Timestamp("2026-12-15", tz="UTC")  # today's forming bar left out
     monkeypatch.setattr(AP, "_et_today", lambda: "2026-12-17", raising=False)
     bot.run_once()
-    assert len(seen) == 2                                          # a new day decides again
+    assert len(seen) == 2  # a new day decides again
 
 
 # ---------------------------------------------------------------- 3. per-leg cap
 def test_hedge_leg_is_capped_at_the_per_leg_limit(tmp_path, no_sleep, capsys):
-    closes = _prices(3.8, a_level=91.0, b_level=81.0, b_step=0.1)    # IEF/SHY-like
+    closes = _prices(3.8, a_level=91.0, b_level=81.0, b_step=0.1)  # IEF/SHY-like
     broker = FakeBroker(closes)
     _bot(broker, tmp_path).run_once()
     px = {s: float(c[-1]) for s, c in closes.items()}
@@ -213,15 +251,15 @@ def test_pair_that_cannot_fit_under_the_cap_is_not_opened(tmp_path, no_sleep, ca
     closes = _prices(3.76, a_level=150.0, b_level=454.0, b_step=0.3)  # INTC/AMD-like hedge
     broker = FakeBroker(closes)
     _bot(broker, tmp_path).run_once()
-    assert broker.log == []                                        # before: thousands of $ in BBB
+    assert broker.log == []  # before: thousands of $ in BBB
     assert "[SIZE] entry blocked" in capsys.readouterr().out
 
 
 def test_cap_rehedges_leg_two_before_cutting_leg_one():
     bot = AP.AlpacaPairsPaperBot(None, ("PSX", "VLO"), use_guardrails=False)
     pair = AP.Pair("PSX", "VLO", 0.58, 0.07, 10.0, 0.0, 1.0)
-    assert bot._cap_leg_notional(1, 1, 248.56, 353.30, pair) == (1, 1)     # under the cap: unchanged
-    assert bot._cap_leg_notional(2, 2, 248.56, 353.30, pair) == (2, 1)     # $707 of VLO re-hedged to 1
+    assert bot._cap_leg_notional(1, 1, 248.56, 353.30, pair) == (1, 1)  # under the cap: unchanged
+    assert bot._cap_leg_notional(2, 2, 248.56, 353.30, pair) == (2, 1)  # $707 of VLO re-hedged to 1
     ief = AP.Pair("IEF", "SHY", 3.765, 0.05, 10.0, 0.0, 1.0)
     assert bot._cap_leg_notional(4, 16, 91.25, 81.36, ief) == (1, 4)
 
@@ -242,8 +280,12 @@ class _Resp:
 
 
 def _client():
-    cfg = AP.AlpacaConfig(base_url="https://paper-api.example", data_base_url="https://data.example",
-                          api_key="k", api_secret="s")
+    cfg = AP.AlpacaConfig(
+        base_url="https://paper-api.example",
+        data_base_url="https://data.example",
+        api_key="k",
+        api_secret="s",
+    )
     return AP.AlpacaRestClient(cfg)
 
 
@@ -261,7 +303,7 @@ def test_reads_are_retried_after_a_network_error(monkeypatch, no_sleep):
         return _Resp(b'{"equity": "4153.76"}')
 
     monkeypatch.setattr(AP.request, "urlopen", urlopen)
-    assert _client().get_account()["equity"] == "4153.76"     # before: the first DNS error raised
+    assert _client().get_account()["equity"] == "4153.76"  # before: the first DNS error raised
     assert calls == ["GET", "GET", "GET"]
 
 
@@ -287,9 +329,9 @@ def test_failed_position_lookup_is_not_read_as_flat(monkeypatch, no_sleep):
 
     monkeypatch.setattr(AP.request, "urlopen", urlopen)
     client = _client()
-    assert client.get_position("AAA") is None                  # genuinely no position
+    assert client.get_position("AAA") is None  # genuinely no position
     with pytest.raises(OSError):
-        client.get_position("BBB")                             # before: None, i.e. "flat"
+        client.get_position("BBB")  # before: None, i.e. "flat"
 
 
 class FakeSessionClient:
@@ -298,7 +340,9 @@ class FakeSessionClient:
 
     def get_account(self):
         self.calls += 1
-        if self.calls <= self.fail_first or (self.fail_from is not None and self.calls >= self.fail_from):
+        if self.calls <= self.fail_first or (
+            self.fail_from is not None and self.calls >= self.fail_from
+        ):
             raise OSError("nodename nor servname provided, or not known")
         return {"equity": "4153.76", "cash": "4153.76", "buying_power": "8000"}
 
@@ -320,9 +364,10 @@ def ms(tmp_path, monkeypatch):
 
 
 def _session(ms, client, cycles):
-    session = ms.MultiPairSession(client, pairs=[], use_regime=False,
-                                  overnight_risk=ms.OvernightRiskConfig(enabled=False))
-    answers = iter([True] * (cycles + 1) + [False])           # first answer: the wait-for-open check
+    session = ms.MultiPairSession(
+        client, pairs=[], use_regime=False, overnight_risk=ms.OvernightRiskConfig(enabled=False)
+    )
+    answers = iter([True] * (cycles + 1) + [False])  # first answer: the wait-for-open check
     session._market_open_check = lambda: next(answers)
     return session
 
@@ -338,18 +383,18 @@ def test_session_survives_a_failed_cycle(ms):
 
     def flaky(cycle):
         if cycle == 2:
-            raise OSError("nodename nor servname provided, or not known")   # Dec 14, 13:20
+            raise OSError("nodename nor servname provided, or not known")  # Dec 14, 13:20
         real(cycle)
 
     session._poll_cycle = flaky
-    session.run_session()                                      # before: the OSError ended the session
+    session.run_session()  # before: the OSError ended the session
     events = _events(session)
     assert events.count("snapshot") == 2 and "cycle_error" in events and events[-1] == "session_end"
 
 
 def test_session_records_the_open_late_when_the_first_snapshot_fails(ms):
     session = _session(ms, FakeSessionClient(fail_first=3), cycles=2)
-    session.run_session()                                      # before: crashed at the open
+    session.run_session()  # before: crashed at the open
     events = _events(session)
     assert events.count("market_open") == 1 and events.count("snapshot") == 2
     assert events[-1] == "session_end"
@@ -358,7 +403,7 @@ def test_session_records_the_open_late_when_the_first_snapshot_fails(ms):
 def test_session_end_is_logged_even_if_the_closing_snapshot_fails(ms):
     client = FakeSessionClient()
     session = _session(ms, client, cycles=1)
-    client.fail_from = 3                                       # open + one cycle work, then DNS fails
+    client.fail_from = 3  # open + one cycle work, then DNS fails
     session.run_session()
     assert _events(session)[-1] == "session_end"
 
@@ -385,14 +430,21 @@ class _FlakyBot:
 def test_end_of_day_flatten_is_retried_after_a_lookup_failure(ms, monkeypatch):
     thursday_close = datetime(2026, 12, 17, 15, 58, tzinfo=ms.ET)
     monkeypatch.setattr(ms, "now_et", lambda: thursday_close)
-    risk = ms.OvernightRiskConfig(enabled=True, hard_flatten=True, hard_flatten_after="15:55",
-                                  weeknight_sleeve_flatten=False, vol_spike_flatten=False)
-    session = ms.MultiPairSession(FakeSessionClient(), pairs=[], use_regime=False, overnight_risk=risk)
+    risk = ms.OvernightRiskConfig(
+        enabled=True,
+        hard_flatten=True,
+        hard_flatten_after="15:55",
+        weeknight_sleeve_flatten=False,
+        vol_spike_flatten=False,
+    )
+    session = ms.MultiPairSession(
+        FakeSessionClient(), pairs=[], use_regime=False, overnight_risk=risk
+    )
     bot = _FlakyBot(fail=1)
     session.bots = [(("AAA", "BBB"), bot)]
     session._start_equity = 4153.76
     session._poll_cycle(1)
-    assert bot.closed == [] and not session._overnight_flattened      # before: latched as done
+    assert bot.closed == [] and not session._overnight_flattened  # before: latched as done
     session._poll_cycle(2)
     assert bot.closed == ["overnight-risk"] and session._overnight_flattened
 
@@ -407,13 +459,13 @@ def test_weeknight_sleeve_flatten_is_retried_when_positions_cannot_be_listed(ms,
 
     def get_positions():
         listed.append(1)
-        if len(listed) == 2:                                   # the flatten's own lookup fails once
+        if len(listed) == 2:  # the flatten's own lookup fails once
             raise OSError("timed out")
         return []
 
     client.get_positions = get_positions
     session._poll_cycle(1)
-    assert not session._sleeve_flattened                       # before: latched although nothing was checked
+    assert not session._sleeve_flattened  # before: latched although nothing was checked
     session._poll_cycle(2)
     assert session._sleeve_flattened
 
@@ -443,7 +495,10 @@ class ClockClient:
 @pytest.fixture
 def clock(monkeypatch):
     from src.live import market_hours as mh
-    fake = FakeClock(datetime(2026, 12, 17, 9, 16, 30, tzinfo=mh.ET))   # when the autorun starts them
+
+    fake = FakeClock(
+        datetime(2026, 12, 17, 9, 16, 30, tzinfo=mh.ET)
+    )  # when the autorun starts them
     monkeypatch.setattr(mh, "_now", fake.now)
     monkeypatch.setattr(mh, "_sleep", fake.sleep)
     return fake
@@ -451,31 +506,41 @@ def clock(monkeypatch):
 
 def _at(h, m, day=17):
     from src.live.market_hours import ET
+
     return datetime(2026, 12, day, h, m, tzinfo=ET)
 
 
 def test_wait_for_open_waits_until_just_after_the_open(clock):
     from src.live.market_hours import wait_for_open
+
     assert wait_for_open(ClockClient(), settle_seconds=60, log=lambda m: None) is True
     assert _at(9, 31) <= clock.t < _at(9, 32)
 
 
 def test_wait_for_open_gives_up_on_holidays_and_after_the_close(clock):
     from src.live.market_hours import wait_for_open
-    clock.t = _at(9, 16, day=25)                               # Christmas Day, a Friday
-    assert wait_for_open(ClockClient(next_open="2026-12-28T09:30:00-05:00"), log=lambda m: None) is False
-    assert clock.t == _at(9, 16, day=25)                       # no waiting
+
+    clock.t = _at(9, 16, day=25)  # Christmas Day, a Friday
+    assert (
+        wait_for_open(ClockClient(next_open="2026-12-28T09:30:00-05:00"), log=lambda m: None)
+        is False
+    )
+    assert clock.t == _at(9, 16, day=25)  # no waiting
     clock.t = _at(16, 5)
-    assert wait_for_open(ClockClient(next_open="2026-12-18T09:30:00-05:00"), log=lambda m: None) is False
+    assert (
+        wait_for_open(ClockClient(next_open="2026-12-18T09:30:00-05:00"), log=lambda m: None)
+        is False
+    )
 
 
 def test_wait_for_open_falls_back_to_the_local_schedule(clock):
     from src.live.market_hours import wait_for_open
+
     assert wait_for_open(ClockClient(fail=True), settle_seconds=60, log=lambda m: None) is True
     assert clock.t >= _at(9, 31)
     clock.t = _at(11, 0)
     assert wait_for_open(ClockClient(is_open=True), log=lambda m: None) is True
-    assert clock.t == _at(11, 0)                               # already open: no wait
+    assert clock.t == _at(11, 0)  # already open: no wait
 
 
 def _paper_env(monkeypatch, argv):
@@ -492,7 +557,7 @@ def test_vol_meanrev_waits_for_the_open_instead_of_exiting(clock, monkeypatch):
     ran = []
     monkeypatch.setattr(vm, "manage", lambda *a, **k: ran.append(clock.t))
     assert vm.main() == 0
-    assert ran and ran[0] >= _at(9, 31)                        # before: "Market closed ... Exiting."
+    assert ran and ran[0] >= _at(9, 31)  # before: "Market closed ... Exiting."
 
 
 def test_sector_rotation_waits_for_the_open_instead_of_exiting(clock, monkeypatch):
@@ -512,8 +577,10 @@ def test_gap_fade_waits_for_the_open_instead_of_exiting(clock, monkeypatch):
     monkeypatch.setattr(gf, "AlpacaRestClient", lambda cfg: ClockClient())
     monkeypatch.setattr(gf.halt_flag, "read_halt", lambda: None)
     monkeypatch.setattr(gf, "_load_state", lambda: [])
-    monkeypatch.setattr(gf, "_save_state", lambda *a, **k: None)    # never touch the live state file
+    monkeypatch.setattr(gf, "_save_state", lambda *a, **k: None)  # never touch the live state file
     scans = []
-    monkeypatch.setattr(gf, "open_new_fades", lambda client, trades, *a, **k: scans.append(clock.t) or trades)
+    monkeypatch.setattr(
+        gf, "open_new_fades", lambda client, trades, *a, **k: scans.append(clock.t) or trades
+    )
     assert gf.main() == 0
-    assert scans and scans[0] >= _at(9, 31)                    # before: "Market closed; gap-fade exiting."
+    assert scans and scans[0] >= _at(9, 31)  # before: "Market closed; gap-fade exiting."

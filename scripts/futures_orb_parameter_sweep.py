@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Robustness sweep for the Nasdaq RTH opening-range breakout."""
+
 from __future__ import annotations
 
 import argparse
@@ -12,9 +13,7 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(__file__))
 import futures_orb_vwap_backtest as fb  # noqa: E402
 
-OUT = os.path.join(
-    os.path.dirname(__file__), "..", "reports", "futures_orb_parameter_sweep.csv"
-)
+OUT = os.path.join(os.path.dirname(__file__), "..", "reports", "futures_orb_parameter_sweep.csv")
 
 
 def run_symbol(symbol: str) -> list[dict]:
@@ -60,9 +59,7 @@ def main() -> int:
     parser.add_argument("--symbols", nargs="*", default=["NQ", "MNQ"])
     args = parser.parse_args()
 
-    result = pd.DataFrame(
-        row for symbol in args.symbols for row in run_symbol(symbol.upper())
-    )
+    result = pd.DataFrame(row for symbol in args.symbols for row in run_symbol(symbol.upper()))
     result.to_csv(OUT, index=False)
 
     counts = result.groupby("symbol")["positive"].agg(["sum", "count"])

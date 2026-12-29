@@ -8,12 +8,14 @@ Reports dollar PnL assuming $1000 initial capital per pair.
 Usage:
   python3 scripts/run_pairs_statarb_rl.py --pairs SPY/IVV,XOM/CVX --timesteps 500000
 """
+
 import argparse
 import os
 import sys
 from typing import Dict, List, Tuple
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -32,9 +34,17 @@ os.makedirs(OUT_DIR, exist_ok=True)
 FEATURE_CSV = os.path.join(OUT_DIR, "microstructure_features_1min.csv")
 
 FEATURE_COLS = [
-    "ret_1m", "mom_3", "mom_10", "vol_15", "vol_60",
-    "volume_imbalance_20", "ofi_1", "ofi_20",
-    "spread_proxy", "mid_change_1m", "vwap_dist",
+    "ret_1m",
+    "mom_3",
+    "mom_10",
+    "vol_15",
+    "vol_60",
+    "volume_imbalance_20",
+    "ofi_1",
+    "ofi_20",
+    "spread_proxy",
+    "mid_change_1m",
+    "vwap_dist",
 ]
 
 OUT_FOLDS = os.path.join(OUT_DIR, "pairs_statarb_rl_folds.csv")
@@ -219,11 +229,17 @@ def run_mean_reversion_baseline(
     capital: float = 1000.0,
 ) -> Tuple[pd.Series, Dict]:
     """Simple z-score mean-reversion baseline for comparison."""
-    merged = pd.merge(
-        leg1_test.sort_values("date").reset_index(drop=True),
-        leg2_test.sort_values("date").reset_index(drop=True),
-        on="date", suffixes=("_1", "_2"), how="inner",
-    ).sort_values("date").reset_index(drop=True)
+    merged = (
+        pd.merge(
+            leg1_test.sort_values("date").reset_index(drop=True),
+            leg2_test.sort_values("date").reset_index(drop=True),
+            on="date",
+            suffixes=("_1", "_2"),
+            how="inner",
+        )
+        .sort_values("date")
+        .reset_index(drop=True)
+    )
 
     spreads = []
     for i in range(len(merged)):
@@ -235,7 +251,7 @@ def run_mean_reversion_baseline(
     pos = 0.0  # spread position
     pnl = []
     for i in range(zscore_window, len(spreads) - 1):
-        w = spreads[i - zscore_window:i]
+        w = spreads[i - zscore_window : i]
         mu, sigma = np.mean(w), np.std(w, ddof=1)
         if sigma < 1e-12:
             pnl.append(0.0)
@@ -244,7 +260,7 @@ def run_mean_reversion_baseline(
 
         old_pos = pos
         if z < -entry_z and pos <= 0:
-            pos = 1.0   # buy spread
+            pos = 1.0  # buy spread
         elif z > entry_z and pos >= 0:
             pos = -1.0  # sell spread
         elif abs(z) < exit_z:
@@ -277,8 +293,12 @@ def run_mean_reversion_baseline(
 
 def main():
     parser = argparse.ArgumentParser(description="Stat-arb pairs RL market maker")
-    parser.add_argument("--pairs", type=str, default="SPY/IVV,XOM/CVX",
-                        help="Comma-separated pairs e.g. SPY/IVV,XOM/CVX")
+    parser.add_argument(
+        "--pairs",
+        type=str,
+        default="SPY/IVV,XOM/CVX",
+        help="Comma-separated pairs e.g. SPY/IVV,XOM/CVX",
+    )
     parser.add_argument("--timesteps", type=int, default=1_000_000)
     parser.add_argument("--n-envs", type=int, default=4)
     parser.add_argument("--episode-length", type=int, default=390)
@@ -314,9 +334,9 @@ def main():
 
     for pair_str in pair_strs:
         sym1, sym2 = pair_str.split("/")
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"PAIR: {sym1}/{sym2}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
         df1 = df[df["symbol"] == sym1].copy()
         df2 = df[df["symbol"] == sym2].copy()
@@ -353,7 +373,8 @@ def main():
             merged_train = pd.merge(
                 leg1_train[["date", "mid"]].rename(columns={"mid": "mid_1"}),
                 leg2_train[["date", "mid"]].rename(columns={"mid": "mid_2"}),
-                on="date", how="inner",
+                on="date",
+                how="inner",
             )
             if len(merged_train) < 50:
                 continue
@@ -386,8 +407,13 @@ def main():
             print(f"    Evaluating on {test_month}...")
             try:
                 rl_pnl, rl_row = eval_pair(
-                    model, leg1_test, leg2_test, hedge_ratio, args,
-                    kill_window=args.kill_window, kill_pnl=args.kill_pnl,
+                    model,
+                    leg1_test,
+                    leg2_test,
+                    hedge_ratio,
+                    args,
+                    kill_window=args.kill_window,
+                    kill_pnl=args.kill_pnl,
                 )
             except Exception as e:
                 print(f"    Eval failed: {e}")
@@ -402,14 +428,22 @@ def main():
             # Baseline: simple z-score mean reversion
             try:
                 bl_pnl, bl_row = run_mean_reversion_baseline(
-                    leg1_test, leg2_test, hedge_ratio,
+                    leg1_test,
+                    leg2_test,
+                    hedge_ratio,
                     zscore_window=args.zscore_window,
                     transaction_cost_bps=args.transaction_cost_bps,
                     capital=args.capital,
                 )
             except Exception as e:
                 bl_pnl = pd.Series([0.0])
-                bl_row = {"total_dollar_pnl": 0.0, "sharpe": 0.0, "win_rate": 0.0, "final_equity": args.capital, "n_bars": 0}
+                bl_row = {
+                    "total_dollar_pnl": 0.0,
+                    "sharpe": 0.0,
+                    "win_rate": 0.0,
+                    "final_equity": args.capital,
+                    "n_bars": 0,
+                }
 
             bl_row["pair"] = pair_str
             bl_row["test_month"] = str(test_month)
@@ -446,10 +480,14 @@ def main():
                 "bl": list((args.capital + bl_pnl.cumsum()).values),
             }
 
-            print(f"    RL:       ${rl_row['total_dollar_pnl']:+.2f}  (final ${rl_row['final_equity']:.2f}, "
-                  f"Sharpe={rl_row['sharpe']:.2f}, WR={rl_row['win_rate']:.1%}, kill={rl_row.get('kill_triggered', False)})")
-            print(f"    Baseline: ${bl_row['total_dollar_pnl']:+.2f}  (final ${bl_row['final_equity']:.2f}, "
-                  f"Sharpe={bl_row['sharpe']:.2f}, WR={bl_row['win_rate']:.1%})")
+            print(
+                f"    RL:       ${rl_row['total_dollar_pnl']:+.2f}  (final ${rl_row['final_equity']:.2f}, "
+                f"Sharpe={rl_row['sharpe']:.2f}, WR={rl_row['win_rate']:.1%}, kill={rl_row.get('kill_triggered', False)})"
+            )
+            print(
+                f"    Baseline: ${bl_row['total_dollar_pnl']:+.2f}  (final ${bl_row['final_equity']:.2f}, "
+                f"Sharpe={bl_row['sharpe']:.2f}, WR={bl_row['win_rate']:.1%})"
+            )
 
     # Save results
     folds_df = pd.DataFrame(all_fold_rows)
@@ -462,30 +500,38 @@ def main():
         summary = pd.DataFrame([{"status": "no_folds_completed"}])
     else:
         rl_folds = folds_df.copy()
-        summary = pd.DataFrame([{
-            "n_folds": len(rl_folds),
-            "n_pairs": len(pair_strs),
-            "capital_per_pair": args.capital,
-            "mean_rl_dollar_pnl": float(rl_folds["rl_dollar_pnl"].mean()),
-            "total_rl_dollar_pnl": float(rl_folds["rl_dollar_pnl"].sum()),
-            "mean_bl_dollar_pnl": float(rl_folds["bl_dollar_pnl"].mean()),
-            "total_bl_dollar_pnl": float(rl_folds["bl_dollar_pnl"].sum()),
-            "mean_rl_sharpe": float(rl_folds["rl_sharpe"].mean()),
-            "rl_profitable_fold_rate": float(rl_folds["rl_profitable"].mean()),
-            "rl_beats_baseline_rate": float(rl_folds["rl_beats_baseline"].mean()),
-            "mean_rl_win_rate": float(rl_folds["rl_win_rate"].mean()),
-            "mean_rl_final_equity": float(rl_folds["rl_final_equity"].mean()),
-        }])
+        summary = pd.DataFrame(
+            [
+                {
+                    "n_folds": len(rl_folds),
+                    "n_pairs": len(pair_strs),
+                    "capital_per_pair": args.capital,
+                    "mean_rl_dollar_pnl": float(rl_folds["rl_dollar_pnl"].mean()),
+                    "total_rl_dollar_pnl": float(rl_folds["rl_dollar_pnl"].sum()),
+                    "mean_bl_dollar_pnl": float(rl_folds["bl_dollar_pnl"].mean()),
+                    "total_bl_dollar_pnl": float(rl_folds["bl_dollar_pnl"].sum()),
+                    "mean_rl_sharpe": float(rl_folds["rl_sharpe"].mean()),
+                    "rl_profitable_fold_rate": float(rl_folds["rl_profitable"].mean()),
+                    "rl_beats_baseline_rate": float(rl_folds["rl_beats_baseline"].mean()),
+                    "mean_rl_win_rate": float(rl_folds["rl_win_rate"].mean()),
+                    "mean_rl_final_equity": float(rl_folds["rl_final_equity"].mean()),
+                }
+            ]
+        )
 
     summary.to_csv(OUT_SUMMARY, index=False)
 
     # Plot
     n_curves = len(all_equity_curves)
-    fig, axes = plt.subplots(2, max(1, (n_curves + 1) // 2), figsize=(7 * max(1, (n_curves + 1) // 2), 10),
-                             squeeze=False)
-    fig.suptitle(f"Stat-Arb Pairs RL Market Maker — ${args.capital:.0f} Capital\n"
-                 f"Pairs: {', '.join(pair_strs)} | {args.timesteps} training steps",
-                 fontsize=12, fontweight="bold")
+    fig, axes = plt.subplots(
+        2, max(1, (n_curves + 1) // 2), figsize=(7 * max(1, (n_curves + 1) // 2), 10), squeeze=False
+    )
+    fig.suptitle(
+        f"Stat-Arb Pairs RL Market Maker — ${args.capital:.0f} Capital\n"
+        f"Pairs: {', '.join(pair_strs)} | {args.timesteps} training steps",
+        fontsize=12,
+        fontweight="bold",
+    )
 
     for idx, (key, curves) in enumerate(sorted(all_equity_curves.items())):
         ax = axes[idx // axes.shape[1], idx % axes.shape[1]]
@@ -508,16 +554,16 @@ def main():
     fig.savefig(OUT_CHART, dpi=160, bbox_inches="tight")
     plt.close(fig)
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("SAVED OUTPUTS:")
     print(f"  {OUT_FOLDS}")
     print(f"  {OUT_BY_PAIR}")
     print(f"  {OUT_SUMMARY}")
     print(f"  {OUT_CHART}")
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("SUMMARY")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     print(summary.to_string(index=False))
 
     if not folds_df.empty:
@@ -529,7 +575,9 @@ def main():
         profitable_folds = folds_df["rl_profitable"].sum()
         print(f"  Profitable folds:          {int(profitable_folds)}/{len(folds_df)}")
         if total_rl > 0:
-            print(f"\n  *** RL IS PROFITABLE: ${args.capital:.0f} → ${args.capital + total_rl:.2f} ***")
+            print(
+                f"\n  *** RL IS PROFITABLE: ${args.capital:.0f} → ${args.capital + total_rl:.2f} ***"
+            )
         else:
             print(f"\n  RL net negative: ${args.capital:.0f} → ${args.capital + total_rl:.2f}")
 

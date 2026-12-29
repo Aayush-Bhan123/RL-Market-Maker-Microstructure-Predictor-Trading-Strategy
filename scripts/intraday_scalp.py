@@ -15,6 +15,7 @@ Quick start
     python3 scripts/intraday_scalp.py --dry-run
     python3 scripts/intraday_scalp.py --notional 100 --zscore 2.0
 """
+
 from __future__ import annotations
 
 import argparse
@@ -36,9 +37,7 @@ from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
 from src.live import halt_flag
 
 ET = "America/New_York"
-SELECTED_PAIRS_PATH = os.path.join(
-    os.path.dirname(__file__), "..", "config", "selected_pairs.json"
-)
+SELECTED_PAIRS_PATH = os.path.join(os.path.dirname(__file__), "..", "config", "selected_pairs.json")
 
 
 # ---------------------------------------------------------------- helpers
@@ -71,7 +70,7 @@ def market_is_open() -> bool:
 @dataclass
 class ScalpPosition:
     pair: Tuple[str, str]
-    side: str            # "long_spread" = long sym1 / short sym2
+    side: str  # "long_spread" = long sym1 / short sym2
     qty1: int
     qty2: int
     entry_z: float
@@ -92,8 +91,8 @@ class IntradayScalpBot:
         entry_z: float = 2.0,
         exit_z: float = 0.5,
         max_hold_minutes: int = 60,
-        bar_lookback: int = 48,           # 4 hours of 5-min bars
-        min_bars_required: int = 24,      # need ≥2h of bars to compute z
+        bar_lookback: int = 48,  # 4 hours of 5-min bars
+        min_bars_required: int = 24,  # need ≥2h of bars to compute z
         dry_run: bool = False,
     ):
         self.pairs = pairs
@@ -134,7 +133,7 @@ class IntradayScalpBot:
         # Simple OLS slope (no intercept-only fallback if std == 0)
         x_centered = x - x.mean()
         y_centered = y - y.mean()
-        denom = float((x_centered ** 2).sum())
+        denom = float((x_centered**2).sum())
         if denom == 0:
             return 0.0, 1.0, 0.0
         beta = float((x_centered * y_centered).sum() / denom)
@@ -193,8 +192,10 @@ class IntradayScalpBot:
             side1, side2 = "buy", "sell"
 
         tag = f"scalp-{int(_time.time())}"
-        print(f"  [{sym1}/{sym2}] OPEN {side}: z={z:+.2f} beta={beta:.2f} "
-              f"qty {sym1}={qty1} {sym2}={qty2} (~${gross:,.0f} gross)")
+        print(
+            f"  [{sym1}/{sym2}] OPEN {side}: z={z:+.2f} beta={beta:.2f} "
+            f"qty {sym1}={qty1} {sym2}={qty2} (~${gross:,.0f} gross)"
+        )
         if self.dry_run:
             print("    DRY RUN: orders not sent")
         else:
@@ -227,8 +228,12 @@ class IntradayScalpBot:
             print("    DRY RUN: orders not sent")
         else:
             try:
-                self.client.submit_order(sym1, side1, pos.qty1, client_order_id=f"scalp-exit-{int(_time.time())}-{sym1}")
-                self.client.submit_order(sym2, side2, pos.qty2, client_order_id=f"scalp-exit-{int(_time.time())}-{sym2}")
+                self.client.submit_order(
+                    sym1, side1, pos.qty1, client_order_id=f"scalp-exit-{int(_time.time())}-{sym1}"
+                )
+                self.client.submit_order(
+                    sym2, side2, pos.qty2, client_order_id=f"scalp-exit-{int(_time.time())}-{sym2}"
+                )
             except Exception as exc:
                 print(f"    ! close failed: {exc}")
                 return
@@ -253,8 +258,10 @@ class IntradayScalpBot:
             if age_min >= self.max_hold_minutes:
                 self._close_scalp(held, f"max-hold {age_min:.0f}min z={z:+.2f}")
                 return
-            if abs(z) >= 3.5 and ((held.side == "short_spread" and z > held.entry_z) or
-                                  (held.side == "long_spread" and z < held.entry_z)):
+            if abs(z) >= 3.5 and (
+                (held.side == "short_spread" and z > held.entry_z)
+                or (held.side == "long_spread" and z < held.entry_z)
+            ):
                 self._close_scalp(held, f"stop-out z={z:+.2f}")
                 return
             print(f"  [{sym1}/{sym2}] hold {held.side} z={z:+.2f} age={age_min:.0f}m")
@@ -267,8 +274,10 @@ class IntradayScalpBot:
             print(f"  [{sym1}/{sym2}] z={z:+.2f} (flat, gate {self.entry_z})")
 
     def run_cycle(self) -> None:
-        print(f"\n=== scalp cycle @ {datetime.now(timezone.utc).astimezone().strftime('%H:%M:%S')} "
-              f"(open={len(self.positions)}) ===")
+        print(
+            f"\n=== scalp cycle @ {datetime.now(timezone.utc).astimezone().strftime('%H:%M:%S')} "
+            f"(open={len(self.positions)}) ==="
+        )
         for sym1, sym2 in self.pairs:
             try:
                 self._process_pair(sym1, sym2)
@@ -284,23 +293,40 @@ class IntradayScalpBot:
 # ---------------------------------------------------------------- main
 def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="5-min intraday mean-reversion scalp loop")
-    p.add_argument("--notional", type=float, default=100.0,
-                   help="$ per leg per scalp (default 100)")
+    p.add_argument(
+        "--notional", type=float, default=100.0, help="$ per leg per scalp (default 100)"
+    )
     p.add_argument("--zscore", type=float, default=2.0, help="entry |z| threshold (default 2.0)")
     p.add_argument("--exit-z", type=float, default=0.5, help="exit |z| threshold (default 0.5)")
-    p.add_argument("--max-hold-min", type=int, default=60,
-                   help="max hold per scalp in minutes (default 60)")
-    p.add_argument("--bar-lookback", type=int, default=48,
-                   help="number of 5-min bars to compute spread (default 48 = 4h)")
-    p.add_argument("--poll-seconds", type=int, default=300, help="seconds between polls (default 300)")
+    p.add_argument(
+        "--max-hold-min", type=int, default=60, help="max hold per scalp in minutes (default 60)"
+    )
+    p.add_argument(
+        "--bar-lookback",
+        type=int,
+        default=48,
+        help="number of 5-min bars to compute spread (default 48 = 4h)",
+    )
+    p.add_argument(
+        "--poll-seconds", type=int, default=300, help="seconds between polls (default 300)"
+    )
     p.add_argument("--dry-run", action="store_true", help="log signals, don't submit orders")
-    p.add_argument("--pairs", type=str, default="",
-                   help="comma list 'SYM1/SYM2,...' (overrides selected_pairs.json)")
-    p.add_argument("--flatten-by", type=str, default="15:50",
-                   help="ET time to start force-flattening scalps before close (HH:MM)")
+    p.add_argument(
+        "--pairs",
+        type=str,
+        default="",
+        help="comma list 'SYM1/SYM2,...' (overrides selected_pairs.json)",
+    )
+    p.add_argument(
+        "--flatten-by",
+        type=str,
+        default="15:50",
+        help="ET time to start force-flattening scalps before close (HH:MM)",
+    )
     p.add_argument("--no-wait", action="store_true", help="run even if market is closed")
-    p.add_argument("--cycles", type=int, default=0,
-                   help="stop after N cycles (0 = run until close)")
+    p.add_argument(
+        "--cycles", type=int, default=0, help="stop after N cycles (0 = run until close)"
+    )
     return p.parse_args()
 
 
@@ -319,9 +345,11 @@ def main() -> int:
         print("No pairs to scalp. Run scripts/scan_universe.py first.")
         return 1
 
-    print(f"Intraday scalp config: notional=${args.notional}/leg | entry|z|>={args.zscore} | "
-          f"exit|z|<={args.exit_z} | max_hold={args.max_hold_min}m | poll={args.poll_seconds}s | "
-          f"pairs={len(pairs)} | dry_run={args.dry_run}")
+    print(
+        f"Intraday scalp config: notional=${args.notional}/leg | entry|z|>={args.zscore} | "
+        f"exit|z|<={args.exit_z} | max_hold={args.max_hold_min}m | poll={args.poll_seconds}s | "
+        f"pairs={len(pairs)} | dry_run={args.dry_run}"
+    )
 
     cfg = AlpacaConfig(
         api_key=os.environ["ALPACA_API_KEY"],
@@ -331,7 +359,9 @@ def main() -> int:
         feed="iex",
     )
     if "paper" not in cfg.base_url.lower():
-        raise SystemExit("REFUSING to run scalp on non-paper account! Set ALPACA_BASE_URL to paper.")
+        raise SystemExit(
+            "REFUSING to run scalp on non-paper account! Set ALPACA_BASE_URL to paper."
+        )
     client = AlpacaRestClient(cfg)
     bot = IntradayScalpBot(
         pairs=pairs,
@@ -355,16 +385,19 @@ def main() -> int:
         # limit, every sleeve flattens and stops opening new scalps for the day.
         halt = halt_flag.read_halt()
         if halt is not None:
-            print(f"\n=== BOOK-WIDE HALT ({halt.get('reason', 'kill-switch')}); "
-                  f"flattening scalps and stopping for the day ===")
+            print(
+                f"\n=== BOOK-WIDE HALT ({halt.get('reason', 'kill-switch')}); "
+                f"flattening scalps and stopping for the day ==="
+            )
             if bot.positions:
                 bot.flatten_all()
             break
 
         et = pd.Timestamp.now(tz=ET)
         # Force-flatten window before close (skip in --no-wait test mode)
-        if not args.no_wait and (et.hour > flatten_hh or
-                                  (et.hour == flatten_hh and et.minute >= flatten_mm)):
+        if not args.no_wait and (
+            et.hour > flatten_hh or (et.hour == flatten_hh and et.minute >= flatten_mm)
+        ):
             if bot.positions:
                 print(f"\n=== EOD flatten window ({args.flatten_by} ET) ===")
                 bot.flatten_all()

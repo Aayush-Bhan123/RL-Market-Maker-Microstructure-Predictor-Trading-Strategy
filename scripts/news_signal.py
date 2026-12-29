@@ -15,6 +15,7 @@ Examples
     python scripts/news_signal.py --lookback-hours 72 --top 15
     python scripts/news_signal.py --symbols AAPL,MSFT,NVDA,AMD
 """
+
 from __future__ import annotations
 
 import argparse
@@ -27,7 +28,8 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from src.signals.news_sentiment import (  # noqa: E402
-    AlpacaNewsClient, NewsSentimentEngine,
+    AlpacaNewsClient,
+    NewsSentimentEngine,
 )
 
 # Mega/large-caps with reliable news coverage (mirrors the other sleeves).
@@ -40,7 +42,7 @@ DEFAULT_UNIVERSE = [
     "WMT", "COST", "HD", "DIS", "BA", "CAT", "GE",
     # default-pair legs not already covered above
     "KO", "PEP", "TGT", "XLE", "XOP", "TLT", "IEF",
-]
+]  # fmt: skip
 
 
 def _load_env() -> None:
@@ -57,46 +59,73 @@ def _load_env() -> None:
 
 def _produce_artifact(engine, universe, args, out_path: Path, quiet: bool = False) -> int:
     """Fetch -> score -> aggregate -> write the artifact once. Returns article count."""
-    results = engine.run(universe, lookback_hours=args.lookback_hours,
-                         max_articles=args.max_articles)
+    results = engine.run(
+        universe, lookback_hours=args.lookback_hours, max_articles=args.max_articles
+    )
 
     # Atomic write: write to a temp file then replace, so a mid-write read by
     # the trading session never sees a half-written CSV.
-    cols = ["symbol", "news_score", "intensity", "n_articles", "dominant_event",
-            "bullish", "bearish", "has_material_event", "updated_at"]
+    cols = [
+        "symbol",
+        "news_score",
+        "intensity",
+        "n_articles",
+        "dominant_event",
+        "bullish",
+        "bearish",
+        "has_material_event",
+        "updated_at",
+    ]
     tmp_path = out_path.with_suffix(out_path.suffix + ".tmp")
     with open(tmp_path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(cols)
         for sym in universe:
             r = results[sym]
-            w.writerow([r.symbol, f"{r.news_score:.4f}", f"{r.intensity:.4f}",
-                        r.n_articles, r.dominant_event, r.bullish, r.bearish,
-                        int(r.has_material_event), r.updated_at])
+            w.writerow(
+                [
+                    r.symbol,
+                    f"{r.news_score:.4f}",
+                    f"{r.intensity:.4f}",
+                    r.n_articles,
+                    r.dominant_event,
+                    r.bullish,
+                    r.bearish,
+                    int(r.has_material_event),
+                    r.updated_at,
+                ]
+            )
     os.replace(tmp_path, out_path)
 
     ranked = sorted(
         [r for r in results.values() if r.n_articles > 0],
-        key=lambda r: r.news_score, reverse=True,
+        key=lambda r: r.news_score,
+        reverse=True,
     )
     total_articles = sum(r.n_articles for r in results.values())
     n_material = sum(1 for r in results.values() if r.has_material_event)
-    print(f"  {total_articles} symbol-tagged articles across "
-          f"{sum(1 for r in results.values() if r.n_articles)} names "
-          f"| {n_material} material catalysts.")
+    print(
+        f"  {total_articles} symbol-tagged articles across "
+        f"{sum(1 for r in results.values() if r.n_articles)} names "
+        f"| {n_material} material catalysts."
+    )
     if ranked and not quiet:
         print("\n  Most BULLISH news:")
-        for r in ranked[:args.top]:
+        for r in ranked[: args.top]:
             flag = "  [material]" if r.has_material_event else ""
-            print(f"    {r.symbol:6s} {r.news_score:+.2f}  n={r.n_articles:<2d} "
-                  f"{r.dominant_event}{flag}")
+            print(
+                f"    {r.symbol:6s} {r.news_score:+.2f}  n={r.n_articles:<2d} "
+                f"{r.dominant_event}{flag}"
+            )
         print("\n  Most BEARISH news:")
-        for r in ranked[::-1][:args.top]:
+        for r in ranked[::-1][: args.top]:
             if r.news_score >= 0:
                 continue
             flag = "  [material]" if r.has_material_event else ""
-            print(f"    {r.symbol:6s} {r.news_score:+.2f}  n={r.n_articles:<2d} "
-                  f"{r.dominant_event}{flag}")
+            print(
+                f"    {r.symbol:6s} {r.news_score:+.2f}  n={r.n_articles:<2d} "
+                f"{r.dominant_event}{flag}"
+            )
     print(f"  Wrote {out_path.relative_to(REPO)}")
     return total_articles
 
@@ -110,9 +139,13 @@ def main() -> int:
     p.add_argument("--top", type=int, default=12, help="how many names to print each side")
     p.add_argument("--out", default=str(REPO / "reports" / "news_signal_latest.csv"))
     p.add_argument("--model", default="", help="override ANTHROPIC_MODEL")
-    p.add_argument("--loop-minutes", type=float, default=0.0,
-                   help="run as a refresher daemon, regenerating the artifact every N minutes "
-                        "(default 0 = produce once and exit). Used for intraday catalyst detection.")
+    p.add_argument(
+        "--loop-minutes",
+        type=float,
+        default=0.0,
+        help="run as a refresher daemon, regenerating the artifact every N minutes "
+        "(default 0 = produce once and exit). Used for intraday catalyst detection.",
+    )
     args = p.parse_args()
 
     _load_env()
@@ -125,7 +158,8 @@ def main() -> int:
 
     universe = (
         [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
-        if args.symbols else DEFAULT_UNIVERSE
+        if args.symbols
+        else DEFAULT_UNIVERSE
     )
 
     client = AlpacaNewsClient(key, secret, data_base_url=data_url)
@@ -136,12 +170,16 @@ def main() -> int:
         recency_halflife_hours=args.halflife_hours,
     )
 
-    print(f"News overlay | backend={engine.backend} | universe={len(universe)} | "
-          f"lookback={args.lookback_hours}h"
-          + (f" | refresh every {args.loop_minutes:g} min" if args.loop_minutes > 0 else ""))
+    print(
+        f"News overlay | backend={engine.backend} | universe={len(universe)} | "
+        f"lookback={args.lookback_hours}h"
+        + (f" | refresh every {args.loop_minutes:g} min" if args.loop_minutes > 0 else "")
+    )
     if engine.backend == "lexicon":
-        print("  (no ANTHROPIC_API_KEY found — using free lexicon scorer. "
-              "Add the key to .env to enable Claude.)")
+        print(
+            "  (no ANTHROPIC_API_KEY found — using free lexicon scorer. "
+            "Add the key to .env to enable Claude.)"
+        )
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -155,6 +193,7 @@ def main() -> int:
     # wrapped so a transient failure (API hiccup) doesn't kill the refresher.
     import time
     from datetime import datetime
+
     interval = max(60.0, args.loop_minutes * 60.0)
     iteration = 0
     try:
@@ -163,8 +202,7 @@ def main() -> int:
             stamp = datetime.now().strftime("%H:%M:%S")
             print(f"\n[{stamp}] news refresh #{iteration}")
             try:
-                _produce_artifact(engine, universe, args, out_path,
-                                  quiet=(iteration > 1))
+                _produce_artifact(engine, universe, args, out_path, quiet=(iteration > 1))
             except Exception as exc:  # keep the daemon alive across hiccups
                 print(f"  [WARN] refresh #{iteration} failed: {exc}")
             time.sleep(interval)

@@ -6,6 +6,7 @@ tick scrape. Bars are session-aware: `session_day` is the trading date and
 `sess_min` is minutes into the globex session. Returns OHLCV + trade count so
 the passive-fill MM backtest can model resting-order fills against bar ranges.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass

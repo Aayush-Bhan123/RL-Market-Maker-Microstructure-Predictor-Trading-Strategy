@@ -1,4 +1,5 @@
 """Every dashboard page opens, with and without the trading interface running."""
+
 from pathlib import Path
 
 import pytest
@@ -22,7 +23,9 @@ def answer(method, url, **_):
     if url.endswith("/book"):
         return Reply({"bids": [[99.97, 10]], "asks": [[100.03, 10]], "mid": 100.0, "spread": 0.06})
     if "/risk/" in url:
-        return Reply({"position": 7, "realized_pnl": 1.5, "unrealized_pnl": -0.25, "is_blocked": False})
+        return Reply(
+            {"position": 7, "realized_pnl": 1.5, "unrealized_pnl": -0.25, "is_blocked": False}
+        )
     return Reply({"order_id": "abc", "status": "active"})
 
 
@@ -44,7 +47,10 @@ def test_the_order_book_page_shows_the_clients_position_and_pnl(app, monkeypatch
     app.run()
     shown = {metric.label: metric.value for metric in app.metric}
     assert shown["Position"] == "7"
-    assert (shown["Realized P&L"], shown["Unrealized P&L"]) == ("$1.50", "$-0.25")   # both read $0.00 before
+    assert (shown["Realized P&L"], shown["Unrealized P&L"]) == (
+        "$1.50",
+        "$-0.25",
+    )  # both read $0.00 before
 
 
 def test_without_the_interface_it_says_how_to_start_it(app, monkeypatch):

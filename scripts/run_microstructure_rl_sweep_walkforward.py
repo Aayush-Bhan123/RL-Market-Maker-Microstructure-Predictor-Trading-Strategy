@@ -16,6 +16,7 @@ Outputs:
   - reports/microstructure_rl_walkforward_summary.csv
   - reports/microstructure_rl_holdout_walkforward.png
 """
+
 import argparse
 import os
 import sys
@@ -23,6 +24,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Set, Tuple
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -44,7 +46,9 @@ FEATURE_CSV = os.path.join(OUT_DIR, "microstructure_features_1min.csv")
 
 SWEEP_CSV = os.path.join(OUT_DIR, "microstructure_rl_sweep_results.csv")
 HOLDOUT_RL_BY_SYMBOL_CSV = os.path.join(OUT_DIR, "microstructure_rl_holdout_by_symbol.csv")
-HOLDOUT_VS_BY_SYMBOL_CSV = os.path.join(OUT_DIR, "microstructure_rl_holdout_vs_baselines_by_symbol.csv")
+HOLDOUT_VS_BY_SYMBOL_CSV = os.path.join(
+    OUT_DIR, "microstructure_rl_holdout_vs_baselines_by_symbol.csv"
+)
 HOLDOUT_VS_SUMMARY_CSV = os.path.join(OUT_DIR, "microstructure_rl_holdout_vs_baselines_summary.csv")
 HOLDOUT_VS_PNL_CSV = os.path.join(OUT_DIR, "microstructure_rl_holdout_vs_baselines_pnl.csv")
 WALKFORWARD_FOLDS_CSV = os.path.join(OUT_DIR, "microstructure_rl_walkforward_folds.csv")
@@ -52,9 +56,17 @@ WALKFORWARD_SUMMARY_CSV = os.path.join(OUT_DIR, "microstructure_rl_walkforward_s
 CHART_PATH = os.path.join(OUT_DIR, "microstructure_rl_holdout_walkforward.png")
 
 FEATURE_COLS = [
-    "ret_1m", "mom_3", "mom_10", "vol_15", "vol_60",
-    "volume_imbalance_20", "ofi_1", "ofi_20",
-    "spread_proxy", "mid_change_1m", "vwap_dist",
+    "ret_1m",
+    "mom_3",
+    "mom_10",
+    "vol_15",
+    "vol_60",
+    "volume_imbalance_20",
+    "ofi_1",
+    "ofi_20",
+    "spread_proxy",
+    "mid_change_1m",
+    "vwap_dist",
 ]
 
 
@@ -138,7 +150,9 @@ def run_always_flat(df_test: pd.DataFrame) -> pd.Series:
     return pd.Series(0.0, index=df_test.index)
 
 
-def run_momentum_rule(df_test: pd.DataFrame, mom_threshold: float = 0.0003, cost_bps: float = 1.0) -> pd.Series:
+def run_momentum_rule(
+    df_test: pd.DataFrame, mom_threshold: float = 0.0003, cost_bps: float = 1.0
+) -> pd.Series:
     signal = np.where(
         df_test["mom_3"] > mom_threshold,
         1.0,
@@ -151,7 +165,9 @@ def run_momentum_rule(df_test: pd.DataFrame, mom_threshold: float = 0.0003, cost
     return gross - cost
 
 
-def run_ofi_rule(df_test: pd.DataFrame, ofi_threshold: float = 0.08, cost_bps: float = 1.0) -> pd.Series:
+def run_ofi_rule(
+    df_test: pd.DataFrame, ofi_threshold: float = 0.08, cost_bps: float = 1.0
+) -> pd.Series:
     signal = np.where(
         df_test["ofi_20"] > ofi_threshold,
         1.0,
@@ -183,7 +199,9 @@ def run_symmetric_mm(df_test: pd.DataFrame) -> pd.DataFrame:
         mid_cur = float(cur["mid"])
 
         base_half = mid_prev * (MM_BASE_HALF_WIDTH_BPS / 10000.0)
-        dyn_half = mid_prev * (0.50 * float(prev["spread_proxy"]) + MM_VOL_MULT * float(prev["vol_15"]))
+        dyn_half = mid_prev * (
+            0.50 * float(prev["spread_proxy"]) + MM_VOL_MULT * float(prev["vol_15"])
+        )
         half_width = max(base_half, dyn_half)
 
         bid = mid_prev - half_width
@@ -207,7 +225,7 @@ def run_symmetric_mm(df_test: pd.DataFrame) -> pd.DataFrame:
         equity_cur = cash + inv * mid_cur
         delta_equity = equity_cur - equity_prev
 
-        reward = delta_equity - MM_INV_PENALTY * (inv ** 2) - MM_ADVERSE_PENALTY * adverse
+        reward = delta_equity - MM_INV_PENALTY * (inv**2) - MM_ADVERSE_PENALTY * adverse
         pnl_norm = delta_equity / max(mid_prev, 1e-9)
 
         records.append(
@@ -242,7 +260,9 @@ def summarize_baseline(pnl: pd.Series, name: str, symbol: str, extras: Dict = No
     return out
 
 
-def evaluate_rule_baselines(test_frames: Dict[str, pd.DataFrame]) -> Tuple[pd.DataFrame, pd.DataFrame]:
+def evaluate_rule_baselines(
+    test_frames: Dict[str, pd.DataFrame],
+) -> Tuple[pd.DataFrame, pd.DataFrame]:
     rows = []
     pnl_frames = []
     for sym, df in sorted(test_frames.items()):
@@ -253,21 +273,27 @@ def evaluate_rule_baselines(test_frames: Dict[str, pd.DataFrame]) -> Tuple[pd.Da
         mm_df = run_symmetric_mm(test)
         pnl_mm = mm_df["pnl"] if not mm_df.empty else pd.Series(dtype=float)
 
-        rows.extend([
-            summarize_baseline(pnl_flat, "always_flat", sym),
-            summarize_baseline(pnl_mom, "momentum_rule", sym),
-            summarize_baseline(pnl_ofi, "ofi_threshold_rule", sym),
-            summarize_baseline(
-                pnl_mm,
-                "symmetric_market_maker",
-                sym,
-                extras={
-                    "avg_abs_inventory": float(mm_df["inventory"].abs().mean()) if not mm_df.empty else 0.0,
-                    "mean_reward": float(mm_df["reward"].mean()) if not mm_df.empty else 0.0,
-                    "fill_rate": float((mm_df["buy_fill"] + mm_df["sell_fill"]).mean()) if not mm_df.empty else 0.0,
-                },
-            ),
-        ])
+        rows.extend(
+            [
+                summarize_baseline(pnl_flat, "always_flat", sym),
+                summarize_baseline(pnl_mom, "momentum_rule", sym),
+                summarize_baseline(pnl_ofi, "ofi_threshold_rule", sym),
+                summarize_baseline(
+                    pnl_mm,
+                    "symmetric_market_maker",
+                    sym,
+                    extras={
+                        "avg_abs_inventory": float(mm_df["inventory"].abs().mean())
+                        if not mm_df.empty
+                        else 0.0,
+                        "mean_reward": float(mm_df["reward"].mean()) if not mm_df.empty else 0.0,
+                        "fill_rate": float((mm_df["buy_fill"] + mm_df["sell_fill"]).mean())
+                        if not mm_df.empty
+                        else 0.0,
+                    },
+                ),
+            ]
+        )
 
         for name, pnl in [
             ("always_flat", pnl_flat),
@@ -276,12 +302,14 @@ def evaluate_rule_baselines(test_frames: Dict[str, pd.DataFrame]) -> Tuple[pd.Da
             ("symmetric_market_maker", pnl_mm),
         ]:
             pnl_frames.append(
-                pd.DataFrame({
-                    "symbol": sym,
-                    "baseline": name,
-                    "idx": np.arange(len(pnl)),
-                    "pnl": pnl.values,
-                })
+                pd.DataFrame(
+                    {
+                        "symbol": sym,
+                        "baseline": name,
+                        "idx": np.arange(len(pnl)),
+                        "pnl": pnl.values,
+                    }
+                )
             )
 
     return pd.DataFrame(rows), pd.concat(pnl_frames, ignore_index=True)
@@ -399,30 +427,36 @@ def evaluate_model(
                     break
 
         pnl_s = pd.Series(pnl)
-        rl_rows.append({
-            "symbol": sym,
-            "baseline": "rl_market_maker",
-            "n_bars": int(len(pnl_s)),
-            "total_pnl": float(pnl_s.sum()),
-            "sharpe": float(annualized_sharpe(pnl_s)),
-            "max_drawdown": float(max_drawdown(pnl_s)),
-            "win_rate": float((pnl_s > 0).mean()) if len(pnl_s) else 0.0,
-            "avg_abs_inventory": float(np.mean(inv)) if inv else 0.0,
-            "mean_reward": float(np.mean(rewards)) if rewards else 0.0,
-            "fill_rate": float(np.mean(fills)) if fills else 0.0,
-            "mean_width_bps": float(np.mean(widths)) if widths else 0.0,
-            "kill_triggered": bool(kill_triggered),
-            "kill_reason": kill_reason,
-            "config": cfg.name,
-        })
+        rl_rows.append(
+            {
+                "symbol": sym,
+                "baseline": "rl_market_maker",
+                "n_bars": int(len(pnl_s)),
+                "total_pnl": float(pnl_s.sum()),
+                "sharpe": float(annualized_sharpe(pnl_s)),
+                "max_drawdown": float(max_drawdown(pnl_s)),
+                "win_rate": float((pnl_s > 0).mean()) if len(pnl_s) else 0.0,
+                "avg_abs_inventory": float(np.mean(inv)) if inv else 0.0,
+                "mean_reward": float(np.mean(rewards)) if rewards else 0.0,
+                "fill_rate": float(np.mean(fills)) if fills else 0.0,
+                "mean_width_bps": float(np.mean(widths)) if widths else 0.0,
+                "kill_triggered": bool(kill_triggered),
+                "kill_reason": kill_reason,
+                "config": cfg.name,
+            }
+        )
 
-        pnl_rows.append(pd.DataFrame({
-            "symbol": sym,
-            "baseline": "rl_market_maker",
-            "idx": np.arange(len(pnl_s)),
-            "pnl": pnl_s.values,
-            "config": cfg.name,
-        }))
+        pnl_rows.append(
+            pd.DataFrame(
+                {
+                    "symbol": sym,
+                    "baseline": "rl_market_maker",
+                    "idx": np.arange(len(pnl_s)),
+                    "pnl": pnl_s.values,
+                    "config": cfg.name,
+                }
+            )
+        )
 
     return pd.DataFrame(rl_rows), pd.concat(pnl_rows, ignore_index=True)
 
@@ -449,7 +483,13 @@ def plot_holdout_walkforward(holdout_summary: pd.DataFrame, wf_folds: pd.DataFra
     ax = axes[1]
     if not wf_folds.empty:
         ax.plot(wf_folds["test_month"], wf_folds["rl_mean_sharpe"], marker="o", lw=1.8, label="RL")
-        ax.plot(wf_folds["test_month"], wf_folds["sym_mean_sharpe"], marker="o", lw=1.8, label="Symmetric MM")
+        ax.plot(
+            wf_folds["test_month"],
+            wf_folds["sym_mean_sharpe"],
+            marker="o",
+            lw=1.8,
+            label="Symmetric MM",
+        )
         ax.axhline(0, color="black", lw=0.8, ls="--")
         ax.set_title("Walk-Forward by Test Month")
         ax.set_ylabel("Mean annualized Sharpe")
@@ -486,7 +526,9 @@ def main():
     df = load_features()
 
     holdout_start, holdout_end, holdout_month = month_bounds(df)
-    print(f"Holdout month: {holdout_month} ({holdout_start.date()} to {(holdout_end - pd.Timedelta(days=1)).date()})")
+    print(
+        f"Holdout month: {holdout_month} ({holdout_start.date()} to {(holdout_end - pd.Timedelta(days=1)).date()})"
+    )
 
     train_df = df[df["date"] < holdout_start].copy()
     holdout_df = df[(df["date"] >= holdout_start) & (df["date"] < holdout_end)].copy()
@@ -506,11 +548,11 @@ def main():
     baseline_holdout_by_symbol, baseline_holdout_pnl = evaluate_rule_baselines(holdout_frames)
 
     configs = [
-        RLConfig("cfg_01_500k_balanced",    500_000, 0.010, 0.00012, 0.80, 1.5, 24.0, 0.05, 1.00),
-        RLConfig("cfg_02_500k_wider",       500_000, 0.010, 0.00010, 0.85, 2.0, 30.0, 0.05, 0.90),
+        RLConfig("cfg_01_500k_balanced", 500_000, 0.010, 0.00012, 0.80, 1.5, 24.0, 0.05, 1.00),
+        RLConfig("cfg_02_500k_wider", 500_000, 0.010, 0.00010, 0.85, 2.0, 30.0, 0.05, 0.90),
         RLConfig("cfg_03_750k_toxic_guard", 750_000, 0.008, 0.00014, 0.90, 1.8, 26.0, 0.05, 0.80),
         RLConfig("cfg_04_500k_low_entropy", 500_000, 0.006, 0.00012, 0.80, 1.5, 22.0, 0.05, 0.90),
-        RLConfig("cfg_05_1m_inv_strict",  1_000_000, 0.008, 0.00018, 0.90, 2.2, 30.0, 0.05, 0.75),
+        RLConfig("cfg_05_1m_inv_strict", 1_000_000, 0.008, 0.00018, 0.90, 2.2, 30.0, 0.05, 0.75),
     ]
 
     env_overrides = {
@@ -560,23 +602,25 @@ def main():
         beat_sym = bool(mean_sharpe > sym_holdout)
         objective_score = mean_pnl if args.selection_metric == "pnl" else mean_sharpe
 
-        sweep_rows.append({
-            "config": cfg.name,
-            "timesteps": cfg.timesteps,
-            "ent_coef": cfg.ent_coef,
-            "inv_penalty": cfg.inv_penalty,
-            "adverse_penalty": cfg.adverse_penalty,
-            "width_bps_min": cfg.width_bps_min,
-            "width_bps_max": cfg.width_bps_max,
-            "size_min": cfg.size_min,
-            "size_max": cfg.size_max,
-            "holdout_mean_sharpe": mean_sharpe,
-            "holdout_mean_total_pnl": mean_pnl,
-            "holdout_sym_mean_sharpe": float(sym_holdout),
-            "beats_symmetric_mm": beat_sym,
-            "selection_metric": args.selection_metric,
-            "objective_score": objective_score,
-        })
+        sweep_rows.append(
+            {
+                "config": cfg.name,
+                "timesteps": cfg.timesteps,
+                "ent_coef": cfg.ent_coef,
+                "inv_penalty": cfg.inv_penalty,
+                "adverse_penalty": cfg.adverse_penalty,
+                "width_bps_min": cfg.width_bps_min,
+                "width_bps_max": cfg.width_bps_max,
+                "size_min": cfg.size_min,
+                "size_max": cfg.size_max,
+                "holdout_mean_sharpe": mean_sharpe,
+                "holdout_mean_total_pnl": mean_pnl,
+                "holdout_sym_mean_sharpe": float(sym_holdout),
+                "beats_symmetric_mm": beat_sym,
+                "selection_metric": args.selection_metric,
+                "objective_score": objective_score,
+            }
+        )
 
         print(
             f"    holdout RL mean Sharpe={mean_sharpe:+.3f}  "
@@ -603,16 +647,24 @@ def main():
     # Symbol-level gating: only keep symbols with positive RL edge on holdout.
     sym_holdout_by_symbol = baseline_holdout_by_symbol[
         baseline_holdout_by_symbol["baseline"] == "symmetric_market_maker"
-    ][["symbol", "total_pnl", "sharpe"]].rename(columns={
-        "total_pnl": "sym_total_pnl",
-        "sharpe": "sym_sharpe",
-    })
+    ][["symbol", "total_pnl", "sharpe"]].rename(
+        columns={
+            "total_pnl": "sym_total_pnl",
+            "sharpe": "sym_sharpe",
+        }
+    )
 
     edge = best_rl_by_symbol.merge(sym_holdout_by_symbol, on="symbol", how="left")
     edge = edge.rename(columns={"total_pnl": "rl_total_pnl", "sharpe": "rl_sharpe"})
 
     if args.require_positive_holdout_symbols:
-        tradable = edge[(edge["rl_total_pnl"] > 0.0) & (edge["rl_total_pnl"] > edge["sym_total_pnl"])]["symbol"].unique().tolist()
+        tradable = (
+            edge[(edge["rl_total_pnl"] > 0.0) & (edge["rl_total_pnl"] > edge["sym_total_pnl"])][
+                "symbol"
+            ]
+            .unique()
+            .tolist()
+        )
         if not tradable:
             tradable = edge.sort_values("rl_total_pnl", ascending=False).head(2)["symbol"].tolist()
     else:
@@ -621,13 +673,17 @@ def main():
     print(f"Tradable symbols after holdout edge gate: {tradable}")
 
     # Holdout comparison outputs
-    best_rl_by_symbol = best_rl_by_symbol[best_rl_by_symbol["symbol"].isin(tradable)].sort_values("sharpe", ascending=False)
+    best_rl_by_symbol = best_rl_by_symbol[best_rl_by_symbol["symbol"].isin(tradable)].sort_values(
+        "sharpe", ascending=False
+    )
     best_rl_by_symbol.to_csv(HOLDOUT_RL_BY_SYMBOL_CSV, index=False)
 
     baseline_holdout_by_symbol = baseline_holdout_by_symbol[
         baseline_holdout_by_symbol["symbol"].isin(tradable)
     ].copy()
-    baseline_holdout_pnl = baseline_holdout_pnl[baseline_holdout_pnl["symbol"].isin(tradable)].copy()
+    baseline_holdout_pnl = baseline_holdout_pnl[
+        baseline_holdout_pnl["symbol"].isin(tradable)
+    ].copy()
     best_rl_pnl = best_rl_pnl[best_rl_pnl["symbol"].isin(tradable)].copy()
 
     holdout_vs_by_symbol = pd.concat(
@@ -684,24 +740,32 @@ def main():
         )
 
         base_by_symbol, _ = evaluate_rule_baselines(wf_test_frames)
-        sym_mean_sharpe = float(base_by_symbol[base_by_symbol["baseline"] == "symmetric_market_maker"]["sharpe"].mean())
+        sym_mean_sharpe = float(
+            base_by_symbol[base_by_symbol["baseline"] == "symmetric_market_maker"]["sharpe"].mean()
+        )
         rl_mean_sharpe = float(rl_by_symbol["sharpe"].mean())
         rl_mean_pnl = float(rl_by_symbol["total_pnl"].mean())
-        sym_mean_pnl = float(base_by_symbol[base_by_symbol["baseline"] == "symmetric_market_maker"]["total_pnl"].mean())
+        sym_mean_pnl = float(
+            base_by_symbol[base_by_symbol["baseline"] == "symmetric_market_maker"][
+                "total_pnl"
+            ].mean()
+        )
 
-        wf_rows.append({
-            "test_month": str(test_month),
-            "train_month_start": str(train_months[0]),
-            "train_month_end": str(train_months[-1]),
-            "rl_mean_sharpe": rl_mean_sharpe,
-            "sym_mean_sharpe": sym_mean_sharpe,
-            "rl_minus_sym_sharpe": rl_mean_sharpe - sym_mean_sharpe,
-            "rl_mean_total_pnl": rl_mean_pnl,
-            "sym_mean_total_pnl": sym_mean_pnl,
-            "beats_symmetric_mm": bool(rl_mean_sharpe > sym_mean_sharpe),
-            "n_symbols": int(len(rl_by_symbol)),
-            "config": best_cfg.name,
-        })
+        wf_rows.append(
+            {
+                "test_month": str(test_month),
+                "train_month_start": str(train_months[0]),
+                "train_month_end": str(train_months[-1]),
+                "rl_mean_sharpe": rl_mean_sharpe,
+                "sym_mean_sharpe": sym_mean_sharpe,
+                "rl_minus_sym_sharpe": rl_mean_sharpe - sym_mean_sharpe,
+                "rl_mean_total_pnl": rl_mean_pnl,
+                "sym_mean_total_pnl": sym_mean_pnl,
+                "beats_symmetric_mm": bool(rl_mean_sharpe > sym_mean_sharpe),
+                "n_symbols": int(len(rl_by_symbol)),
+                "config": best_cfg.name,
+            }
+        )
 
         print(
             f"  test={test_month}  RL Sharpe={rl_mean_sharpe:+.3f}  "
@@ -712,31 +776,35 @@ def main():
     wf_folds.to_csv(WALKFORWARD_FOLDS_CSV, index=False)
 
     if not wf_folds.empty:
-        wf_summary = pd.DataFrame([
-            {
-                "config": best_cfg.name,
-                "n_folds": int(len(wf_folds)),
-                "mean_rl_sharpe": float(wf_folds["rl_mean_sharpe"].mean()),
-                "mean_sym_sharpe": float(wf_folds["sym_mean_sharpe"].mean()),
-                "mean_rl_minus_sym_sharpe": float(wf_folds["rl_minus_sym_sharpe"].mean()),
-                "fold_win_rate_vs_sym": float(wf_folds["beats_symmetric_mm"].mean()),
-                "mean_rl_total_pnl": float(wf_folds["rl_mean_total_pnl"].mean()),
-                "mean_sym_total_pnl": float(wf_folds["sym_mean_total_pnl"].mean()),
-            }
-        ])
+        wf_summary = pd.DataFrame(
+            [
+                {
+                    "config": best_cfg.name,
+                    "n_folds": int(len(wf_folds)),
+                    "mean_rl_sharpe": float(wf_folds["rl_mean_sharpe"].mean()),
+                    "mean_sym_sharpe": float(wf_folds["sym_mean_sharpe"].mean()),
+                    "mean_rl_minus_sym_sharpe": float(wf_folds["rl_minus_sym_sharpe"].mean()),
+                    "fold_win_rate_vs_sym": float(wf_folds["beats_symmetric_mm"].mean()),
+                    "mean_rl_total_pnl": float(wf_folds["rl_mean_total_pnl"].mean()),
+                    "mean_sym_total_pnl": float(wf_folds["sym_mean_total_pnl"].mean()),
+                }
+            ]
+        )
     else:
-        wf_summary = pd.DataFrame([
-            {
-                "config": best_cfg.name,
-                "n_folds": 0,
-                "mean_rl_sharpe": np.nan,
-                "mean_sym_sharpe": np.nan,
-                "mean_rl_minus_sym_sharpe": np.nan,
-                "fold_win_rate_vs_sym": np.nan,
-                "mean_rl_total_pnl": np.nan,
-                "mean_sym_total_pnl": np.nan,
-            }
-        ])
+        wf_summary = pd.DataFrame(
+            [
+                {
+                    "config": best_cfg.name,
+                    "n_folds": 0,
+                    "mean_rl_sharpe": np.nan,
+                    "mean_sym_sharpe": np.nan,
+                    "mean_rl_minus_sym_sharpe": np.nan,
+                    "fold_win_rate_vs_sym": np.nan,
+                    "mean_rl_total_pnl": np.nan,
+                    "mean_sym_total_pnl": np.nan,
+                }
+            ]
+        )
     wf_summary.to_csv(WALKFORWARD_SUMMARY_CSV, index=False)
 
     plot_holdout_walkforward(holdout_vs_summary, wf_folds)

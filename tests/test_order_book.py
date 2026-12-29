@@ -2,6 +2,7 @@
 
 Build the C++ engine with: cd core/cpp && python3 setup.py build_ext --inplace
 """
+
 import random
 
 import pytest
@@ -93,8 +94,10 @@ def test_the_cpp_book_matches_the_python_book(seed):
         return (
             [(f.order_id, f.client_id, f.side, f.price, f.size) for f in fills],
             o and (o.status, o.remaining_size, o.price),
-            [tuple(level) for level in snap["bids"]], [tuple(level) for level in snap["asks"]],
-            snap["mid"], snap["spread"],
+            [tuple(level) for level in snap["bids"]],
+            [tuple(level) for level in snap["asks"]],
+            snap["mid"],
+            snap["spread"],
         )
 
     for i in range(4000):
@@ -103,8 +106,12 @@ def test_the_cpp_book_matches_the_python_book(seed):
             assert books[0].cancel_order(target) == books[1].cancel_order(target)
             results = [state(b, [], b.get_order(target)) for b in books]
         else:
-            spec = dict(side=rng.choice(["buy", "sell"]), size=rng.randint(1, 20), client=f"c{i % 4}",
-                        price=None if rng.random() < 0.15 else 100 + rng.randint(-160, 160) / 1600)
+            spec = dict(
+                side=rng.choice(["buy", "sell"]),
+                size=rng.randint(1, 20),
+                client=f"c{i % 4}",
+                price=None if rng.random() < 0.15 else 100 + rng.randint(-160, 160) / 1600,
+            )
             ids.append(f"o{i}")
             results = []
             for b in books:

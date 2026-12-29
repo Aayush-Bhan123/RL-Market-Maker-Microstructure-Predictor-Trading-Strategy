@@ -9,6 +9,7 @@ Loads credentials from .env or environment variables:
   ALPACA_API_KEY
   ALPACA_API_SECRET
 """
+
 from __future__ import annotations
 
 import argparse
@@ -51,22 +52,65 @@ def main():
     load_local_env()
 
     parser = argparse.ArgumentParser(description="Run Alpaca paper trading pairs bot")
-    parser.add_argument("--pair", type=parse_pair, default=("XOM", "CVX"), help="Pair in SYMBOL1/SYMBOL2 format")
-    parser.add_argument("--lookback-bars", type=int, default=252, help="Bars used for cointegration and signal")
-    parser.add_argument("--entry-threshold", type=float, default=1.5, help="Z-score entry threshold")
+    parser.add_argument(
+        "--pair", type=parse_pair, default=("XOM", "CVX"), help="Pair in SYMBOL1/SYMBOL2 format"
+    )
+    parser.add_argument(
+        "--lookback-bars", type=int, default=252, help="Bars used for cointegration and signal"
+    )
+    parser.add_argument(
+        "--entry-threshold", type=float, default=1.5, help="Z-score entry threshold"
+    )
     parser.add_argument("--exit-threshold", type=float, default=0.5, help="Z-score exit threshold")
-    parser.add_argument("--coint-threshold", type=float, default=0.20, help="Cointegration p-value gate")
-    parser.add_argument("--target-leg-notional", type=float, default=250.0, help="Target dollar notional per leg")
+    parser.add_argument(
+        "--coint-threshold", type=float, default=0.20, help="Cointegration p-value gate"
+    )
+    parser.add_argument(
+        "--target-leg-notional", type=float, default=250.0, help="Target dollar notional per leg"
+    )
     parser.add_argument("--poll-seconds", type=int, default=60, help="Polling interval")
-    parser.add_argument("--feed", type=str, default="iex", choices=["iex", "sip", "boats", "overnight"], help="Alpaca market data feed")
-    parser.add_argument("--dry-run", action="store_true", help="Print decisions only; do not submit orders")
+    parser.add_argument(
+        "--feed",
+        type=str,
+        default="iex",
+        choices=["iex", "sip", "boats", "overnight"],
+        help="Alpaca market data feed",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print decisions only; do not submit orders"
+    )
     parser.add_argument("--allow-live", action="store_true", help="Allow non-paper base URLs")
-    parser.add_argument("--use-rl", action="store_true", help="Use RL model for signal generation instead of fixed z-score rules")
-    parser.add_argument("--no-guardrails", action="store_true", help="Disable risk guardrails (circuit breaker, stop-loss, daily kill switch)")
-    parser.add_argument("--market-ref", type=str, default="SPY", help="Reference index for the volatility circuit breaker")
-    parser.add_argument("--breaker-move", type=float, default=0.025, help="Reference-index daily move that flattens positions (e.g. 0.025 = 2.5%%)")
-    parser.add_argument("--stop-loss", type=float, default=75.0, help="Per-position hard stop-loss in dollars")
-    parser.add_argument("--daily-loss-limit", type=float, default=200.0, help="Daily book loss that trips the kill switch")
+    parser.add_argument(
+        "--use-rl",
+        action="store_true",
+        help="Use RL model for signal generation instead of fixed z-score rules",
+    )
+    parser.add_argument(
+        "--no-guardrails",
+        action="store_true",
+        help="Disable risk guardrails (circuit breaker, stop-loss, daily kill switch)",
+    )
+    parser.add_argument(
+        "--market-ref",
+        type=str,
+        default="SPY",
+        help="Reference index for the volatility circuit breaker",
+    )
+    parser.add_argument(
+        "--breaker-move",
+        type=float,
+        default=0.025,
+        help="Reference-index daily move that flattens positions (e.g. 0.025 = 2.5%%)",
+    )
+    parser.add_argument(
+        "--stop-loss", type=float, default=75.0, help="Per-position hard stop-loss in dollars"
+    )
+    parser.add_argument(
+        "--daily-loss-limit",
+        type=float,
+        default=200.0,
+        help="Daily book loss that trips the kill switch",
+    )
     args = parser.parse_args()
 
     base_url = os.getenv("ALPACA_BASE_URL", "https://paper-api.alpaca.markets").rstrip("/")
@@ -74,7 +118,11 @@ def main():
     api_key = os.getenv("ALPACA_API_KEY")
     api_secret = os.getenv("ALPACA_API_SECRET")
 
-    missing = [name for name, value in [("ALPACA_API_KEY", api_key), ("ALPACA_API_SECRET", api_secret)] if not value]
+    missing = [
+        name
+        for name, value in [("ALPACA_API_KEY", api_key), ("ALPACA_API_SECRET", api_secret)]
+        if not value
+    ]
     if missing:
         raise SystemExit(f"Missing required env vars: {', '.join(missing)}")
 
@@ -113,8 +161,10 @@ def main():
     print(f"Buying pow:${float(account.get('buying_power', 0.0)):.2f}")
     print(f"Blocked:   {account.get('trading_blocked', False)}")
     if use_guardrails:
-        print(f"Guardrails: ON  (breaker {args.market_ref} +/-{args.breaker_move*100:.1f}%, "
-              f"stop -${args.stop_loss:.0f}, daily kill -${args.daily_loss_limit:.0f})")
+        print(
+            f"Guardrails: ON  (breaker {args.market_ref} +/-{args.breaker_move * 100:.1f}%, "
+            f"stop -${args.stop_loss:.0f}, daily kill -${args.daily_loss_limit:.0f})"
+        )
     else:
         print("Guardrails: OFF")
     print("=" * 72)

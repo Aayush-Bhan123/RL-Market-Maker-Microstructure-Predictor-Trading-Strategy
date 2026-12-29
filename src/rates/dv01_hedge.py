@@ -12,6 +12,7 @@ so a position with $X of DV01 is hedged with
 
 where future_DV01_per_contract = DV01(CTD per 100) * contract_size/100 / CF.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -24,8 +25,9 @@ from .instruments import TreasuryBond, TreasuryFuture
 @dataclass
 class Position:
     """A book line item carrying a signed DV01 (in $ per 1bp)."""
+
     name: str
-    dv01: float          # signed $ DV01 (long rates risk = positive)
+    dv01: float  # signed $ DV01 (long rates risk = positive)
     notional: float = 0.0
 
 

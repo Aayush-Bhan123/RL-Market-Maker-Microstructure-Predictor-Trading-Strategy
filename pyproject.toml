@@ -1,0 +1,13 @@
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+# The research ledgers store a hash of this code with every result. Reformatting it would
+# make the next result look as if it came from a different evaluator.
+extend-exclude = ["src/research/alpaca", "src/research/drl_mnq", "src/research/loop"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "W"]
+ignore = ["E402"]  # scripts put the repo on sys.path before they import from it
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

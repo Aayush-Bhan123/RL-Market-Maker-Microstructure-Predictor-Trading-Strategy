@@ -5,6 +5,7 @@ Covers the front-end-to-long-end futures the desk quotes:
   TU (2y), FV (5y), TY (10y), ZN (10y), US/ZB (30y "bond"), UB (ultra).
 The two most-referenced in the rates book here are TY/ZN (10y) and ZB (30y).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -26,19 +27,18 @@ NOTIONAL_COUPON = 0.06
 @dataclass
 class TreasuryBond:
     """A single deliverable cash Treasury."""
+
     name: str
-    coupon: float                 # annual coupon rate, decimal (0.0425 == 4.25%)
-    years_to_maturity: float      # from futures delivery date
-    clean_price: float            # market clean price per 100 face
+    coupon: float  # annual coupon rate, decimal (0.0425 == 4.25%)
+    years_to_maturity: float  # from futures delivery date
+    clean_price: float  # market clean price per 100 face
     days_since_last_coupon: int = 0
     days_in_coupon_period: int = 182
     freq: int = 2
 
     @property
     def ytm(self) -> float:
-        return yield_from_price(
-            self.clean_price, self.coupon, self.years_to_maturity, self.freq
-        )
+        return yield_from_price(self.clean_price, self.coupon, self.years_to_maturity, self.freq)
 
     @property
     def accrued(self) -> float:
@@ -69,17 +69,19 @@ class TreasuryBond:
         the nearest quarter; we use the actual remaining maturity, which is
         within a tick for basis work.
         """
-        return price_from_yield(
-            self.coupon, notional_coupon, self.years_to_maturity, self.freq, 100.0
-        ) / 100.0
+        return (
+            price_from_yield(self.coupon, notional_coupon, self.years_to_maturity, self.freq, 100.0)
+            / 100.0
+        )
 
 
 @dataclass
 class TreasuryFuture:
     """A CME Treasury futures contract and its deliverable basket."""
-    symbol: str                        # "TY", "ZN", "ZB", ...
-    price: float                       # quoted futures price (per 100 face)
-    contract_size: float = 100_000.0   # $ face per contract
+
+    symbol: str  # "TY", "ZN", "ZB", ...
+    price: float  # quoted futures price (per 100 face)
+    contract_size: float = 100_000.0  # $ face per contract
     basket: List[TreasuryBond] = field(default_factory=list)
     notional_coupon: float = NOTIONAL_COUPON
 
@@ -94,13 +96,13 @@ class TreasuryFuture:
 
 # Standard CME contract sizes ($ face per contract).
 CONTRACT_SIZES = {
-    "TU": 200_000.0,   # 2-year
-    "FV": 100_000.0,   # 5-year
-    "TY": 100_000.0,   # 10-year
-    "ZN": 100_000.0,   # 10-year (alias)
-    "US": 100_000.0,   # classic bond
-    "ZB": 100_000.0,   # 30-year bond
-    "UB": 100_000.0,   # ultra bond
+    "TU": 200_000.0,  # 2-year
+    "FV": 100_000.0,  # 5-year
+    "TY": 100_000.0,  # 10-year
+    "ZN": 100_000.0,  # 10-year (alias)
+    "US": 100_000.0,  # classic bond
+    "ZB": 100_000.0,  # 30-year bond
+    "UB": 100_000.0,  # ultra bond
 }
 
 

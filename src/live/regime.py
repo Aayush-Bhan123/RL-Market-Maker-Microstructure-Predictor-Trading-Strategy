@@ -21,6 +21,7 @@ three regimes -> {calm, normal, high} and a corresponding entry z-score.
 Results are cached for a few minutes so a 60s poll loop with N pair bots only
 triggers one SPY/VXX fetch per cache window.
 """
+
 from __future__ import annotations
 
 import time
@@ -35,10 +36,12 @@ TRADING_DAYS = 252
 
 @dataclass
 class RegimeConfig:
-    reference: str = "SPY"                  # realized-vol reference symbol
-    vol_etfs: List[str] = field(default_factory=lambda: ["VXX", "VIXY"])  # VIX proxies (first that works)
-    realized_window: int = 20               # trading days for realized vol
-    history_days: int = 120                 # bars pulled to build percentile distribution
+    reference: str = "SPY"  # realized-vol reference symbol
+    vol_etfs: List[str] = field(
+        default_factory=lambda: ["VXX", "VIXY"]
+    )  # VIX proxies (first that works)
+    realized_window: int = 20  # trading days for realized vol
+    history_days: int = 120  # bars pulled to build percentile distribution
 
     # Annualized realized-vol anchors (decimal: 0.12 = 12% annualized).
     calm_vol: float = 0.12
@@ -58,21 +61,26 @@ class RegimeConfig:
 
 @dataclass
 class RegimeState:
-    regime: str                 # "calm" | "normal" | "high"
-    entry_zscore: float         # |z| required to enter in this regime
-    stress: float               # 0..1 blended stress score
-    realized_vol: float         # annualized realized vol of the reference
-    realized_pct: float         # percentile of realized vol vs its own history
-    etf_symbol: Optional[str]   # which vol ETF was used (or None)
+    regime: str  # "calm" | "normal" | "high"
+    entry_zscore: float  # |z| required to enter in this regime
+    stress: float  # 0..1 blended stress score
+    realized_vol: float  # annualized realized vol of the reference
+    realized_pct: float  # percentile of realized vol vs its own history
+    etf_symbol: Optional[str]  # which vol ETF was used (or None)
     etf_level: Optional[float]  # latest ETF close
-    etf_pct: Optional[float]    # percentile of ETF level vs its own history
+    etf_pct: Optional[float]  # percentile of ETF level vs its own history
 
     def summary(self) -> str:
-        etf = (f"{self.etf_symbol}={self.etf_level:.2f} p{self.etf_pct*100:.0f}"
-               if self.etf_symbol else "etf=n/a")
-        return (f"regime={self.regime} entry|z|>{self.entry_zscore:.1f} "
-                f"stress={self.stress:.2f} rv={self.realized_vol*100:.1f}% "
-                f"p{self.realized_pct*100:.0f} {etf}")
+        etf = (
+            f"{self.etf_symbol}={self.etf_level:.2f} p{self.etf_pct * 100:.0f}"
+            if self.etf_symbol
+            else "etf=n/a"
+        )
+        return (
+            f"regime={self.regime} entry|z|>{self.entry_zscore:.1f} "
+            f"stress={self.stress:.2f} rv={self.realized_vol * 100:.1f}% "
+            f"p{self.realized_pct * 100:.0f} {etf}"
+        )
 
 
 class RegimeDetector:
@@ -115,7 +123,9 @@ class RegimeDetector:
         cfg = self.cfg
         for sym in cfg.vol_etfs:
             try:
-                bars = self.client.fetch_recent_bars(sym, limit=cfg.history_days + 5, timeframe="1Day")
+                bars = self.client.fetch_recent_bars(
+                    sym, limit=cfg.history_days + 5, timeframe="1Day"
+                )
             except Exception:
                 continue
             if bars is None or "close" not in bars or len(bars) < 20:

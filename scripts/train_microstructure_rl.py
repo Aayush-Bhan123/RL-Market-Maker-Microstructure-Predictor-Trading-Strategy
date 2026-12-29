@@ -9,12 +9,14 @@ Consumes output from scripts/run_microstructure_pivot.py and produces:
   - reports/microstructure_rl_vs_baselines_pnl.csv
   - reports/microstructure_rl_vs_baselines.png
 """
+
 import argparse
 import os
 import sys
 from typing import Dict, List
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -190,7 +192,9 @@ def main():
     parser = argparse.ArgumentParser(description="Train PPO on microstructure feature dataset")
     parser.add_argument("--timesteps", type=int, default=120_000, help="PPO total timesteps")
     parser.add_argument("--episode-length", type=int, default=390, help="Episode bars (train mode)")
-    parser.add_argument("--path-len", type=int, default=10, help="Recent return path length in state")
+    parser.add_argument(
+        "--path-len", type=int, default=10, help="Recent return path length in state"
+    )
     parser.add_argument("--n-envs", type=int, default=4, help="Vectorized env count")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
     args = parser.parse_args()
@@ -199,9 +203,17 @@ def main():
     feat = load_feature_dataset()
 
     feature_cols = [
-        "ret_1m", "mom_3", "mom_10", "vol_15", "vol_60",
-        "volume_imbalance_20", "ofi_1", "ofi_20",
-        "spread_proxy", "mid_change_1m", "vwap_dist",
+        "ret_1m",
+        "mom_3",
+        "mom_10",
+        "vol_15",
+        "vol_60",
+        "volume_imbalance_20",
+        "ofi_1",
+        "ofi_20",
+        "spread_proxy",
+        "mid_change_1m",
+        "vwap_dist",
     ]
 
     missing = [c for c in feature_cols if c not in feat.columns]
@@ -275,7 +287,9 @@ def main():
     baseline_by_symbol = pd.read_csv(BASELINE_BY_SYMBOL_CSV)
     baseline_pnl = pd.read_csv(BASELINE_PNL_CSV)
 
-    combined_by_symbol = pd.concat([baseline_by_symbol, rl_by_symbol], ignore_index=True, sort=False)
+    combined_by_symbol = pd.concat(
+        [baseline_by_symbol, rl_by_symbol], ignore_index=True, sort=False
+    )
     combined_by_symbol.to_csv(RL_VS_BY_SYMBOL_CSV, index=False)
 
     rl_pnl = pd.concat(rl_pnl_rows, ignore_index=True)

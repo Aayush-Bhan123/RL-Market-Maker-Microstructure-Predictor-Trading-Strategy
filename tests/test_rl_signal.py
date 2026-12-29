@@ -3,6 +3,7 @@
 Until 2026-12-28 the loop stopped one bar early: the daily model decided from yesterday's
 close all day, whatever the live price did.
 """
+
 import numpy as np
 import pytest
 

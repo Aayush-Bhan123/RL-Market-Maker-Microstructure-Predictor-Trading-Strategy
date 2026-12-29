@@ -25,6 +25,7 @@ Honest design choices (each one is a lever discussed with the user):
 
 5. REAL COSTS. Every fill pays `cost_ticks` of cost (commission + slippage).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -84,10 +85,10 @@ class SimParams:
     lookback: int = 30
     z_threshold: float = 1.0
     half_spread_ticks: float = 1.0
-    flow_veto: float = 0.6          # block a side if flow strongly opposes it
+    flow_veto: float = 0.6  # block a side if flow strongly opposes it
     max_inventory: int = 20
     cost_ticks: float = 0.5
-    exit_z: float = 0.25            # flatten toward this |z| band (take profit)
+    exit_z: float = 0.25  # flatten toward this |z| band (take profit)
 
 
 def simulate(

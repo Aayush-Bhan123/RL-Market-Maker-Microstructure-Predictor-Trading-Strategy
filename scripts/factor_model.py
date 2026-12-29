@@ -22,6 +22,7 @@ Quick start
     python3 scripts/factor_model.py --mode signal
     python3 scripts/factor_model.py --mode signal --trade --force
 """
+
 from __future__ import annotations
 
 import argparse
@@ -38,7 +39,9 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.features.factor_features import (
-    TECHNICAL_FEATURES, build_dataset, compute_features,
+    TECHNICAL_FEATURES,
+    build_dataset,
+    compute_features,
 )
 from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
 
@@ -65,7 +68,7 @@ FACTOR_UNIVERSE: List[str] = [
     "XOM", "CVX", "COP", "CAT", "DE", "BA", "GE", "HON", "UPS", "UNP",
     # Other mega-cap / high-beta
     "TSLA", "DIS", "PYPL", "UBER", "COIN", "PLTR",
-]
+]  # fmt: skip
 
 
 # ----------------------------------------------------------------- data
@@ -149,8 +152,8 @@ def xsection_normalize(
 
     def _rank_norm(group: pd.DataFrame) -> pd.DataFrame:
         for c in feature_cols:
-            r = group[c].rank(pct=True)        # 0..1, NaNs -> NaN
-            group[c] = (r - 0.5).fillna(0.0)   # center; missing -> median
+            r = group[c].rank(pct=True)  # 0..1, NaNs -> NaN
+            group[c] = (r - 0.5).fillna(0.0)  # center; missing -> median
         return group
 
     df = df.groupby("date", group_keys=False).apply(_rank_norm)
@@ -159,7 +162,9 @@ def xsection_normalize(
     return df
 
 
-def mean_ic_per_date(df: pd.DataFrame, pred_col: str, label_col: str = "fwd_return") -> Dict[str, float]:
+def mean_ic_per_date(
+    df: pd.DataFrame, pred_col: str, label_col: str = "fwd_return"
+) -> Dict[str, float]:
     """Average per-date rank IC + information ratio (the proper quant metric).
 
     Pooling all dates together inflates IC; the honest measure is the mean
@@ -181,7 +186,9 @@ def mean_ic_per_date(df: pd.DataFrame, pred_col: str, label_col: str = "fwd_retu
     return {"ic": mean, "ic_ir": float(mean / std), "n": len(ics)}
 
 
-def decile_spread(df: pd.DataFrame, pred_col: str, label_col: str = "fwd_return") -> Dict[str, float]:
+def decile_spread(
+    df: pd.DataFrame, pred_col: str, label_col: str = "fwd_return"
+) -> Dict[str, float]:
     """Per-date top-minus-bottom decile spread on realized forward returns."""
     spread_daily, long_daily, short_daily = [], [], []
     for _, grp in df.groupby("date"):
@@ -192,19 +199,30 @@ def decile_spread(df: pd.DataFrame, pred_col: str, label_col: str = "fwd_return"
         bottom = g.head(n)[label_col].mean()
         top = g.tail(n)[label_col].mean()
         spread_daily.append(top - bottom)
-        long_daily.append(top)        # long top decile
-        short_daily.append(-bottom)   # short bottom decile (profit = -ret)
+        long_daily.append(top)  # long top decile
+        short_daily.append(-bottom)  # short bottom decile (profit = -ret)
     if not spread_daily:
-        return {"mean": float("nan"), "sharpe": float("nan"), "hit_rate": float("nan"),
-                "long_leg": float("nan"), "short_leg": float("nan"), "n": 0}
+        return {
+            "mean": float("nan"),
+            "sharpe": float("nan"),
+            "hit_rate": float("nan"),
+            "long_leg": float("nan"),
+            "short_leg": float("nan"),
+            "n": 0,
+        }
     arr = np.array(spread_daily)
     mean = float(arr.mean())
     std = float(arr.std()) or 1e-9
     sharpe = float(mean / std * np.sqrt(52))
     hit = float((arr > 0).mean())
-    return {"mean": mean, "sharpe": sharpe, "hit_rate": hit,
-            "long_leg": float(np.mean(long_daily)),
-            "short_leg": float(np.mean(short_daily)), "n": len(spread_daily)}
+    return {
+        "mean": mean,
+        "sharpe": sharpe,
+        "hit_rate": hit,
+        "long_leg": float(np.mean(long_daily)),
+        "short_leg": float(np.mean(short_daily)),
+        "n": len(spread_daily),
+    }
 
 
 # ----------------------------------------------------------------- train
@@ -223,9 +241,11 @@ def train(args: argparse.Namespace) -> int:
         print("Empty dataset. Aborting.")
         return 1
     feature_cols = [c for c in data.columns if c not in ("date", "symbol", "fwd_return")]
-    print(f"  Dataset: {len(data):,} rows | {len(feature_cols)} features | "
-          f"{data['symbol'].nunique()} symbols | "
-          f"{data['date'].min().date()} -> {data['date'].max().date()}")
+    print(
+        f"  Dataset: {len(data):,} rows | {len(feature_cols)} features | "
+        f"{data['symbol'].nunique()} symbols | "
+        f"{data['date'].min().date()} -> {data['date'].max().date()}"
+    )
     # Cross-sectional normalization: rank features per date + demean the
     # label per date so the model predicts market-NEUTRAL relative returns.
     data = xsection_normalize(data, feature_cols, normalize_label=True)
@@ -234,8 +254,10 @@ def train(args: argparse.Namespace) -> int:
     split_date = data["date"].quantile(1.0 - args.test_frac)
     train_df = data[data["date"] <= split_date]
     test_df = data[data["date"] > split_date]
-    print(f"  Train: {len(train_df):,} rows (<= {pd.Timestamp(split_date).date()}) | "
-          f"Test: {len(test_df):,} rows")
+    print(
+        f"  Train: {len(train_df):,} rows (<= {pd.Timestamp(split_date).date()}) | "
+        f"Test: {len(test_df):,} rows"
+    )
 
     X_train = train_df[feature_cols].astype(float).values
     y_train = train_df["fwd_return"].astype(float).values
@@ -264,12 +286,18 @@ def train(args: argparse.Namespace) -> int:
     ic_stats = mean_ic_per_date(test_df, "pred")
     spread = decile_spread(test_df, "pred")
     print("\n=== Holdout evaluation (per-date, market-neutral) ===")
-    print(f"  Mean daily IC:       {ic_stats['ic']:+.4f}  (IR {ic_stats['ic_ir']:+.2f}, {ic_stats['n']} days)")
-    print(f"  Decile spread/day:   {spread['mean']*100:+.3f}%  (top-minus-bottom, {args.horizon}d fwd)")
-    print(f"    long leg/day:      {spread['long_leg']*100:+.3f}%")
-    print(f"    short leg/day:     {spread['short_leg']*100:+.3f}%")
+    print(
+        f"  Mean daily IC:       {ic_stats['ic']:+.4f}  (IR {ic_stats['ic_ir']:+.2f}, {ic_stats['n']} days)"
+    )
+    print(
+        f"  Decile spread/day:   {spread['mean'] * 100:+.3f}%  (top-minus-bottom, {args.horizon}d fwd)"
+    )
+    print(f"    long leg/day:      {spread['long_leg'] * 100:+.3f}%")
+    print(f"    short leg/day:     {spread['short_leg'] * 100:+.3f}%")
     print(f"  Spread Sharpe (ann): {spread['sharpe']:.2f}")
-    print(f"  Hit rate:            {spread['hit_rate']*100:.1f}%  over {spread['n']} rebalance days")
+    print(
+        f"  Hit rate:            {spread['hit_rate'] * 100:.1f}%  over {spread['n']} rebalance days"
+    )
     ic = ic_stats["ic"]
 
     # --- feature importances ---
@@ -307,6 +335,7 @@ def train(args: argparse.Namespace) -> int:
 # ----------------------------------------------------------------- signal
 def _load_model_and_meta():
     import xgboost as xgb
+
     if not os.path.exists(MODEL_PATH) or not os.path.exists(META_PATH):
         print("No trained model found. Run: python3 scripts/factor_model.py --mode train")
         return None, None
@@ -341,11 +370,17 @@ def _score_latest(client, model, meta) -> pd.DataFrame:
     for c in feature_cols:
         cross[c] = (cross[c].rank(pct=True) - 0.5).fillna(0.0)
     preds = model.predict(cross[feature_cols].astype(float).values)
-    out = pd.DataFrame({
-        "symbol": cross.index,
-        "pred_5d_return": preds,
-        "price": [prices[s] for s in cross.index],
-    }).sort_values("pred_5d_return", ascending=False).reset_index(drop=True)
+    out = (
+        pd.DataFrame(
+            {
+                "symbol": cross.index,
+                "pred_5d_return": preds,
+                "price": [prices[s] for s in cross.index],
+            }
+        )
+        .sort_values("pred_5d_return", ascending=False)
+        .reset_index(drop=True)
+    )
     return out
 
 
@@ -369,8 +404,11 @@ def _load_state() -> Dict[str, dict]:
 def _save_state(positions: Dict[str, dict]) -> None:
     os.makedirs(STATE_DIR, exist_ok=True)
     with open(STATE_PATH, "w") as f:
-        json.dump({"updated_at": datetime.now(timezone.utc).isoformat(),
-                   "positions": positions}, f, indent=2)
+        json.dump(
+            {"updated_at": datetime.now(timezone.utc).isoformat(), "positions": positions},
+            f,
+            indent=2,
+        )
 
 
 def is_monday_et() -> bool:
@@ -390,8 +428,10 @@ def signal(args: argparse.Namespace) -> int:
         return 1
     client = _build_client()
 
-    print(f"Model trained {meta.get('trained_at', '?')} | rank IC {meta.get('rank_ic', float('nan')):+.4f} | "
-          f"decile spread/day {meta.get('decile_spread_mean', 0)*100:+.3f}%")
+    print(
+        f"Model trained {meta.get('trained_at', '?')} | rank IC {meta.get('rank_ic', float('nan')):+.4f} | "
+        f"decile spread/day {meta.get('decile_spread_mean', 0) * 100:+.3f}%"
+    )
     scores = _score_latest(client, model, meta)
     if scores.empty:
         print("No scores produced.")
@@ -400,13 +440,15 @@ def signal(args: argparse.Namespace) -> int:
     n = max(1, args.top_n)
     longs = scores.head(n)
     shorts = scores.tail(args.bottom_n)
-    print(f"\n=== Factor signal ({datetime.now(timezone.utc).astimezone().strftime('%Y-%m-%d %H:%M')}) ===")
+    print(
+        f"\n=== Factor signal ({datetime.now(timezone.utc).astimezone().strftime('%Y-%m-%d %H:%M')}) ==="
+    )
     print(f"LONG  (top {n}):")
     for _, r in longs.iterrows():
-        print(f"  {r['symbol']:<6} pred {r['pred_5d_return']*100:+.2f}%  @ ${r['price']:.2f}")
+        print(f"  {r['symbol']:<6} pred {r['pred_5d_return'] * 100:+.2f}%  @ ${r['price']:.2f}")
     print(f"SHORT (bottom {args.bottom_n}):")
     for _, r in shorts.iterrows():
-        print(f"  {r['symbol']:<6} pred {r['pred_5d_return']*100:+.2f}%  @ ${r['price']:.2f}")
+        print(f"  {r['symbol']:<6} pred {r['pred_5d_return'] * 100:+.2f}%  @ ${r['price']:.2f}")
 
     # Persist a daily ranking artifact for the dashboard/report.
     os.makedirs(REPORT_DIR, exist_ok=True)
@@ -444,8 +486,9 @@ def signal(args: argparse.Namespace) -> int:
         print(f"  CLOSE {sym} {side} x{qty}")
         if not args.dry_run:
             try:
-                client.submit_order(sym, close_side, qty,
-                                    client_order_id=f"factor-close-{int(_time.time())}-{sym}")
+                client.submit_order(
+                    sym, close_side, qty, client_order_id=f"factor-close-{int(_time.time())}-{sym}"
+                )
             except Exception as exc:
                 print(f"    ! close failed: {exc}")
 
@@ -462,13 +505,18 @@ def signal(args: argparse.Namespace) -> int:
         print(f"  OPEN {side.upper():<5} {sym} x{qty} @ ${price:.2f}")
         if not args.dry_run:
             try:
-                client.submit_order(sym, order_side, qty,
-                                    client_order_id=f"factor-{int(_time.time())}-{sym}")
+                client.submit_order(
+                    sym, order_side, qty, client_order_id=f"factor-{int(_time.time())}-{sym}"
+                )
             except Exception as exc:
                 print(f"    ! open failed: {exc}")
                 return
-        new_state[sym] = {"side": side, "qty": qty, "entry_price": price,
-                          "opened": datetime.now(timezone.utc).isoformat()}
+        new_state[sym] = {
+            "side": side,
+            "qty": qty,
+            "entry_price": price,
+            "opened": datetime.now(timezone.utc).isoformat(),
+        }
 
     for sym in target_long:
         _open(sym, "long")
@@ -477,8 +525,10 @@ def signal(args: argparse.Namespace) -> int:
 
     if not args.dry_run:
         _save_state(new_state)
-    print(f"\nFactor book: {sum(1 for v in new_state.values() if v['side']=='long')} long / "
-          f"{sum(1 for v in new_state.values() if v['side']=='short')} short")
+    print(
+        f"\nFactor book: {sum(1 for v in new_state.values() if v['side'] == 'long')} long / "
+        f"{sum(1 for v in new_state.values() if v['side'] == 'short')} short"
+    )
     return 0
 
 
@@ -487,9 +537,15 @@ def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Cross-sectional ML factor model")
     p.add_argument("--mode", choices=["train", "signal"], default="signal")
     # train
-    p.add_argument("--history-days", type=int, default=600, help="Daily bars to fetch (default 600)")
-    p.add_argument("--horizon", type=int, default=5, help="Forward-return label horizon (default 5)")
-    p.add_argument("--test-frac", type=float, default=0.30, help="Holdout fraction by time (default 0.30)")
+    p.add_argument(
+        "--history-days", type=int, default=600, help="Daily bars to fetch (default 600)"
+    )
+    p.add_argument(
+        "--horizon", type=int, default=5, help="Forward-return label horizon (default 5)"
+    )
+    p.add_argument(
+        "--test-frac", type=float, default=0.30, help="Holdout fraction by time (default 0.30)"
+    )
     p.add_argument("--n-estimators", type=int, default=400)
     p.add_argument("--max-depth", type=int, default=4)
     p.add_argument("--learning-rate", type=float, default=0.03)

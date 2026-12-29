@@ -5,6 +5,7 @@ Provides a piecewise-linear repo curve (tenor in days -> annualized rate),
 special-vs-general collateral handling, and forward-price / carry helpers used
 by the CTD and fair-value engines.
 """
+
 from __future__ import annotations
 
 from bisect import bisect_left
@@ -19,6 +20,7 @@ class RepoCurve:
     annualized decimals. `special_spread` lets a specific CTD trade special
     (finance cheaper) relative to the general-collateral curve.
     """
+
     pillars: List[Tuple[int, float]] = field(
         default_factory=lambda: [(1, 0.053), (30, 0.0532), (90, 0.0535), (180, 0.0538)]
     )
@@ -48,7 +50,9 @@ class RepoCurve:
         return r0 + w * (r1 - r0)
 
 
-def forward_price(spot_dirty: float, repo_rate: float, days: int, coupon_income: float = 0.0) -> float:
+def forward_price(
+    spot_dirty: float, repo_rate: float, days: int, coupon_income: float = 0.0
+) -> float:
     """
     Forward (delivery-date) dirty price under cost-of-carry:
         F = S * (1 + repo * t) - coupon income earned over the horizon.

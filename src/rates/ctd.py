@@ -8,6 +8,7 @@ Given a futures price and a deliverable basket, computes for each bond:
   - implied repo  = the financing rate that makes the trade break even
 The CTD is the bond with the highest implied repo (equivalently lowest net basis).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -19,6 +20,7 @@ from .instruments import TreasuryBond, TreasuryFuture
 @dataclass
 class BasisResult:
     """Per-bond basis diagnostics against a futures contract."""
+
     bond: TreasuryBond
     conversion_factor: float
     invoice_price: float
@@ -104,8 +106,6 @@ def rank_basket(
     days_to_delivery: int,
 ) -> List[BasisResult]:
     """All deliverables ranked CTD-first (highest implied repo)."""
-    results = [
-        compute_basis(b, future, repo_rate, days_to_delivery) for b in future.basket
-    ]
+    results = [compute_basis(b, future, repo_rate, days_to_delivery) for b in future.basket]
     results.sort(key=lambda r: r.implied_repo, reverse=True)
     return results

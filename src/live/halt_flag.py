@@ -11,6 +11,7 @@ the top of its loop. It is intentionally dependency-free and day-scoped: the
 flag carries the ET date it was raised, so a stale flag from a previous day
 is ignored automatically even if cleanup is skipped.
 """
+
 from __future__ import annotations
 
 import json
@@ -92,8 +93,9 @@ def _parse_hhmm(s: str) -> int:
     return int(h) * 60 + int(m)
 
 
-def late_entry_blocked(cutoff_hhmm: Optional[str] = None, close_shift_minutes: int = 0,
-                       now: Optional[datetime] = None) -> bool:
+def late_entry_blocked(
+    cutoff_hhmm: Optional[str] = None, close_shift_minutes: int = 0, now: Optional[datetime] = None
+) -> bool:
     """Return True if new sleeve entries should be blocked (near close).
 
     The cutoff assumes a 16:00 close; pass close_shift_minutes (-180 for a 13:00

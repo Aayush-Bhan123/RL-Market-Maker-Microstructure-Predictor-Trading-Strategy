@@ -1,4 +1,5 @@
 """Tests for the MNQ direct-RL research loop: no lookahead, honest P&L, honest ledger."""
+
 import json
 import sys
 from pathlib import Path
@@ -9,10 +10,10 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.research.drl_mnq import data as D            # noqa: E402
-from src.research.drl_mnq import evaluate as E        # noqa: E402
-from src.research.drl_mnq import train as TR          # noqa: E402
-from src.research.drl_mnq.ledger import Ledger        # noqa: E402
+from src.research.drl_mnq import data as D  # noqa: E402
+from src.research.drl_mnq import evaluate as E  # noqa: E402
+from src.research.drl_mnq import train as TR  # noqa: E402
+from src.research.drl_mnq.ledger import Ledger  # noqa: E402
 from src.research.drl_mnq.model import DirectPolicy, day_rewards, shift_right  # noqa: E402
 
 
@@ -28,8 +29,16 @@ def synthetic_daydata(n_days=60, seed=0):
     price, open_px = synthetic_prices(n_days, seed)
     ret, sig, X, names, ok = D.build_features(price, open_px)
     days = np.array([f"2020-{1 + i // 28:02d}-{1 + i % 28:02d}" for i in range(n_days)])
-    return D.DayData(days=days, price=price, open_px=open_px, ret_bps=ret, sigma=sig, X=X,
-                     feature_names=names, source=np.array(["stored"] * n_days))
+    return D.DayData(
+        days=days,
+        price=price,
+        open_px=open_px,
+        ret_bps=ret,
+        sigma=sig,
+        X=X,
+        feature_names=names,
+        source=np.array(["stored"] * n_days),
+    )
 
 
 # ---------------------------------------------------------------- features
@@ -38,10 +47,10 @@ def test_features_do_not_look_ahead_within_the_day():
     _, _, X, _, _ = D.build_features(price, open_px)
     d, t = 30, 100
     bumped = price.copy()
-    bumped[d, t + 1:] += 500.0                       # change only the future of day d
+    bumped[d, t + 1 :] += 500.0  # change only the future of day d
     _, _, X2, _, _ = D.build_features(bumped, open_px)
     np.testing.assert_array_equal(X[d, : t + 1], X2[d, : t + 1])
-    np.testing.assert_array_equal(X[:d], X2[:d])     # and nothing on earlier days
+    np.testing.assert_array_equal(X[:d], X2[:d])  # and nothing on earlier days
 
 
 def test_features_of_a_day_ignore_later_days():
@@ -59,7 +68,7 @@ def test_trailing_volatility_uses_only_earlier_days():
     ret, sig, _, _, ok = D.build_features(price, open_px)
     d = 25
     assert ok[d] and not ok[D.VOL_LOOKBACK - 1]
-    expected = np.sqrt(ret[d - D.VOL_LOOKBACK:d].var(axis=1).mean())
+    expected = np.sqrt(ret[d - D.VOL_LOOKBACK : d].var(axis=1).mean())
     assert sig[d] == pytest.approx(expected)
 
 
@@ -81,7 +90,7 @@ def test_gradient_reaches_through_tau_steps():
     torch.manual_seed(0)
     m = DirectPolicy(4)
     with torch.no_grad():
-        m.u.fill_(0.5)                                # delta_t must depend on delta_{t-1}
+        m.u.fill_(0.5)  # delta_t must depend on delta_{t-1}
     X = torch.randn(2, 20, 4, requires_grad=True)
     m.positions(X, tau=2)[:, 10].sum().backward()
     g = X.grad.abs().sum(dim=(0, 2))
@@ -121,9 +130,11 @@ def test_discrete_rounds_to_three_states_and_flattens():
 def test_shuffle_test_separates_foresight_from_noise():
     price, _ = synthetic_prices(80)
     moves = np.diff(price, axis=1)
-    oracle = np.zeros_like(price); oracle[:, :-1] = np.sign(moves)
+    oracle = np.zeros_like(price)
+    oracle[:, :-1] = np.sign(moves)
     rng = np.random.default_rng(1)
-    noise = np.zeros_like(price); noise[:, :-1] = rng.choice([-1.0, 0.0, 1.0], size=moves.shape)
+    noise = np.zeros_like(price)
+    noise[:, :-1] = rng.choice([-1.0, 0.0, 1.0], size=moves.shape)
     assert E.shuffle_pvalue(oracle, price, 500) < 0.01
     assert E.shuffle_pvalue(noise, price, 500) > 0.01
 
@@ -139,13 +150,14 @@ def test_deflated_sharpe_falls_with_more_trials():
 # ---------------------------------------------------------------- walk-forward
 def test_walk_forward_never_trains_on_the_days_it_trades(monkeypatch):
     dd = synthetic_daydata(70)
-    dd.X[:, :, 0] = np.arange(len(dd.days))[:, None]          # tag every row with its day index
+    dd.X[:, :, 0] = np.arange(len(dd.days))[:, None]  # tag every row with its day index
     seen = []
     real_fit = TR._fit
 
     def spy(model, X, R, C, cfg, epochs, opt=None, **kw):
         seen.append(int(X[:, :, 0].max()))
         return real_fit(model, X, R, C, cfg, 1, opt, **kw)
+
     monkeypatch.setattr(TR, "_fit", spy)
     cfg = TR.Config(train_days=30, test_days=7, epochs_first=1, epochs=1, restarts=2, hidden=[4])
     res = TR.walk_forward(dd, cfg, dd.days[0], dd.days[-1], verbose=False)
@@ -164,16 +176,28 @@ def test_ledger_needs_a_prediction_before_the_run(tmp_path):
         led.open_attempt({}, rc, None, {}, "r", {"text": "no number"}, "d", "human")
     aid = led.open_attempt({}, rc, None, {}, "r", {"sharpe": 0.1, "text": "t"}, "d", "human")
     assert led.attempts()[aid]["status"] == "running"
-    assert len(led.trials("evolve")) == 1                        # a run that never finishes still counts
+    assert len(led.trials("evolve")) == 1  # a run that never finishes still counts
 
 
 def test_memory_hides_held_out_results(tmp_path):
     led = Ledger(tmp_path / "l.jsonl")
     rc = led.add_root_cause("baseline")
-    aid = led.open_attempt({}, rc, None, {"arch": "linear"}, "r", {"sharpe": 0.1, "text": "t"}, "d", "claude")
-    obs = {"sharpe": 0.4, "sharpe_ci95": [0, 1], "net_usd": 100, "dsr": 0.5, "n_trials": 1, "shuffle_p": 0.2,
-           "contracts_per_day": 1, "max_dd_usd": -10, "by_year": {"2020": {"sharpe": 0.4, "net": 100}},
-           "daily_sr": 0.02, "last": "2026-12-11"}
+    aid = led.open_attempt(
+        {}, rc, None, {"arch": "linear"}, "r", {"sharpe": 0.1, "text": "t"}, "d", "claude"
+    )
+    obs = {
+        "sharpe": 0.4,
+        "sharpe_ci95": [0, 1],
+        "net_usd": 100,
+        "dsr": 0.5,
+        "n_trials": 1,
+        "shuffle_p": 0.2,
+        "contracts_per_day": 1,
+        "max_dd_usd": -10,
+        "by_year": {"2020": {"sharpe": 0.4, "net": 100}},
+        "daily_sr": 0.02,
+        "last": "2026-12-11",
+    }
     led.append({"event": "attempt_observed", "id": aid, "observed": obs})
     led.append({"event": "gate_observed", "id": aid, "observed": {**obs, "sharpe": -9.87}})
     led.append({"event": "lockbox_observed", "id": aid, "observed": {**obs, "sharpe": 7.65}})
@@ -205,17 +229,25 @@ def test_rescored_result_replaces_the_original(tmp_path):
     aid = led.open_attempt({}, rc, None, {}, "r", {"sharpe": 0.0, "text": "t"}, "d", "human")
     led.append({"event": "attempt_observed", "id": aid, "observed": {"sharpe": 0.6}})
     led.append({"event": "evaluator_change", "version": 2, "text": "same days for everyone"})
-    led.append({"event": "attempt_rescored", "id": aid, "observed": {"sharpe": 0.1, "evaluator": 2}})
+    led.append(
+        {"event": "attempt_rescored", "id": aid, "observed": {"sharpe": 0.1, "evaluator": 2}}
+    )
     assert led.attempts()[aid]["observed"]["sharpe"] == 0.1
-    assert len(led.trials("evolve")) == 1                       # rescoring is not a new trial
+    assert len(led.trials("evolve")) == 1  # rescoring is not a new trial
 
 
 def test_ensemble_averages_seeds_and_keeps_member_zero_reproducible():
     dd = synthetic_daydata(50)
     cfg = TR.Config(train_days=30, test_days=10, epochs_first=3, epochs=2, restarts=1, ensemble=3)
     res = TR.walk_forward(dd, cfg, dd.days[0], dd.days[-1], verbose=False, workers=1)
-    single = TR.walk_forward(dd, TR.Config(**{**cfg.to_dict(), "ensemble": 1}), dd.days[0], dd.days[-1],
-                             verbose=False, workers=1)
+    single = TR.walk_forward(
+        dd,
+        TR.Config(**{**cfg.to_dict(), "ensemble": 1}),
+        dd.days[0],
+        dd.days[-1],
+        verbose=False,
+        workers=1,
+    )
     assert res["member_deltas"].shape == (3, 20, D.T)
     np.testing.assert_allclose(res["delta"], res["member_deltas"].mean(axis=0))
     np.testing.assert_allclose(res["member_deltas"][0], single["delta"], atol=1e-6)
@@ -226,12 +258,13 @@ def test_ensemble_averages_seeds_and_keeps_member_zero_reproducible():
 def test_orb_features_do_not_look_ahead():
     price, open_px = synthetic_prices()
     rng = np.random.default_rng(3)
-    high = price + rng.uniform(0, 3, price.shape); low = price - rng.uniform(0, 3, price.shape)
+    high = price + rng.uniform(0, 3, price.shape)
+    low = price - rng.uniform(0, 3, price.shape)
     _, _, X, names, _ = D.build_features(price, open_px, high, low)
     d, t = 30, 120
     for arr in (price, high, low):
-        arr[d, t + 1:] += 400.0
-    high[d, t + 1:] += 50.0
+        arr[d, t + 1 :] += 400.0
+    high[d, t + 1 :] += 50.0
     _, _, X2, _, _ = D.build_features(price, open_px, high, low)
     idx = [names.index(n) for n in D.ORB_FEATURES]
     np.testing.assert_array_equal(X[d, : t + 1][:, idx], X2[d, : t + 1][:, idx])
@@ -239,17 +272,21 @@ def test_orb_features_do_not_look_ahead():
 
 def test_orb_position_follows_the_backtest_rules():
     T = D.T
-    high = np.full((1, T), 100.5); low = np.full((1, T), 99.5)
-    high[0, 3] = 101.0; low[0, 5] = 99.0                     # opening range 99.0 .. 101.0
-    high[0, 20] = 101.2                                      # first break up at bar 20: long at 101.0
-    high[0, 21:] = 101.3; low[0, 21:] = 100.9                # then trades above the stop (100.596)
-    high[0, 60] = 101.0 * 1.0061                             # target 1.5 x 0.4% above entry, hit at bar 60
+    high = np.full((1, T), 100.5)
+    low = np.full((1, T), 99.5)
+    high[0, 3] = 101.0
+    low[0, 5] = 99.0  # opening range 99.0 .. 101.0
+    high[0, 20] = 101.2  # first break up at bar 20: long at 101.0
+    high[0, 21:] = 101.3
+    low[0, 21:] = 100.9  # then trades above the stop (100.596)
+    high[0, 60] = 101.0 * 1.0061  # target 1.5 x 0.4% above entry, hit at bar 60
     orh, orl, side, pos = D.orb_state(high, low)
     assert orh[0, -1] == 101.0 and orl[0, -1] == 99.0
-    assert orh[0, 2] == 100.5                                # the range so far, not the final one
+    assert orh[0, 2] == 100.5  # the range so far, not the final one
     assert np.all(pos[0, :20] == 0) and np.all(pos[0, 20:60] == 1) and np.all(pos[0, 60:] == 0)
     assert np.all(side[0, 20:] == 1)
-    low2 = low.copy(); low2[0, 40] = 100.5                     # stop (100.596) first instead
+    low2 = low.copy()
+    low2[0, 40] = 100.5  # stop (100.596) first instead
     _, _, _, pos2 = D.orb_state(high, low2)
     assert np.all(pos2[0, 20:40] == 1) and np.all(pos2[0, 40:] == 0)
 
@@ -257,51 +294,62 @@ def test_orb_position_follows_the_backtest_rules():
 def test_base_features_exclude_orb_state_unless_asked():
     dd = synthetic_daydata(30)
     assert dd.subset_features().shape[2] == len(dd.feature_names) - len(D.ORB_FEATURES)
-    assert dd.subset_features(None, ["orb_pos"]).shape[2] == len(dd.feature_names) - len(D.ORB_FEATURES) + 1
+    assert (
+        dd.subset_features(None, ["orb_pos"]).shape[2]
+        == len(dd.feature_names) - len(D.ORB_FEATURES) + 1
+    )
 
 
 # ---------------------------------------------------------------- Engram and SADL adaptations
 def test_engram_indices_are_causal_and_hash_identical_ngrams_alike():
     rng = np.random.default_rng(5)
-    ret = rng.normal(0, 5, (6, D.T)); sig = np.full(6, 5.0)
+    ret = rng.normal(0, 5, (6, D.T))
+    sig = np.full(6, 5.0)
     idx = D.engram_indices(ret, sig, (2, 3), heads=2, table=64)
     assert idx.shape == (6, D.T, 4)
-    for s in range(4):                                      # each slot stays inside its own table
+    for s in range(4):  # each slot stays inside its own table
         assert idx[:, :, s].min() >= s * 64 and idx[:, :, s].max() < (s + 1) * 64
-    bumped = ret.copy(); bumped[2, 101:] *= -3
+    bumped = ret.copy()
+    bumped[2, 101:] *= -3
     idx2 = D.engram_indices(bumped, sig, (2, 3), heads=2, table=64)
     np.testing.assert_array_equal(idx[2, :101], idx2[2, :101])
-    ret2 = np.zeros((1, D.T)); ret2[0, 50:53] = [10, -10, 0]; ret2[0, 200:203] = [10, -10, 0]
+    ret2 = np.zeros((1, D.T))
+    ret2[0, 50:53] = [10, -10, 0]
+    ret2[0, 200:203] = [10, -10, 0]
     i3 = D.engram_indices(ret2, np.array([5.0]), (3,), heads=1, table=64)
-    assert i3[0, 52, 0] == i3[0, 202, 0]                     # same 3-gram, same row
-    assert i3[0, 0, 0] != i3[0, 10, 0]                       # padded start differs from a flat run
+    assert i3[0, 52, 0] == i3[0, 202, 0]  # same 3-gram, same row
+    assert i3[0, 0, 0] != i3[0, 10, 0]  # padded start differs from a flat run
 
 
 def test_engram_policy_starts_as_a_no_op_and_keeps_bptt_exact():
     torch.manual_seed(0)
-    X = torch.randn(2, 40, 6); idx = torch.randint(0, 3 * 16, (2, 40, 3))
+    X = torch.randn(2, 40, 6)
+    idx = torch.randint(0, 3 * 16, (2, 40, 3))
     idx = idx % 16 + torch.arange(3) * 16
     torch.manual_seed(1)
     plain = DirectPolicy(6, hidden=[4])
-    torch.manual_seed(1)                                      # same draws: the base layers match
+    torch.manual_seed(1)  # same draws: the base layers match
     with_mem = DirectPolicy(6, hidden=[4], engram=dict(n_slots=3, table=16, dim=2))
     with torch.no_grad():
-        plain.u.fill_(0.5); with_mem.u.fill_(0.5)
+        plain.u.fill_(0.5)
+        with_mem.u.fill_(0.5)
     np.testing.assert_allclose(plain.act(X).numpy(), with_mem.act(X, idx).numpy(), atol=1e-6)
     with torch.no_grad():
         with_mem.engram.v.weight.normal_()
-    np.testing.assert_allclose(with_mem.positions(X, 2, idx).detach().numpy(),
-                               with_mem.act(X, idx).numpy(), atol=1e-6)
+    np.testing.assert_allclose(
+        with_mem.positions(X, 2, idx).detach().numpy(), with_mem.act(X, idx).numpy(), atol=1e-6
+    )
 
 
 def test_effective_rank_and_sadl_penalty():
     from src.research.drl_mnq.model import effective_rank, sadl_penalty, shared_share
+
     torch.manual_seed(0)
     full = torch.randn(2000, 8)
     rank1 = torch.randn(2000, 1) @ torch.randn(1, 8)
     assert effective_rank(full).item() > 7.5
     assert effective_rank(rank1).item() < 1.1
-    assert sadl_penalty(full, demand=4.0).item() == 0.0     # supply meets demand: no constraint
+    assert sadl_penalty(full, demand=4.0).item() == 0.0  # supply meets demand: no constraint
     h = rank1.clone().requires_grad_(True)
     pen = sadl_penalty(h, demand=4.0)
     pen.backward()
@@ -310,17 +358,28 @@ def test_effective_rank_and_sadl_penalty():
 
 
 def test_old_configs_load_with_the_new_options_off():
-    old = {k: v for k, v in TR.Config().to_dict().items()
-           if not k.startswith(("engram", "sadl"))}
+    old = {k: v for k, v in TR.Config().to_dict().items() if not k.startswith(("engram", "sadl"))}
     cfg = TR.Config.from_dict(old)
     assert cfg.engram is False and cfg.sadl == 0.0
 
 
 def test_walk_forward_with_engram_and_sadl_runs_and_reports_collapse():
     dd = synthetic_daydata(45)
-    cfg = TR.Config(arch="mlp", hidden=[8], train_days=30, test_days=8, epochs_first=3, epochs=2,
-                    restarts=1, engram=True, engram_orders=[2], engram_heads=2, engram_table=16,
-                    sadl=0.5, sadl_rows=256)
+    cfg = TR.Config(
+        arch="mlp",
+        hidden=[8],
+        train_days=30,
+        test_days=8,
+        epochs_first=3,
+        epochs=2,
+        restarts=1,
+        engram=True,
+        engram_orders=[2],
+        engram_heads=2,
+        engram_table=16,
+        sadl=0.5,
+        sadl_rows=256,
+    )
     res = TR.walk_forward(dd, cfg, dd.days[0], dd.days[-1], verbose=False, workers=1)
     assert res["delta"].shape == (15, D.T) and np.all(res["delta"][:, -1] == 0)
     summ = TR.collapse_summary(res["collapse"])
@@ -329,6 +388,7 @@ def test_walk_forward_with_engram_and_sadl_runs_and_reports_collapse():
 
 def test_one_way_days_diagnostic():
     pos = np.zeros((3, 11))
-    pos[0, :-1] = 1                                          # long all session
-    pos[1, :5] = 1; pos[1, 5:-1] = -1                        # both sides
+    pos[0, :-1] = 1  # long all session
+    pos[1, :5] = 1
+    pos[1, 5:-1] = -1  # both sides
     assert E.one_way_days_pct(pos) == pytest.approx(33.3)

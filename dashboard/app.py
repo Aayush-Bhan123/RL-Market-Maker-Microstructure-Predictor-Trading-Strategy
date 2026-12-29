@@ -3,6 +3,7 @@ Dashboard for the order book simulator and the small quant modules.
 
     streamlit run dashboard/app.py
 """
+
 import sys
 from pathlib import Path
 
@@ -80,8 +81,10 @@ def order_book_page():
 
 def market_makers_page():
     st.header("Market makers")
-    st.write("Pick a strategy and run the command in a terminal, next to the interface "
-             f"(`{START_SERVER}`).")
+    st.write(
+        "Pick a strategy and run the command in a terminal, next to the interface "
+        f"(`{START_SERVER}`)."
+    )
     kinds = {
         "symmetric": "Quotes a fixed distance either side of the mid.",
         "inventory_skew": "Moves both quotes to work off its inventory.",
@@ -154,8 +157,10 @@ def pairs_page():
     st.caption("Two simulated price series, the second following the first with noise.")
     rng = np.random.default_rng(42)
     first = 100 + np.cumsum(rng.normal(0, 0.5, 252))
-    prices = pd.DataFrame({"A": first, "B": first + rng.normal(0, 0.2, 252)},
-                          index=pd.date_range("2023-01-01", periods=252))
+    prices = pd.DataFrame(
+        {"A": first, "B": first + rng.normal(0, 0.2, 252)},
+        index=pd.date_range("2023-01-01", periods=252),
+    )
     strategy = PairsTradingStrategy()
     found = strategy.find_cointegrated_pairs(prices)
     if not found:
@@ -169,9 +174,13 @@ def pairs_page():
     columns[2].metric("Half-life", f"{pair.half_life:.1f} days")
     columns[3].metric("Spread standard deviation", f"{pair.spread_std:.3f}")
 
-    zscores = [strategy.calculate_zscore(strategy.calculate_spread(p1, p2, pair), pair)
-               for p1, p2 in zip(prices[pair.symbol1], prices[pair.symbol2])]
-    figure = make_subplots(rows=2, cols=1, shared_xaxes=True, subplot_titles=("Prices", "Spread z-score"))
+    zscores = [
+        strategy.calculate_zscore(strategy.calculate_spread(p1, p2, pair), pair)
+        for p1, p2 in zip(prices[pair.symbol1], prices[pair.symbol2])
+    ]
+    figure = make_subplots(
+        rows=2, cols=1, shared_xaxes=True, subplot_titles=("Prices", "Spread z-score")
+    )
     for symbol in prices:
         figure.add_scatter(x=prices.index, y=prices[symbol], name=symbol, row=1, col=1)
     figure.add_scatter(x=prices.index, y=zscores, name="z-score", row=2, col=1)
@@ -189,8 +198,14 @@ def portfolio_page():
     returns, risks = [], []
     for i in range(count):
         left, right = st.columns(2)
-        returns.append(left.number_input(f"Asset {i + 1} expected return", value=0.06 + 0.02 * i, step=0.01))
-        risks.append(right.number_input(f"Asset {i + 1} volatility", value=0.10 + 0.05 * i, min_value=0.01, step=0.01))
+        returns.append(
+            left.number_input(f"Asset {i + 1} expected return", value=0.06 + 0.02 * i, step=0.01)
+        )
+        risks.append(
+            right.number_input(
+                f"Asset {i + 1} volatility", value=0.10 + 0.05 * i, min_value=0.01, step=0.01
+            )
+        )
 
     returns, risks = np.array(returns), np.array(risks)
     correlations = np.full((count, count), correlation) + (1 - correlation) * np.eye(count)
@@ -203,7 +218,10 @@ def portfolio_page():
     rows, figure = {}, go.Figure()
     for name, weights in portfolios.items():
         metrics = PortfolioOptimizer.calculate_portfolio_metrics(weights, returns, covariance)
-        rows[name] = {"Expected return": metrics["expected_return"], "Volatility": metrics["volatility"]}
+        rows[name] = {
+            "Expected return": metrics["expected_return"],
+            "Volatility": metrics["volatility"],
+        }
         figure.add_bar(x=[f"Asset {i + 1}" for i in range(count)], y=weights, name=name)
     st.dataframe(pd.DataFrame(rows).T.style.format("{:.1%}"), use_container_width=True)
     figure.update_layout(yaxis_tickformat=".0%", yaxis_title="Weight")

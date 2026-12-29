@@ -10,6 +10,7 @@ This is a *backtest* number. It is honest about being simulated: it does not
 hard-code a target Sharpe. Point real tick data (e.g. MES/MNQ/ZN trades+quotes
 in parquet) at `run_backtest` via the `yields` array to replace the simulator.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -80,7 +81,7 @@ def run_backtest(
     )
     rng = np.random.default_rng(seed + 1)
 
-    inventory_clips = 0            # signed number of clips held (1 clip ~ dv01_per_clip)
+    inventory_clips = 0  # signed number of clips held (1 clip ~ dv01_per_clip)
     cash = 0.0
     last_price = price_from_yield(coupon, yields[0], years_to_maturity)
     pnl_series = np.zeros(n)
@@ -135,11 +136,12 @@ def run_backtest(
 @dataclass
 class FuturesBacktestResult:
     """Result of a price-space MM backtest on real futures bars."""
+
     symbol: str
-    total_pnl: float          # dollars, net of costs
-    sharpe: float             # annualized on per-bar P&L
+    total_pnl: float  # dollars, net of costs
+    sharpe: float  # annualized on per-bar P&L
     n_fills: int
-    max_abs_inventory: int    # peak absolute contract position
+    max_abs_inventory: int  # peak absolute contract position
     bars: int
     pnl_series: np.ndarray = field(repr=False)
 
@@ -219,7 +221,9 @@ def run_price_backtest(
             cash += ask * point_value
             realized_costs += cost_dollars
             n_fills += 1
-        elif (not moved_up) and px <= bid and inventory < max_inventory and rng.random() < fill_prob:
+        elif (
+            (not moved_up) and px <= bid and inventory < max_inventory and rng.random() < fill_prob
+        ):
             inventory += 1
             cash -= bid * point_value
             realized_costs += cost_dollars

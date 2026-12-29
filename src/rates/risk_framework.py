@@ -15,6 +15,7 @@ Layer 4 is the one that distinguishes a real rates desk: 2s/5s/10s/30s risk is
 highly correlated, so summing standalone VaRs overstates diversification. We
 compute w' Σ w on the DV01 vector instead.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -28,9 +29,9 @@ from scipy import stats
 class RiskLimits:
     max_gross_notional: float = 50_000_000.0
     max_instrument_notional: float = 20_000_000.0
-    max_net_dv01: float = 25_000.0        # $ per 1bp
+    max_net_dv01: float = 25_000.0  # $ per 1bp
     max_gross_dv01: float = 60_000.0
-    var_limit_95: float = 250_000.0        # standalone parametric VaR ceiling
+    var_limit_95: float = 250_000.0  # standalone parametric VaR ceiling
     portfolio_var_limit_95: float = 300_000.0  # covariance VaR ceiling
     max_daily_loss: float = 500_000.0
 
@@ -38,9 +39,10 @@ class RiskLimits:
 @dataclass
 class BookLine:
     """One instrument's contribution to portfolio risk, keyed to a tenor bucket."""
+
     name: str
-    tenor_bucket: str        # e.g. "2y", "5y", "10y", "30y"
-    dv01: float              # signed $ DV01
+    tenor_bucket: str  # e.g. "2y", "5y", "10y", "30y"
+    dv01: float  # signed $ DV01
     notional: float
 
 
@@ -110,9 +112,12 @@ class RatesRiskFramework:
         variance = float(w @ cov_bp @ w)
         variance = max(variance, 0.0)
         z = stats.norm.ppf(0.95)
-        port_var = z * variance ** 0.5
+        port_var = z * variance**0.5
         if port_var > self.limits.portfolio_var_limit_95:
-            return False, f"L4 covar-VaR: {port_var:,.0f} > {self.limits.portfolio_var_limit_95:,.0f}"
+            return (
+                False,
+                f"L4 covar-VaR: {port_var:,.0f} > {self.limits.portfolio_var_limit_95:,.0f}",
+            )
         return True, None
 
     def _check_kill(self) -> Tuple[bool, Optional[str]]:
@@ -145,9 +150,7 @@ class RatesRiskFramework:
         return True, None
 
 
-def correlation_to_covariance(
-    vols_bp: np.ndarray, corr: np.ndarray
-) -> np.ndarray:
+def correlation_to_covariance(vols_bp: np.ndarray, corr: np.ndarray) -> np.ndarray:
     """Build a covariance matrix (bp^2) from per-tenor vols and a correlation matrix."""
     d = np.diag(vols_bp)
     return d @ corr @ d

@@ -1,4 +1,5 @@
 """The small quant modules: options, value at risk, portfolio weights and regimes."""
+
 import numpy as np
 import pytest
 
@@ -13,7 +14,9 @@ SPOT, STRIKE, YEARS, RATE, VOL = 105.0, 100.0, 0.25, 0.03, 0.22
 
 
 def test_put_call_parity():
-    call, put = (BlackScholes.price(SPOT, STRIKE, YEARS, RATE, VOL, kind) for kind in ("call", "put"))
+    call, put = (
+        BlackScholes.price(SPOT, STRIKE, YEARS, RATE, VOL, kind) for kind in ("call", "put")
+    )
     assert call - put == pytest.approx(SPOT - STRIKE * np.exp(-RATE * YEARS))
 
 
@@ -23,18 +26,28 @@ def test_greeks_match_finite_differences(kind):
         return BlackScholes.price(spot, STRIKE, years, rate, vol, kind)
 
     greeks, h = BlackScholes.all_greeks(SPOT, STRIKE, YEARS, RATE, VOL, kind), 1e-4
-    assert greeks["delta"] == pytest.approx((price(spot=SPOT + h) - price(spot=SPOT - h)) / (2 * h), rel=1e-5)
-    assert greeks["vega"] == pytest.approx((price(vol=VOL + h) - price(vol=VOL - h)) / (2 * h), rel=1e-5)
-    assert greeks["rho"] == pytest.approx((price(rate=RATE + h) - price(rate=RATE - h)) / (2 * h), rel=1e-5)
-    assert greeks["theta"] == pytest.approx(-(price(years=YEARS + h) - price(years=YEARS - h)) / (2 * h), rel=1e-5)
+    assert greeks["delta"] == pytest.approx(
+        (price(spot=SPOT + h) - price(spot=SPOT - h)) / (2 * h), rel=1e-5
+    )
+    assert greeks["vega"] == pytest.approx(
+        (price(vol=VOL + h) - price(vol=VOL - h)) / (2 * h), rel=1e-5
+    )
+    assert greeks["rho"] == pytest.approx(
+        (price(rate=RATE + h) - price(rate=RATE - h)) / (2 * h), rel=1e-5
+    )
+    assert greeks["theta"] == pytest.approx(
+        -(price(years=YEARS + h) - price(years=YEARS - h)) / (2 * h), rel=1e-5
+    )
     up, down = price(spot=SPOT + 0.01), price(spot=SPOT - 0.01)
-    assert greeks["gamma"] == pytest.approx((up - 2 * price() + down) / 0.01 ** 2, rel=1e-3)
+    assert greeks["gamma"] == pytest.approx((up - 2 * price() + down) / 0.01**2, rel=1e-3)
 
 
 @pytest.mark.parametrize("kind", ["call", "put"])
 def test_implied_volatility_recovers_the_volatility_that_priced_the_option(kind):
     price = BlackScholes.price(SPOT, STRIKE, YEARS, RATE, 0.37, kind)
-    implied = VolatilitySurface().calculate_implied_vol_from_price(price, SPOT, STRIKE, YEARS, RATE, kind)
+    implied = VolatilitySurface().calculate_implied_vol_from_price(
+        price, SPOT, STRIKE, YEARS, RATE, kind
+    )
     assert implied == pytest.approx(0.37, abs=1e-3)
 
 
@@ -58,13 +71,15 @@ def test_a_hedged_position_has_no_delta():
 
 
 def test_value_at_risk_and_expected_shortfall():
-    returns = np.arange(-50, 51) / 1000                      # -5.0% to +5.0% in steps of 0.1%
+    returns = np.arange(-50, 51) / 1000  # -5.0% to +5.0% in steps of 0.1%
     assert VaRCalculator.historical_var(returns, 0.95) == pytest.approx(0.045)
     assert CVaRCalculator.calculate(returns, 0.95) == pytest.approx(0.0475)
 
     normal = np.random.default_rng(0).normal(0, 0.01, 100_000)
     assert VaRCalculator.parametric_var(normal, 0.95) == pytest.approx(0.01645, rel=0.02)
-    assert VaRCalculator.monte_carlo_var(normal, 0.95, n_simulations=100_000) == pytest.approx(0.01645, rel=0.03)
+    assert VaRCalculator.monte_carlo_var(normal, 0.95, n_simulations=100_000) == pytest.approx(
+        0.01645, rel=0.03
+    )
 
 
 def test_risk_parity_gives_every_asset_the_same_share_of_the_risk():
@@ -72,7 +87,9 @@ def test_risk_parity_gives_every_asset_the_same_share_of_the_risk():
     weights = PortfolioOptimizer.risk_parity_optimize(covariance)
     shares = weights * (covariance @ weights) / (weights @ covariance @ weights)
     assert weights.sum() == pytest.approx(1)
-    assert shares == pytest.approx([1 / 3] * 3, abs=1e-4)     # it used to put nothing in the third asset
+    assert shares == pytest.approx(
+        [1 / 3] * 3, abs=1e-4
+    )  # it used to put nothing in the third asset
 
     uncorrelated = PortfolioOptimizer.risk_parity_optimize(np.diag([0.2, 0.1]) ** 2)
     assert uncorrelated == pytest.approx([1 / 3, 2 / 3], abs=1e-4)
@@ -80,8 +97,12 @@ def test_risk_parity_gives_every_asset_the_same_share_of_the_risk():
 
 def test_minimum_variance_and_mean_variance():
     covariance = np.diag([0.04, 0.01])
-    assert PortfolioOptimizer.min_variance_optimize(covariance) == pytest.approx([0.2, 0.8], abs=1e-3)
-    greedy = PortfolioOptimizer.mean_variance_optimize(np.array([0.1, 0.05]), covariance, risk_aversion=0.0)
+    assert PortfolioOptimizer.min_variance_optimize(covariance) == pytest.approx(
+        [0.2, 0.8], abs=1e-3
+    )
+    greedy = PortfolioOptimizer.mean_variance_optimize(
+        np.array([0.1, 0.05]), covariance, risk_aversion=0.0
+    )
     assert greedy == pytest.approx([1, 0], abs=1e-6)
 
 

@@ -2,6 +2,7 @@
 The other participants in the simulated market. The trading interface and the RL
 environment share it, so that a trained agent quotes in the market it was trained in.
 """
+
 from typing import List, Optional
 
 import numpy as np
@@ -25,7 +26,7 @@ class SimulatedMarket:
         fair_price: float = 100.0,
         volatility_ticks: float = 1.0,
         half_spread_ticks: int = 3,
-        order_probability: float = 0.3
+        order_probability: float = 0.3,
     ):
         self.book = book
         self.rng = rng
@@ -52,17 +53,22 @@ class SimulatedMarket:
         fills = []
         for level in range(BOOK_LEVELS):
             offset = (self.half_spread_ticks + level) * self.book.tick_size
-            for side, price in (("buy", self.fair_price - offset), ("sell", self.fair_price + offset)):
+            for side, price in (
+                ("buy", self.fair_price - offset),
+                ("sell", self.fair_price + offset),
+            ):
                 fills += self._send(f"{side}_{level}", side, LEVEL_SIZE, price)
         return fills
 
     def _send(self, name: str, side: str, size: int, price: Optional[float] = None) -> List[Fill]:
         """Names repeat from step to step: the book keeps one record per order id, forever"""
-        return self.book.add_order(Order(
-            order_id=f"MARKET_{name}",
-            client_id="MARKET",
-            side=side,
-            type="market" if price is None else "limit",
-            price=price,
-            size=size
-        ))
+        return self.book.add_order(
+            Order(
+                order_id=f"MARKET_{name}",
+                client_id="MARKET",
+                side=side,
+                type="market" if price is None else "limit",
+                price=price,
+                size=size,
+            )
+        )

@@ -1,4 +1,5 @@
 """Offline tests for the IBKR futures ORB runner (no TWS/Gateway needed)."""
+
 from __future__ import annotations
 
 import csv
@@ -29,7 +30,9 @@ from src.live.ibkr_futures import (  # noqa: E402
     round_to_tick,
 )
 
-_spec = importlib.util.spec_from_file_location("run_orb_live_paper", ROOT / "scripts" / "run_orb_live_paper.py")
+_spec = importlib.util.spec_from_file_location(
+    "run_orb_live_paper", ROOT / "scripts" / "run_orb_live_paper.py"
+)
 orb = importlib.util.module_from_spec(_spec)
 sys.modules["run_orb_live_paper"] = orb  # dataclasses look the module up while loading
 _spec.loader.exec_module(orb)
@@ -44,6 +47,7 @@ PREFIX = "ORB-MNQ-20261214"
 # Fakes
 # ---------------------------------------------------------------------------
 
+
 class FakeClock:
     def __init__(self, hh: int, mm: int, ss: int = 0, day: date = DAY):
         self.now = datetime(day.year, day.month, day.day, hh, mm, ss, tzinfo=ET)
@@ -55,8 +59,13 @@ class FakeClock:
         self.now = self.now.replace(hour=hh, minute=mm, second=ss)
 
 
-def make_bars(day: date = DAY, or_high: float = 21050.25, or_low: float = 20950.0,
-              or_count: int = 15, post: list = ()) -> pd.DataFrame:
+def make_bars(
+    day: date = DAY,
+    or_high: float = 21050.25,
+    or_low: float = 20950.0,
+    or_count: int = 15,
+    post: list = (),
+) -> pd.DataFrame:
     """Opening-range bars from 09:30 plus optional post-range bars [(hh, mm, high, low)]."""
     rows = []
     start = datetime(day.year, day.month, day.day, 9, 30, tzinfo=ET)
@@ -64,11 +73,27 @@ def make_bars(day: date = DAY, or_high: float = 21050.25, or_low: float = 20950.
     for i in range(or_count):
         hi = or_high if i == 3 else mid + 10
         lo = or_low if i == 7 else mid - 10
-        rows.append({"start": start + timedelta(minutes=i), "open": mid, "high": hi, "low": lo,
-                     "close": mid, "volume": 100.0})
+        rows.append(
+            {
+                "start": start + timedelta(minutes=i),
+                "open": mid,
+                "high": hi,
+                "low": lo,
+                "close": mid,
+                "volume": 100.0,
+            }
+        )
     for hh, mm, hi, lo in post:
-        rows.append({"start": datetime(day.year, day.month, day.day, hh, mm, tzinfo=ET),
-                     "open": mid, "high": hi, "low": lo, "close": mid, "volume": 100.0})
+        rows.append(
+            {
+                "start": datetime(day.year, day.month, day.day, hh, mm, tzinfo=ET),
+                "open": mid,
+                "high": hi,
+                "low": lo,
+                "close": mid,
+                "volume": 100.0,
+            }
+        )
     return pd.DataFrame(rows, columns=["start", "open", "high", "low", "close", "volume"])
 
 
@@ -92,7 +117,9 @@ class FakeClient:
         self.callbacks_enabled = True
         self.hidden: dict = {}  # order_id -> status IBKR really has, while the local view says Cancelled
         self.resyncs = 0
-        self.position_lag_reads = 0  # after a fill, this many position reads still show the old value
+        self.position_lag_reads = (
+            0  # after a fill, this many position reads still show the old value
+        )
         self.stale_reads_left = 0
         self.stale_pos = 0
 
@@ -138,8 +165,17 @@ class FakeClient:
     def _new(self, ref, action, order_type, qty, status, aux=0.0, lmt=0.0, parent=0):
         oid = self.next_id
         self.next_id += 1
-        view = OrderView(order_id=oid, ref=ref, action=action, order_type=order_type, qty=qty,
-                         status=status, aux_price=aux, lmt_price=lmt, parent_id=parent)
+        view = OrderView(
+            order_id=oid,
+            ref=ref,
+            action=action,
+            order_type=order_type,
+            qty=qty,
+            status=status,
+            aux_price=aux,
+            lmt_price=lmt,
+            parent_id=parent,
+        )
         self.orders[oid] = view
         return view
 
@@ -176,13 +212,25 @@ class FakeClient:
     def place_bracket(self, contract, action, qty, entry, stop, target, ref):
         exit_action = "SELL" if action == "BUY" else "BUY"
         parent = self._new(f"{ref}-ENTRY", action, "STP", qty, "PreSubmitted", aux=entry)
-        tp = self._new(f"{ref}-TARGET", exit_action, "LMT", qty, "PreSubmitted", lmt=target, parent=parent.order_id)
-        sl = self._new(f"{ref}-STOP", exit_action, "STP", qty, "PreSubmitted", aux=stop, parent=parent.order_id)
+        tp = self._new(
+            f"{ref}-TARGET",
+            exit_action,
+            "LMT",
+            qty,
+            "PreSubmitted",
+            lmt=target,
+            parent=parent.order_id,
+        )
+        sl = self._new(
+            f"{ref}-STOP", exit_action, "STP", qty, "PreSubmitted", aux=stop, parent=parent.order_id
+        )
         return [parent, tp, sl]
 
     def place_exit_oca(self, contract, exit_action, qty, stop, target, ref):
-        return [self._new(f"{ref}-STOP", exit_action, "STP", qty, "Submitted", aux=stop),
-                self._new(f"{ref}-TARGET", exit_action, "LMT", qty, "Submitted", lmt=target)]
+        return [
+            self._new(f"{ref}-STOP", exit_action, "STP", qty, "Submitted", aux=stop),
+            self._new(f"{ref}-TARGET", exit_action, "LMT", qty, "Submitted", lmt=target),
+        ]
 
     def market_order(self, contract, action, qty, ref):
         view = self._new(ref, action, "MKT", qty, "Submitted")
@@ -204,8 +252,15 @@ class FakeClient:
         if self.position_lag_reads:
             self.stale_pos, self.stale_reads_left = self.pos, self.position_lag_reads
         self.pos += int(o.qty) if o.action == "BUY" else -int(o.qty)
-        fill = FillView(ref=o.ref, action=o.action, qty=o.qty, price=price, time=self.clock(),
-                        commission=0.62, exec_id=f"E{self.next_exec}")
+        fill = FillView(
+            ref=o.ref,
+            action=o.action,
+            qty=o.qty,
+            price=price,
+            time=self.clock(),
+            commission=0.62,
+            exec_id=f"E{self.next_exec}",
+        )
         self.next_exec += 1
         self.fills.append(fill)
         if o.parent_id:  # bracket child: IBKR cancels its sibling
@@ -221,18 +276,30 @@ class FakeClient:
         return matches[0]
 
 
-NORMAL_SESSIONS = [(datetime(2026, 12, 14, 8, 30, tzinfo=CT), datetime(2026, 12, 14, 15, 0, tzinfo=CT))]
+NORMAL_SESSIONS = [
+    (datetime(2026, 12, 14, 8, 30, tzinfo=CT), datetime(2026, 12, 14, 15, 0, tzinfo=CT))
+]
 
 
 def make_runner(tmp_path, client, clock, sessions=NORMAL_SESSIONS, dry_run=False):
     params = orb.OrbParams()
     times = orb.build_session_times(clock().date(), sessions, params)
-    contract = SimpleNamespace(conId=770561201, localSymbol="MNQH7", symbol="MNQ",
-                               lastTradeDateOrContractMonth="20270319")
+    contract = SimpleNamespace(
+        conId=770561201, localSymbol="MNQH7", symbol="MNQ", lastTradeDateOrContractMonth="20270319"
+    )
     return orb.OrbRunner(
-        client, contract, times, params, tick=0.25, multiplier=2.0, clock=clock,
-        state_path=tmp_path / "state.json", session_dir=tmp_path,
-        trades_csv=tmp_path / "trades.csv", dry_run=dry_run, echo=False,
+        client,
+        contract,
+        times,
+        params,
+        tick=0.25,
+        multiplier=2.0,
+        clock=clock,
+        state_path=tmp_path / "state.json",
+        session_dir=tmp_path,
+        trades_csv=tmp_path / "trades.csv",
+        dry_run=dry_run,
+        echo=False,
     )
 
 
@@ -250,6 +317,7 @@ def events(tmp_path, kind="session"):
 # Pure helpers
 # ---------------------------------------------------------------------------
 
+
 def test_round_to_tick():
     assert round_to_tick(21050.25 * 0.996, 0.25) == 20966.0
     assert round_to_tick(20950.0 * 1.004, 0.25) == 21033.75
@@ -257,16 +325,22 @@ def test_round_to_tick():
 
 
 def test_parse_sessions_new_and_old_formats():
-    new = parse_ib_sessions("20261214:0830-20261214:1500;20261225:CLOSED;20261224:0830-20261224:1215", "US/Central")
-    assert [(s.astimezone(ET).strftime("%m-%d %H:%M"), e.astimezone(ET).strftime("%H:%M")) for s, e in new] == [
-        ("12-14 09:30", "16:00"), ("12-24 09:30", "13:15")]
+    new = parse_ib_sessions(
+        "20261214:0830-20261214:1500;20261225:CLOSED;20261224:0830-20261224:1215", "US/Central"
+    )
+    assert [
+        (s.astimezone(ET).strftime("%m-%d %H:%M"), e.astimezone(ET).strftime("%H:%M"))
+        for s, e in new
+    ] == [("12-14 09:30", "16:00"), ("12-24 09:30", "13:15")]
     old = parse_ib_sessions("20261214:0830-1500;20261215:CLOSED", "CST")
     assert len(old) == 1 and old[0][1].astimezone(ET).hour == 16
 
 
 def test_front_month_rolls_nine_days_before_expiry():
-    details = [SimpleNamespace(contract=SimpleNamespace(lastTradeDateOrContractMonth=d))
-               for d in ("20270618", "20261218", "20270319")]
+    details = [
+        SimpleNamespace(contract=SimpleNamespace(lastTradeDateOrContractMonth=d))
+        for d in ("20270618", "20261218", "20270319")
+    ]
     pick = lambda d: pick_front_month(details, d).contract.lastTradeDateOrContractMonth  # noqa: E731
     assert pick(date(2026, 12, 9)) == "20261218"
     assert pick(date(2026, 12, 10)) == "20270319"  # roll Thursday
@@ -290,6 +364,7 @@ def test_session_times_normal_early_close_and_holiday():
 # Runner behaviour
 # ---------------------------------------------------------------------------
 
+
 def test_places_both_brackets_at_0945_with_tick_rounded_prices(tmp_path):
     clock = FakeClock(9, 40)
     client = FakeClient(make_bars(), clock)
@@ -305,7 +380,9 @@ def test_places_both_brackets_at_0945_with_tick_rounded_prices(tmp_path):
     assert client.order("SHORT-ENTRY").aux_price == 20950.0
     assert client.order("SHORT-STOP").aux_price == 21033.75
     assert client.order("SHORT-TARGET").lmt_price == 20824.25
-    assert client.order("LONG-ENTRY").action == "BUY" and client.order("SHORT-ENTRY").action == "SELL"
+    assert (
+        client.order("LONG-ENTRY").action == "BUY" and client.order("SHORT-ENTRY").action == "SELL"
+    )
     saved = json.loads((tmp_path / "state.json").read_text())
     assert saved["status"] == "armed" and saved["range_high"] == 21050.25
 
@@ -351,7 +428,10 @@ def test_open_position_is_closed_at_1545(tmp_path):
     assert client.pos == 0 and runner.finished
     assert client.order("SHORT-STOP").status == "Cancelled"
     assert client.order("SHORT-TARGET").status == "Cancelled"
-    assert client.market_orders[0].ref == f"{PREFIX}-FLATTEN" and client.market_orders[0].action == "BUY"
+    assert (
+        client.market_orders[0].ref == f"{PREFIX}-FLATTEN"
+        and client.market_orders[0].action == "BUY"
+    )
     (row,) = csv_rows(tmp_path)
     assert row["exit_reason"] == "flatten"
     assert float(row["gross_usd"]) == pytest.approx((20949.75 - 20900.0) * 2)
@@ -373,7 +453,9 @@ def test_no_breakout_cancels_entries_at_1545(tmp_path):
 
 def test_late_start_after_breakout_skips_the_day(tmp_path):
     clock = FakeClock(10, 15)
-    bars = make_bars(post=[(9, 45, 21040.0, 20990.0), (9, 52, 21060.0, 21000.0), (10, 14, 21040.0, 21000.0)])
+    bars = make_bars(
+        post=[(9, 45, 21040.0, 20990.0), (9, 52, 21060.0, 21000.0), (10, 14, 21040.0, 21000.0)]
+    )
     client = FakeClient(bars, clock)
     runner = make_runner(tmp_path, client, clock)
     runner.startup()
@@ -427,7 +509,9 @@ def test_delayed_bars_skip_instead_of_trading_a_partial_range(tmp_path):
 
 def test_late_start_on_delayed_bars_skips_even_with_a_full_range(tmp_path):
     clock = FakeClock(10, 15)
-    client = FakeClient(make_bars(post=[(10, 4, 21040.0, 21000.0)]), clock)  # 10 min late, no break seen
+    client = FakeClient(
+        make_bars(post=[(10, 4, 21040.0, 21000.0)]), clock
+    )  # 10 min late, no break seen
     runner = make_runner(tmp_path, client, clock)
     runner.startup()
     runner.cycle()
@@ -535,8 +619,12 @@ def test_stop_shown_cancelled_only_locally_is_not_duplicated(tmp_path):
     clock.set(10, 0, 11)
     runner.cycle()
     assert stop.is_active
-    assert [o for o in client.orders.values() if o.ref == f"{PREFIX}-LONG-STOP"] == [stop]  # no second stop
-    assert "protection_resynced" in events(tmp_path) and "protection_replaced" not in events(tmp_path)
+    assert [o for o in client.orders.values() if o.ref == f"{PREFIX}-LONG-STOP"] == [
+        stop
+    ]  # no second stop
+    assert "protection_resynced" in events(tmp_path) and "protection_replaced" not in events(
+        tmp_path
+    )
 
 
 def test_end_of_day_cancels_orders_shown_cancelled_only_locally(tmp_path):
@@ -620,7 +708,9 @@ def test_lagging_position_report_after_the_stop_fills_places_no_new_exits(tmp_pa
         clock.set(10, 5, s)
         runner.cycle()
     assert not any(o.is_active for o in client.orders.values())
-    assert "protection_replaced" not in events(tmp_path) and "unprotected_position" not in events(tmp_path)
+    assert "protection_replaced" not in events(tmp_path) and "unprotected_position" not in events(
+        tmp_path
+    )
     client.stale_reads_left = 0  # the report catches up
     clock.set(10, 5, 30)
     runner.cycle()
@@ -688,6 +778,7 @@ def test_no_session_today_exits(tmp_path):
 # Client: paper-only guard, bar timestamps, order fields
 # ---------------------------------------------------------------------------
 
+
 class _Event:
     def __init__(self):
         self.handlers = []
@@ -702,8 +793,16 @@ class _Event:
 
 
 class FakeIB:
-    def __init__(self, accounts=("DU1234567",), refuse_ports=(), what_if_result=None,
-                 quote=None, mkt_error=None, account_values=(), data_type=1):
+    def __init__(
+        self,
+        accounts=("DU1234567",),
+        refuse_ports=(),
+        what_if_result=None,
+        quote=None,
+        mkt_error=None,
+        account_values=(),
+        data_type=1,
+    ):
         self.accounts = list(accounts)
         self.quote = quote
         self.mkt_error = mkt_error
@@ -739,6 +838,7 @@ class FakeIB:
     async def _open_orders(self):
         if self.open_orders_delay:
             import asyncio
+
             await asyncio.sleep(self.open_orders_delay)
         return []
 
@@ -753,7 +853,9 @@ class FakeIB:
 
     def reqMktData(self, contract, *args):
         nan = float("nan")
-        ticker = SimpleNamespace(bid=nan, ask=nan, last=nan, close=nan, marketDataType=self.data_type)
+        ticker = SimpleNamespace(
+            bid=nan, ask=nan, last=nan, close=nan, marketDataType=self.data_type
+        )
         if self.quote is not None:
             ticker.last = self.quote
         if self.mkt_error is not None:
@@ -777,15 +879,21 @@ class FakeIB:
 
     def placeOrder(self, contract, order):
         self.placed.append(order)
-        return SimpleNamespace(order=order, orderStatus=SimpleNamespace(status="PreSubmitted", filled=0.0,
-                                                                          avgFillPrice=0.0),
-                               contract=contract)
+        return SimpleNamespace(
+            order=order,
+            orderStatus=SimpleNamespace(status="PreSubmitted", filled=0.0, avgFillPrice=0.0),
+            contract=contract,
+        )
 
     def reqHistoricalData(self, contract, **kwargs):
         assert kwargs["formatDate"] == 2
         utc = datetime(2026, 12, 14, 14, 30, tzinfo=timezone.utc)
-        return [SimpleNamespace(date=utc + timedelta(minutes=i), open=1.0, high=2.0, low=0.5, close=1.5,
-                                volume=10.0) for i in range(3)]
+        return [
+            SimpleNamespace(
+                date=utc + timedelta(minutes=i), open=1.0, high=2.0, low=0.5, close=1.5, volume=10.0
+            )
+            for i in range(3)
+        ]
 
 
 def test_client_refuses_live_accounts_and_ports():
@@ -811,12 +919,29 @@ def test_bars_are_converted_to_eastern_time():
 def test_bracket_order_fields():
     ib = FakeIB()
     client = IBKRFuturesClient(IBKRConfig(), ib=ib)
-    client.place_bracket(SimpleNamespace(conId=1), "BUY", 1, 21050.25, 20966.0, 21176.5, f"{PREFIX}-LONG")
+    client.place_bracket(
+        SimpleNamespace(conId=1), "BUY", 1, 21050.25, 20966.0, 21176.5, f"{PREFIX}-LONG"
+    )
     parent, target, stop = ib.placed
-    assert (parent.orderType, parent.auxPrice, parent.tif, parent.transmit) == ("STP", 21050.25, "DAY", False)
+    assert (parent.orderType, parent.auxPrice, parent.tif, parent.transmit) == (
+        "STP",
+        21050.25,
+        "DAY",
+        False,
+    )
     assert parent.orderRef == f"{PREFIX}-LONG-ENTRY"
-    assert (target.orderType, target.action, target.lmtPrice, target.parentId) == ("LMT", "SELL", 21176.5, parent.orderId)
-    assert (stop.orderType, stop.action, stop.auxPrice, stop.parentId) == ("STP", "SELL", 20966.0, parent.orderId)
+    assert (target.orderType, target.action, target.lmtPrice, target.parentId) == (
+        "LMT",
+        "SELL",
+        21176.5,
+        parent.orderId,
+    )
+    assert (stop.orderType, stop.action, stop.auxPrice, stop.parentId) == (
+        "STP",
+        "SELL",
+        20966.0,
+        parent.orderId,
+    )
     assert target.transmit is False and stop.transmit is True
     assert stop.tif == target.tif == "GTC" and stop.outsideRth and target.outsideRth
     assert not parent.ocaGroup  # the runner, not an OCA group, cancels the other side
@@ -838,9 +963,14 @@ def test_what_if_reports_refusal_and_margin():
     state = SimpleNamespace(initMarginChange="2615.5", maintMarginChange="2378.0", commission=0.62)
     ib = FakeIB(what_if_result=state)
     ok = IBKRFuturesClient(IBKRConfig(), ib=ib)
-    assert ok.what_if(SimpleNamespace(conId=1)) == {"init_margin": 2615.5, "maint_margin": 2378.0,
-                                                     "commission": 0.62}
-    assert ib.what_if_order.tif == "DAY"  # blank TIF draws notice 10349, which ends the request empty
+    assert ok.what_if(SimpleNamespace(conId=1)) == {
+        "init_margin": 2615.5,
+        "maint_margin": 2378.0,
+        "commission": 0.62,
+    }
+    assert (
+        ib.what_if_order.tif == "DAY"
+    )  # blank TIF draws notice 10349, which ends the request empty
 
 
 def test_resync_orders_times_out_instead_of_hanging():
@@ -885,10 +1015,11 @@ def test_connect_with_retry_waits_for_tws_and_never_retries_live():
     assert Live.calls == 1
 
 
-
 def test_net_liquidation_is_reported_in_the_base_currency():
-    values = [SimpleNamespace(tag="NetLiquidationByCurrency", currency="BASE", value="1000000.00"),
-              SimpleNamespace(tag="NetLiquidation", currency="CAD", value="1000000.00")]
+    values = [
+        SimpleNamespace(tag="NetLiquidationByCurrency", currency="BASE", value="1000000.00"),
+        SimpleNamespace(tag="NetLiquidation", currency="CAD", value="1000000.00"),
+    ]
     client = IBKRFuturesClient(IBKRConfig(), ib=FakeIB(account_values=values))
     assert client.net_liquidation() == (1_000_000.0, "CAD")
     assert IBKRFuturesClient(IBKRConfig(), ib=FakeIB()).net_liquidation() is None
@@ -897,18 +1028,36 @@ def test_net_liquidation_is_reported_in_the_base_currency():
 def test_realtime_data_status():
     contract = SimpleNamespace(conId=1)
     refused = FakeIB(mkt_error=(354, "Requested market data is not subscribed."))
-    ok, detail = IBKRFuturesClient(IBKRConfig(), ib=refused).realtime_data_status(contract, wait_s=0.05)
+    ok, detail = IBKRFuturesClient(IBKRConfig(), ib=refused).realtime_data_status(
+        contract, wait_s=0.05
+    )
     assert ok is False and "354" in detail and refused.market_data_type == 1
     live = FakeIB(quote=21000.25)
-    assert IBKRFuturesClient(IBKRConfig(), ib=live).realtime_data_status(contract, wait_s=0.05)[0] is True
+    assert (
+        IBKRFuturesClient(IBKRConfig(), ib=live).realtime_data_status(contract, wait_s=0.05)[0]
+        is True
+    )
     quiet = FakeIB()
-    assert IBKRFuturesClient(IBKRConfig(), ib=quiet).realtime_data_status(contract, wait_s=0.05)[0] is None
+    assert (
+        IBKRFuturesClient(IBKRConfig(), ib=quiet).realtime_data_status(contract, wait_s=0.05)[0]
+        is None
+    )
     # Seen on a paper account with no CME subscription: a 2186 warning, then delayed quotes.
-    fallback = FakeIB(quote=21000.25, data_type=3,
-                      mkt_error=(2186, "Requested real-time market data requires additional subscription "
-                                       "for API. You elected to receive delayed market data instead."))
-    ok, detail = IBKRFuturesClient(IBKRConfig(), ib=fallback).realtime_data_status(contract, wait_s=0.05)
+    fallback = FakeIB(
+        quote=21000.25,
+        data_type=3,
+        mkt_error=(
+            2186,
+            "Requested real-time market data requires additional subscription "
+            "for API. You elected to receive delayed market data instead.",
+        ),
+    )
+    ok, detail = IBKRFuturesClient(IBKRConfig(), ib=fallback).realtime_data_status(
+        contract, wait_s=0.05
+    )
     assert ok is False and "2186" in detail
     delayed = FakeIB(quote=21000.25, data_type=3)
-    ok, detail = IBKRFuturesClient(IBKRConfig(), ib=delayed).realtime_data_status(contract, wait_s=0.05)
+    ok, detail = IBKRFuturesClient(IBKRConfig(), ib=delayed).realtime_data_status(
+        contract, wait_s=0.05
+    )
     assert ok is False and "delayed" in detail

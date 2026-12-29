@@ -14,6 +14,7 @@ Action (continuous):
 Reward:
   realized pnl - inventory risk penalty - adverse selection penalty
 """
+
 from __future__ import annotations
 
 from collections import deque
@@ -157,7 +158,9 @@ class MicrostructureDatasetMMEnv(gym.Env):
         obs = np.concatenate([feats.astype(np.float32), inv, path_arr], axis=0)
         return obs.astype(np.float32)
 
-    def reset(self, seed: Optional[int] = None, options: Optional[Dict] = None) -> Tuple[np.ndarray, Dict]:
+    def reset(
+        self, seed: Optional[int] = None, options: Optional[Dict] = None
+    ) -> Tuple[np.ndarray, Dict]:
         super().reset(seed=seed)
         if seed is not None:
             self.rng = np.random.default_rng(seed)
@@ -245,7 +248,7 @@ class MicrostructureDatasetMMEnv(gym.Env):
         equity_next = self._cash + self._inventory * next_mid
         delta_equity = equity_next - equity_prev
 
-        inv_cost = self.inv_penalty * (self._inventory ** 2)
+        inv_cost = self.inv_penalty * (self._inventory**2)
         adv_cost = self.adverse_penalty * adverse
         reward = delta_equity - inv_cost - adv_cost
 

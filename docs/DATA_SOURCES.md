@@ -32,7 +32,7 @@ The platform currently uses **synthetic (simulated) market data** for developmen
     "spread": 0.06,
     "bids": [[100.30, 10], [100.29, 10], ...],
     "asks": [[100.36, 10], [100.37, 10], ...],
-    "timestamp": 1234567890.123
+    "timestamp": 1234567890.123,
 }
 ```
 
@@ -165,12 +165,14 @@ data = ticker.history(period="1d", interval="1m")
 # Convert to tick format
 ticks = []
 for idx, row in data.iterrows():
-    ticks.append({
-        "timestamp": idx.timestamp(),
-        "price": row["Close"],
-        "size": 100,  # Default size
-        "side": "buy" if row["Close"] > row["Open"] else "sell"
-    })
+    ticks.append(
+        {
+            "timestamp": idx.timestamp(),
+            "price": row["Close"],
+            "size": 100,  # Default size
+            "side": "buy" if row["Close"] > row["Open"] else "sell",
+        }
+    )
 ```
 
 ## Current Data Characteristics

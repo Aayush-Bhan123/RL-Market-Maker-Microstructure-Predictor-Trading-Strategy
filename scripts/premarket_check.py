@@ -7,6 +7,7 @@ problem shows a macOS notification; it never stops the autorun or changes anythi
 
     python3 scripts/premarket_check.py [--no-tests] [--no-notify]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -42,11 +43,19 @@ def account_checks(client, base_url: str, today: date, pairs_file: Path = None) 
     try:
         acc = client.get_account()
         ok = str(acc.get("status", "")).upper() == "ACTIVE" and not acc.get("trading_blocked")
-        out.append(_result("Alpaca account reachable and can trade", ok,
-                           f"equity ${float(acc.get('equity', 0)):,.2f}"
-                           if ok else f"status {acc.get('status')}, blocked {acc.get('trading_blocked')}"))
+        out.append(
+            _result(
+                "Alpaca account reachable and can trade",
+                ok,
+                f"equity ${float(acc.get('equity', 0)):,.2f}"
+                if ok
+                else f"status {acc.get('status')}, blocked {acc.get('trading_blocked')}",
+            )
+        )
     except Exception as exc:
-        out.append(_result("Alpaca account reachable and can trade", False, f"{type(exc).__name__}: {exc}"))
+        out.append(
+            _result("Alpaca account reachable and can trade", False, f"{type(exc).__name__}: {exc}")
+        )
         return out
     try:
         data = json.loads((pairs_file or PAIRS_FILE).read_text())
@@ -62,18 +71,22 @@ def previous_session_check(client, today: date, log_dir: Path = None) -> dict:
     """The last trading day before today must have logged session_end."""
     name = "Yesterday's session finished"
     try:
-        rows = client.get_calendar((today - timedelta(days=10)).isoformat(),
-                                   (today - timedelta(days=1)).isoformat())
+        rows = client.get_calendar(
+            (today - timedelta(days=10)).isoformat(), (today - timedelta(days=1)).isoformat()
+        )
         prev = max(str(r["date"])[:10] for r in rows)
     except Exception as exc:
         return _result(name, None, f"no calendar: {exc}")
     path = (log_dir or LOG_DIR) / f"session_{prev}.jsonl"
     ended = path.exists() and any('"event": "session_end"' in ln for ln in path.open())
-    return _result(name, ended, prev if ended else f"no session_end for {prev}: it stopped early or never ran")
+    return _result(
+        name, ended, prev if ended else f"no session_end for {prev}: it stopped early or never ran"
+    )
 
 
-def machine_checks(run=subprocess.run, repo: Path = None, tests: bool = True,
-                   trading: bool = True) -> list:
+def machine_checks(
+    run=subprocess.run, repo: Path = None, tests: bool = True, trading: bool = True
+) -> list:
     repo = repo or REPO
     out = []
 
@@ -82,22 +95,30 @@ def machine_checks(run=subprocess.run, repo: Path = None, tests: bool = True,
 
     branch = output(["git", "branch", "--show-current"], timeout=30).stdout.strip()
     out.append(_result("Running the main branch", branch == "main", branch))
-    dirty = output(["git", "status", "--porcelain", "--", "src", "scripts", "tests"],
-                   timeout=30).stdout.split("\n")
+    dirty = output(
+        ["git", "status", "--porcelain", "--", "src", "scripts", "tests"], timeout=30
+    ).stdout.split("\n")
     dirty = [ln[3:] for ln in dirty if ln.strip()]
     out.append(_result("No uncommitted code", not dirty, ", ".join(dirty[:5])))
     try:
         power = output(["pmset", "-g", "batt"], timeout=20).stdout
         on_ac = "AC Power" in power
-        out.append(_result("Mac plugged in", on_ac if trading else None,
-                           "" if on_ac else "on battery: plug it in; a closed lid puts it to sleep"))
+        out.append(
+            _result(
+                "Mac plugged in",
+                on_ac if trading else None,
+                "" if on_ac else "on battery: plug it in; a closed lid puts it to sleep",
+            )
+        )
     except Exception as exc:
         out.append(_result("Mac plugged in", None, f"could not check: {exc}"))
     free = shutil.disk_usage(repo).free / 1e9
     out.append(_result("Disk space", free >= MIN_FREE_GB, f"{free:.0f} GB free"))
     if tests:
         # A clean environment: the tests use fakes and must never see real credentials.
-        env = {k: os.environ[k] for k in ("HOME", "USER", "PATH", "TMPDIR", "LANG") if k in os.environ}
+        env = {
+            k: os.environ[k] for k in ("HOME", "USER", "PATH", "TMPDIR", "LANG") if k in os.environ
+        }
         try:
             proc = output([sys.executable, "-m", "pytest", "-q", "tests"], env=env, timeout=300)
             last = (proc.stdout.strip().splitlines() or ["no output"])[-1]
@@ -152,8 +173,10 @@ def main() -> int:
     (OUT_DIR / f"premarket_{today.isoformat()}.json").write_text(json.dumps(results, indent=1))
     failed = [r for r in results if r["ok"] is False]
     if failed and not args.no_notify:
-        notify("Trading bot: check before the open",
-               "; ".join(f"{r['name']} ({r['detail']})" if r["detail"] else r["name"] for r in failed))
+        notify(
+            "Trading bot: check before the open",
+            "; ".join(f"{r['name']} ({r['detail']})" if r["detail"] else r["name"] for r in failed),
+        )
     return 1 if failed else 0
 
 

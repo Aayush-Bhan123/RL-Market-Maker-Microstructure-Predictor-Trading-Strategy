@@ -8,6 +8,7 @@ End-to-end demo of the rates desk stack:
 
 Run:  python -m scripts.rates_demo     (from repo root, venv active)
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -47,12 +48,12 @@ def demo_ctd() -> None:
     curve = RepoCurve()
     repo = curve.rate(60)
     ranked = rank_basket(future, repo_rate=repo, days_to_delivery=60)
-    print(f"repo (60d): {repo*100:.3f}%   futures: {future.price}")
+    print(f"repo (60d): {repo * 100:.3f}%   futures: {future.price}")
     print(f"{'bond':<16}{'CF':>8}{'gross':>10}{'net':>10}{'impl repo':>12}")
     for r in ranked:
         print(
             f"{r.bond.name:<16}{r.conversion_factor:>8.4f}"
-            f"{r.gross_basis:>10.4f}{r.net_basis:>10.4f}{r.implied_repo*100:>11.3f}%"
+            f"{r.gross_basis:>10.4f}{r.net_basis:>10.4f}{r.implied_repo * 100:>11.3f}%"
         )
     print(f"--> CTD: {ranked[0].bond.name}  (highest implied repo)")
     return future, repo
@@ -65,8 +66,9 @@ def demo_hedge(future, repo) -> None:
     report = build_hedge([swap], future, repo_rate=repo, days_to_delivery=60)
     print(f"book DV01:            ${report.book_dv01:,.0f} / bp")
     print(f"TY DV01 / contract:  ${report.future_dv01_per_contract:,.2f} / bp")
-    print(f"hedge:               {report.rounded_contracts} contracts "
-          f"(raw {report.contracts:,.1f})")
+    print(
+        f"hedge:               {report.rounded_contracts} contracts (raw {report.contracts:,.1f})"
+    )
     print(f"residual DV01:       ${report.residual_dv01:,.0f} / bp")
 
 
@@ -75,12 +77,11 @@ def demo_quote() -> None:
     engine = BayesianFairValue(coupon=0.04, years_to_maturity=9.5, prior_yield=0.0425)
     for obs in (0.0430, 0.0428, 0.0426):
         engine.update(obs)
-    flat = engine.quote(half_spread_bp=0.75, inventory_dv01=0.0,
-                        inventory_skew_bp_per_dv01=2e-4)
-    long_ = engine.quote(half_spread_bp=0.75, inventory_dv01=15_000.0,
-                        inventory_skew_bp_per_dv01=2e-4)
-    print(f"fair yield: {engine.state.mean_yield*100:.4f}%  "
-          f"fair price: {flat.fair_price}")
+    flat = engine.quote(half_spread_bp=0.75, inventory_dv01=0.0, inventory_skew_bp_per_dv01=2e-4)
+    long_ = engine.quote(
+        half_spread_bp=0.75, inventory_dv01=15_000.0, inventory_skew_bp_per_dv01=2e-4
+    )
+    print(f"fair yield: {engine.state.mean_yield * 100:.4f}%  fair price: {flat.fair_price}")
     print(f"flat inv :  bid {flat.bid_price}  ask {flat.ask_price}  skew {flat.skew_bp:+.2f}bp")
     print(f"long inv :  bid {long_.bid_price}  ask {long_.ask_price}  skew {long_.skew_bp:+.2f}bp")
     print("   (long duration -> quotes skewed down to shed risk)")
@@ -89,20 +90,24 @@ def demo_quote() -> None:
 def demo_risk() -> None:
     section("4. Five-layer risk gate")
     buckets = ["2y", "5y", "10y", "30y"]
-    vols = np.array([3.0, 4.5, 6.0, 7.5])          # daily bp vol per tenor
-    corr = np.array([
-        [1.00, 0.92, 0.85, 0.78],
-        [0.92, 1.00, 0.95, 0.88],
-        [0.85, 0.95, 1.00, 0.94],
-        [0.78, 0.88, 0.94, 1.00],
-    ])
+    vols = np.array([3.0, 4.5, 6.0, 7.5])  # daily bp vol per tenor
+    corr = np.array(
+        [
+            [1.00, 0.92, 0.85, 0.78],
+            [0.92, 1.00, 0.95, 0.88],
+            [0.85, 0.95, 1.00, 0.94],
+            [0.78, 0.88, 0.94, 1.00],
+        ]
+    )
     cov = correlation_to_covariance(vols, corr)
 
     # Desk-scale limits so the balanced book passes and breaches are illustrative.
-    rf = RatesRiskFramework(RiskLimits(
-        max_gross_notional=500_000_000,
-        max_instrument_notional=200_000_000,
-    ))
+    rf = RatesRiskFramework(
+        RiskLimits(
+            max_gross_notional=500_000_000,
+            max_instrument_notional=200_000_000,
+        )
+    )
     book = [
         BookLine("10y swap", "10y", dv01=18_000, notional=100_000_000),
         BookLine("TY hedge", "10y", dv01=-8_000, notional=40_000_000),

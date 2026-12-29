@@ -4,6 +4,7 @@ On Dec 21 GM was closed for profit and shorted again in the same cycle, on the s
 
 Fake broker and clock; the state file is redirected to tmp, so no live state is touched.
 """
+
 import importlib.util
 import json
 import sys
@@ -36,7 +37,9 @@ class Broker:
         self.prices, self.positions, self.orders = list(prices), {}, []
 
     def get_calendar(self, start, end):
-        return [{"date": d, "open": "09:30", "close": "16:00"} for d in ("2026-12-28", "2026-12-29")]
+        return [
+            {"date": d, "open": "09:30", "close": "16:00"} for d in ("2026-12-28", "2026-12-29")
+        ]
 
     def get_clock(self):
         return {"is_open": True}
@@ -45,7 +48,7 @@ class Broker:
         return [{"symbol": s, "qty": str(q)} for s, q in self.positions.items() if q]
 
     def fetch_recent_bars(self, symbol, limit, timeframe):
-        return pd.DataFrame({"close": [85.0, 85.09, 86.0]})      # previous close 85.09
+        return pd.DataFrame({"close": [85.0, 85.09, 86.0]})  # previous close 85.09
 
     def fetch_latest_trade(self, symbol):
         price = self.prices.pop(0) if len(self.prices) > 1 else self.prices[0]
@@ -91,31 +94,41 @@ def test_a_symbol_closed_for_profit_is_not_faded_again_the_same_day(gf, monkeypa
     # entry at 89.52; exit check 87.18 (take profit); then the scan sees 89.46 again
     broker = Broker([89.52, 87.18, 89.46])
     _run(gf, monkeypatch, broker, cycles=3)
-    assert broker.orders == [("GM", "sell", 2), ("GM", "buy", 2)]    # before: a third, "sell"
+    assert broker.orders == [("GM", "sell", 2), ("GM", "buy", 2)]  # before: a third, "sell"
     state = json.load(open(gf.STATE_PATH))
-    assert state["trades"] == [] and state["traded_today"] == {"date": "2026-12-28", "symbols": ["GM"]}
+    assert state["trades"] == [] and state["traded_today"] == {
+        "date": "2026-12-28",
+        "symbols": ["GM"],
+    }
 
-    gf.clock.t = datetime(2026, 12, 29, 9, 31, tzinfo=mh.ET)          # next day: a new gap counts
+    gf.clock.t = datetime(2026, 12, 29, 9, 31, tzinfo=mh.ET)  # next day: a new gap counts
     _run(gf, monkeypatch, broker, cycles=1)
     assert broker.orders[-1] == ("GM", "sell", 2) and len(broker.orders) == 3
 
 
 def _seed_state(gf, entry_date):
-    trade = gf.GapTrade(symbol="GM", side="short", qty=2, entry_date=entry_date,
-                        entry_time=f"{entry_date}T14:31:00+00:00", entry_price=89.52,
-                        gap_pct=0.052, prev_close=85.09)
+    trade = gf.GapTrade(
+        symbol="GM",
+        side="short",
+        qty=2,
+        entry_date=entry_date,
+        entry_time=f"{entry_date}T14:31:00+00:00",
+        entry_price=89.52,
+        gap_pct=0.052,
+        prev_close=85.09,
+    )
     gf._save_state([trade], set())
 
 
 def test_a_position_flattened_last_evening_can_be_faded_again(gf, monkeypatch):
-    _seed_state(gf, "2026-12-24")                                    # sleeve flatten closed it
+    _seed_state(gf, "2026-12-24")  # sleeve flatten closed it
     broker = Broker([89.46])
     _run(gf, monkeypatch, broker, cycles=1)
     assert broker.orders == [("GM", "sell", 2)]
 
 
 def test_a_position_closed_elsewhere_today_is_not_reopened(gf, monkeypatch):
-    _seed_state(gf, "2026-12-28")                                    # entered today, then flattened
+    _seed_state(gf, "2026-12-28")  # entered today, then flattened
     broker = Broker([89.46])
     _run(gf, monkeypatch, broker, cycles=2)
     assert broker.orders == []

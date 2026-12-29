@@ -25,6 +25,7 @@ Usage:
     python3 scripts/scan_universe.py --top 12 --pvalue 0.15
     python3 scripts/scan_universe.py --dry-run             # score only, no write
 """
+
 from __future__ import annotations
 
 import argparse
@@ -67,7 +68,7 @@ UNIVERSE = [
     ("TLT", "IEF"), ("IEF", "SHY"), ("LQD", "HYG"), ("AGG", "BND"),
     # --- Broad / sector ETFs ---
     ("SPY", "QQQ"), ("XLK", "QQQ"), ("XLF", "KRE"), ("GLD", "SLV"), ("XLY", "XLP"),
-]
+]  # fmt: skip
 
 # Half-life "sweet spot" in trading days: fast enough to recycle capital, slow
 # enough that we are not just trading microstructure noise.
@@ -77,7 +78,7 @@ HALF_LIFE_MAX = 40.0
 # Live sizing (monday_session -> AlpacaPairsPaperBot): $250 per leg, no leg above $500.
 LEG_NOTIONAL = 250.0
 MAX_LEG_NOTIONAL = 500.0
-MAX_HEDGE_ERROR = 0.30   # whole-share hedge may be at most 30% off the hedge ratio
+MAX_HEDGE_ERROR = 0.30  # whole-share hedge may be at most 30% off the hedge ratio
 
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "..", "config", "selected_pairs.json")
 
@@ -127,7 +128,7 @@ def _price_frame(bars1, bars2, sym1, sym2):
 def _avg_dollar_volume(bars):
     if bars is None or "close" not in bars or "volume" not in bars:
         return 0.0
-    dv = (bars["close"].astype(float) * bars["volume"].astype(float))
+    dv = bars["close"].astype(float) * bars["volume"].astype(float)
     return float(dv.mean()) if len(dv) else 0.0
 
 
@@ -165,22 +166,26 @@ def scan(client: AlpacaRestClient, lookback: int, pvalue_gate: float):
             continue
         p = found[0]
         liquidity = min(_avg_dollar_volume(bars1), _avg_dollar_volume(bars2))
-        rows.append({
-            "symbol1": sym1,
-            "symbol2": sym2,
-            "pvalue": float(p.cointegration_pvalue),
-            "half_life": float(p.half_life),
-            "hedge_ratio": float(p.hedge_ratio),
-            "spread_mean": float(p.spread_mean),
-            "spread_std": float(p.spread_std),
-            "avg_dollar_volume": liquidity,
-            "n_bars": int(len(frame)),
-            "price1": float(frame[sym1].iloc[-1]),
-            "price2": float(frame[sym2].iloc[-1]),
-        })
+        rows.append(
+            {
+                "symbol1": sym1,
+                "symbol2": sym2,
+                "pvalue": float(p.cointegration_pvalue),
+                "half_life": float(p.half_life),
+                "hedge_ratio": float(p.hedge_ratio),
+                "spread_mean": float(p.spread_mean),
+                "spread_std": float(p.spread_std),
+                "avg_dollar_volume": liquidity,
+                "n_bars": int(len(frame)),
+                "price1": float(frame[sym1].iloc[-1]),
+                "price2": float(frame[sym2].iloc[-1]),
+            }
+        )
         flag = "PASS" if p.cointegration_pvalue <= pvalue_gate else "    "
-        print(f"  [{i:>2}/{len(UNIVERSE)}] {sym1}/{sym2}: p={p.cointegration_pvalue:.4f} "
-              f"hl={p.half_life:6.1f}d $vol={liquidity/1e6:8.1f}M  {flag}")
+        print(
+            f"  [{i:>2}/{len(UNIVERSE)}] {sym1}/{sym2}: p={p.cointegration_pvalue:.4f} "
+            f"hl={p.half_life:6.1f}d $vol={liquidity / 1e6:8.1f}M  {flag}"
+        )
 
     return rows
 
@@ -194,8 +199,8 @@ def rank(rows, pvalue_gate: float, top: int):
     # Rank-normalize each component across the eligible set (0..1, higher better).
     pv = np.array([r["pvalue"] for r in eligible])
     lv = np.array([r["avg_dollar_volume"] for r in eligible])
-    p_rank = _percentile_rank(-pv)            # lower p-value -> higher rank
-    l_rank = _percentile_rank(lv)             # higher liquidity -> higher rank
+    p_rank = _percentile_rank(-pv)  # lower p-value -> higher rank
+    l_rank = _percentile_rank(lv)  # higher liquidity -> higher rank
 
     for idx, r in enumerate(eligible):
         h_score = _half_life_score(r["half_life"])
@@ -208,8 +213,13 @@ def rank(rows, pvalue_gate: float, top: int):
     return selected
 
 
-def live_quantities(price1: float, price2: float, hedge_ratio: float,
-                    leg_notional: float = LEG_NOTIONAL, max_leg_notional: float = MAX_LEG_NOTIONAL):
+def live_quantities(
+    price1: float,
+    price2: float,
+    hedge_ratio: float,
+    leg_notional: float = LEG_NOTIONAL,
+    max_leg_notional: float = MAX_LEG_NOTIONAL,
+):
     """Shares the live bot would trade at baseline size, after its per-leg cap; (0, 0) if blocked.
 
     Mirrors AlpacaPairsPaperBot._target_quantities and _cap_leg_notional (a test keeps them equal).
@@ -226,28 +236,40 @@ def live_quantities(price1: float, price2: float, hedge_ratio: float,
     return 0, 0
 
 
-def untradeable_reason(row, leg_notional: float = LEG_NOTIONAL,
-                       max_leg_notional: float = MAX_LEG_NOTIONAL,
-                       max_hedge_error: float = MAX_HEDGE_ERROR):
+def untradeable_reason(
+    row,
+    leg_notional: float = LEG_NOTIONAL,
+    max_leg_notional: float = MAX_LEG_NOTIONAL,
+    max_hedge_error: float = MAX_HEDGE_ERROR,
+):
     """Why the live bot could not trade this pair sensibly, or None if it can."""
     if row["half_life"] < HALF_LIFE_MIN:
-        return (f"reverts in {row['half_life']:.1f} days, under {HALF_LIFE_MIN:.0f}: noise "
-                f"(e.g. AGG/BND hold the same bonds), and costs exceed the move")
+        return (
+            f"reverts in {row['half_life']:.1f} days, under {HALF_LIFE_MIN:.0f}: noise "
+            f"(e.g. AGG/BND hold the same bonds), and costs exceed the move"
+        )
     beta = row["hedge_ratio"]
     if beta <= 0:
         return f"hedge ratio {beta:+.3f} (the bot blocks entries when it is not positive)"
     q1, q2 = live_quantities(row["price1"], row["price2"], beta, leg_notional, max_leg_notional)
     if q1 == 0:
-        return (f"one share does not fit the ${max_leg_notional:.0f} leg cap "
-                f"({row['symbol1']} ${row['price1']:.0f}, {row['symbol2']} ${row['price2']:.0f})")
+        return (
+            f"one share does not fit the ${max_leg_notional:.0f} leg cap "
+            f"({row['symbol1']} ${row['price1']:.0f}, {row['symbol2']} ${row['price2']:.0f})"
+        )
     error = abs(q2 / q1 - beta) / beta
     if error > max_hedge_error:
         return f"whole-share hedge {q1}:{q2} is {error:.0%} off the hedge ratio {beta:.3f}"
     return None
 
 
-def select(ranked, top: int, leg_notional: float = LEG_NOTIONAL,
-           max_leg_notional: float = MAX_LEG_NOTIONAL, max_hedge_error: float = MAX_HEDGE_ERROR):
+def select(
+    ranked,
+    top: int,
+    leg_notional: float = LEG_NOTIONAL,
+    max_leg_notional: float = MAX_LEG_NOTIONAL,
+    max_hedge_error: float = MAX_HEDGE_ERROR,
+):
     """Best-scoring tradeable pairs, at most one pair per stock. Returns (selected, rejected)."""
     selected, rejected, owner = [], [], {}
     for r in ranked:
@@ -263,8 +285,9 @@ def select(ranked, top: int, leg_notional: float = LEG_NOTIONAL,
             continue
         pair = f"{r['symbol1']}/{r['symbol2']}"
         owner[r["symbol1"]] = owner[r["symbol2"]] = pair
-        r["qty1"], r["qty2"] = live_quantities(r["price1"], r["price2"], r["hedge_ratio"],
-                                               leg_notional, max_leg_notional)
+        r["qty1"], r["qty2"] = live_quantities(
+            r["price1"], r["price2"], r["hedge_ratio"], leg_notional, max_leg_notional
+        )
         selected.append(r)
     for rank_i, r in enumerate(selected, 1):
         r["rank"] = rank_i
@@ -314,20 +337,44 @@ def write_config(selected, lookback, pvalue_gate, scanned):
 def main():
     load_env()
     parser = argparse.ArgumentParser(description="Weekend universe cointegration scan")
-    parser.add_argument("--lookback", type=int, default=252,
-                        help="Daily bars per leg for cointegration (default 252)")
-    parser.add_argument("--pvalue", type=float, default=0.20,
-                        help="Cointegration p-value gate for selection (default 0.20)")
-    parser.add_argument("--top", type=int, default=10,
-                        help="Number of pairs to select (default 10)")
-    parser.add_argument("--dry-run", action="store_true",
-                        help="Score and print only; do not write selected_pairs.json")
-    parser.add_argument("--leg-notional", type=float, default=LEG_NOTIONAL,
-                        help="Live per-leg target in $ (default 250, as in monday_session)")
-    parser.add_argument("--max-leg-notional", type=float, default=MAX_LEG_NOTIONAL,
-                        help="Live per-leg cap in $ (default 500)")
-    parser.add_argument("--max-hedge-error", type=float, default=MAX_HEDGE_ERROR,
-                        help="Largest whole-share hedge error accepted (default 0.30)")
+    parser.add_argument(
+        "--lookback",
+        type=int,
+        default=252,
+        help="Daily bars per leg for cointegration (default 252)",
+    )
+    parser.add_argument(
+        "--pvalue",
+        type=float,
+        default=0.20,
+        help="Cointegration p-value gate for selection (default 0.20)",
+    )
+    parser.add_argument(
+        "--top", type=int, default=10, help="Number of pairs to select (default 10)"
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Score and print only; do not write selected_pairs.json",
+    )
+    parser.add_argument(
+        "--leg-notional",
+        type=float,
+        default=LEG_NOTIONAL,
+        help="Live per-leg target in $ (default 250, as in monday_session)",
+    )
+    parser.add_argument(
+        "--max-leg-notional",
+        type=float,
+        default=MAX_LEG_NOTIONAL,
+        help="Live per-leg cap in $ (default 500)",
+    )
+    parser.add_argument(
+        "--max-hedge-error",
+        type=float,
+        default=MAX_HEDGE_ERROR,
+        help="Largest whole-share hedge error accepted (default 0.30)",
+    )
     args = parser.parse_args()
 
     cfg = AlpacaConfig(
@@ -347,23 +394,30 @@ def main():
     t0 = time.time()
     rows = scan(client, args.lookback, args.pvalue)
     ranked = rank(rows, args.pvalue, len(rows))
-    selected, rejected = select(ranked, args.top, args.leg_notional,
-                                args.max_leg_notional, args.max_hedge_error)
+    selected, rejected = select(
+        ranked, args.top, args.leg_notional, args.max_leg_notional, args.max_hedge_error
+    )
     elapsed = time.time() - t0
 
     print("\n" + "=" * 70)
     n_pass = sum(1 for r in rows if r["pvalue"] <= args.pvalue)
-    print(f"  Scanned {len(rows)} pairs, {n_pass} cleared the gate, {len(rejected)} untradeable, "
-          f"selected {len(selected)} in {elapsed:.0f}s")
+    print(
+        f"  Scanned {len(rows)} pairs, {n_pass} cleared the gate, {len(rejected)} untradeable, "
+        f"selected {len(selected)} in {elapsed:.0f}s"
+    )
     print("=" * 70)
     if selected:
-        print(f"  {'#':>2}  {'PAIR':<14} {'p-value':>8} {'half-life':>10} {'hedge':>7} {'shares':>8} "
-              f"{'$vol(M)':>9} {'score':>7}")
+        print(
+            f"  {'#':>2}  {'PAIR':<14} {'p-value':>8} {'half-life':>10} {'hedge':>7} {'shares':>8} "
+            f"{'$vol(M)':>9} {'score':>7}"
+        )
         for r in selected:
-            print(f"  {r['rank']:>2}  {r['symbol1'] + '/' + r['symbol2']:<14} "
-                  f"{r['pvalue']:>8.4f} {r['half_life']:>9.1f}d {r['hedge_ratio']:>7.3f} "
-                  f"{str(r['qty1']) + ':' + str(r['qty2']):>8} {r['avg_dollar_volume']/1e6:>8.1f}M "
-                  f"{r['score']:>7.3f}")
+            print(
+                f"  {r['rank']:>2}  {r['symbol1'] + '/' + r['symbol2']:<14} "
+                f"{r['pvalue']:>8.4f} {r['half_life']:>9.1f}d {r['hedge_ratio']:>7.3f} "
+                f"{str(r['qty1']) + ':' + str(r['qty2']):>8} {r['avg_dollar_volume'] / 1e6:>8.1f}M "
+                f"{r['score']:>7.3f}"
+            )
     else:
         print("  No tradeable pair cleared the cointegration gate — keeping previous selection.")
     for r in rejected:

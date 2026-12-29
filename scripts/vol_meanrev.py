@@ -16,6 +16,7 @@ Quick start
     python3 scripts/vol_meanrev.py --dry-run
     python3 scripts/vol_meanrev.py --notional 300
 """
+
 from __future__ import annotations
 
 import argparse
@@ -34,7 +35,9 @@ SYMBOL = "VXX"
 
 
 # ----------------------------------------------------------------- helpers
-def vxx_signal(client: AlpacaRestClient, lookback: int) -> Tuple[Optional[float], Optional[float], Optional[float]]:
+def vxx_signal(
+    client: AlpacaRestClient, lookback: int
+) -> Tuple[Optional[float], Optional[float], Optional[float]]:
     """Return (current_price, ma_lookback, spike_pct). spike_pct = (price - ma) / ma."""
     try:
         bars = client.fetch_recent_bars(SYMBOL, limit=lookback + 5, timeframe="1Day")
@@ -45,7 +48,7 @@ def vxx_signal(client: AlpacaRestClient, lookback: int) -> Tuple[Optional[float]
         return None, None, None
     closes = bars["close"].astype(float).values
     # 20-day MA EXCLUDING today's bar (avoid lookahead — use prior 20 sessions).
-    ma = float(closes[-lookback - 1:-1].mean())
+    ma = float(closes[-lookback - 1 : -1].mean())
     # Prefer live mid-quote when market is open; otherwise use last close.
     q = client.fetch_latest_quote(SYMBOL)
     if q and q["bid"] > 0 and q["ask"] > 0:
@@ -79,7 +82,9 @@ def manage(
         print("VXX: insufficient data, skipping.")
         return
 
-    print(f"VXX: ${current:.2f} | 20d MA ${ma:.2f} | spike {spike*100:+.1f}% (signal at +{spike_pct*100:.0f}%)")
+    print(
+        f"VXX: ${current:.2f} | 20d MA ${ma:.2f} | spike {spike * 100:+.1f}% (signal at +{spike_pct * 100:.0f}%)"
+    )
 
     pos = get_vxx_position(client)
     if pos and int(float(pos["qty"])) < 0:
@@ -88,12 +93,14 @@ def manage(
         entry_price = float(pos.get("avg_entry_price") or 0)
         upl = float(pos.get("unrealized_pl") or 0)
         adverse = (current - entry_price) / entry_price if entry_price else 0.0
-        print(f"  SHORT held: qty={qty_held} entry=${entry_price:.2f} upl=${upl:+.2f} "
-              f"adverse_move={adverse*100:+.2f}%")
+        print(
+            f"  SHORT held: qty={qty_held} entry=${entry_price:.2f} upl=${upl:+.2f} "
+            f"adverse_move={adverse * 100:+.2f}%"
+        )
 
         # Stop loss: VXX rose ≥ stop_loss_pct from entry
         if adverse >= stop_loss_pct:
-            print(f"  STOP-LOSS: VXX up {adverse*100:.1f}% from entry — COVERING")
+            print(f"  STOP-LOSS: VXX up {adverse * 100:.1f}% from entry — COVERING")
             _cover(client, qty_held, dry_run, tag="vol-stop")
             return
         # Target: VXX back to or below 20-day MA
@@ -108,19 +115,23 @@ def manage(
     # No position — check entry signal
     if spike >= spike_pct:
         qty = max(1, int(notional / current))
-        print(f"  ENTRY signal: SHORTING VXX qty={qty} @ ~${current:.2f} (~${qty*current:,.0f} gross)")
+        print(
+            f"  ENTRY signal: SHORTING VXX qty={qty} @ ~${current:.2f} (~${qty * current:,.0f} gross)"
+        )
         if dry_run:
             print("    DRY RUN: order not sent")
             return
         try:
             client.submit_order(
-                SYMBOL, "sell", qty,
+                SYMBOL,
+                "sell",
+                qty,
                 client_order_id=f"vol-entry-{int(_time.time())}",
             )
         except Exception as exc:
             print(f"    ! short order failed: {exc}")
     else:
-        print(f"  NO SIGNAL — VXX is {spike*100:+.1f}% from MA, need >+{spike_pct*100:.0f}%")
+        print(f"  NO SIGNAL — VXX is {spike * 100:+.1f}% from MA, need >+{spike_pct * 100:.0f}%")
 
 
 def _cover(client: AlpacaRestClient, qty: int, dry_run: bool, tag: str) -> None:
@@ -129,7 +140,9 @@ def _cover(client: AlpacaRestClient, qty: int, dry_run: bool, tag: str) -> None:
         return
     try:
         client.submit_order(
-            SYMBOL, "buy", qty,
+            SYMBOL,
+            "buy",
+            qty,
             client_order_id=f"{tag}-{int(_time.time())}",
         )
     except Exception as exc:
@@ -140,16 +153,32 @@ def _cover(client: AlpacaRestClient, qty: int, dry_run: bool, tag: str) -> None:
 def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="VXX mean-reversion vol-selling")
     p.add_argument("--notional", type=float, default=300.0, help="$ short notional (default 300)")
-    p.add_argument("--spike-pct", type=float, default=0.30,
-                   help="VXX must be this fraction above its 20d MA to enter (default 0.30 = 30%%)")
-    p.add_argument("--stop-loss-pct", type=float, default=0.10,
-                   help="Cover if VXX rises this fraction from entry (default 0.10 = 10%%)")
-    p.add_argument("--max-hold-days", type=int, default=10,
-                   help="Force-cover after this many days (currently advisory, manual cover via cron)")
+    p.add_argument(
+        "--spike-pct",
+        type=float,
+        default=0.30,
+        help="VXX must be this fraction above its 20d MA to enter (default 0.30 = 30%%)",
+    )
+    p.add_argument(
+        "--stop-loss-pct",
+        type=float,
+        default=0.10,
+        help="Cover if VXX rises this fraction from entry (default 0.10 = 10%%)",
+    )
+    p.add_argument(
+        "--max-hold-days",
+        type=int,
+        default=10,
+        help="Force-cover after this many days (currently advisory, manual cover via cron)",
+    )
     p.add_argument("--dry-run", action="store_true", help="Print plan, don't submit orders")
     p.add_argument("--no-wait", action="store_true", help="Skip market-open check")
-    p.add_argument("--open-delay", type=float, default=60.0,
-                   help="If started before the open, wait until this many seconds after it (default 60)")
+    p.add_argument(
+        "--open-delay",
+        type=float,
+        default=60.0,
+        help="If started before the open, wait until this many seconds after it (default 60)",
+    )
     return p.parse_args()
 
 
@@ -171,10 +200,14 @@ def main() -> int:
         print("Market closed today; vol_meanrev needs a live VXX quote. Exiting.")
         return 0
 
-    print(f"VXX vol-meanrev @ {datetime.now(timezone.utc).astimezone().strftime('%Y-%m-%d %H:%M:%S')}: "
-          f"notional=${args.notional} spike>={args.spike_pct*100:.0f}% "
-          f"stop_loss={args.stop_loss_pct*100:.0f}% dry_run={args.dry_run}")
-    manage(client, args.notional, args.spike_pct, args.stop_loss_pct, args.max_hold_days, args.dry_run)
+    print(
+        f"VXX vol-meanrev @ {datetime.now(timezone.utc).astimezone().strftime('%Y-%m-%d %H:%M:%S')}: "
+        f"notional=${args.notional} spike>={args.spike_pct * 100:.0f}% "
+        f"stop_loss={args.stop_loss_pct * 100:.0f}% dry_run={args.dry_run}"
+    )
+    manage(
+        client, args.notional, args.spike_pct, args.stop_loss_pct, args.max_hold_days, args.dry_run
+    )
     return 0
 
 

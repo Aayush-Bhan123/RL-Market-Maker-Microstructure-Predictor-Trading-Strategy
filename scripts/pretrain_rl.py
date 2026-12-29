@@ -12,6 +12,7 @@ Usage:
     python3 scripts/pretrain_rl.py --pairs NVDA/AMD,JPM/BAC --timesteps 50000
     python3 scripts/pretrain_rl.py --timeframe 5Min --intraday-days 30
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,9 +31,16 @@ from src.live.rl_signal import train_rl_signal_model, save_rl_model
 from src.analysis.pairs_trading import SPREAD_CONVENTION
 
 DEFAULT_PAIRS = [
-    ("JPM", "BAC"), ("GS", "MS"), ("NVDA", "AMD"), ("AMZN", "MSFT"),
-    ("XLE", "XOP"), ("JNJ", "PFE"), ("TLT", "IEF"), ("KO", "PEP"),
-    ("WMT", "TGT"), ("XOM", "CVX"),
+    ("JPM", "BAC"),
+    ("GS", "MS"),
+    ("NVDA", "AMD"),
+    ("AMZN", "MSFT"),
+    ("XLE", "XOP"),
+    ("JNJ", "PFE"),
+    ("TLT", "IEF"),
+    ("KO", "PEP"),
+    ("WMT", "TGT"),
+    ("XOM", "CVX"),
 ]
 
 
@@ -100,31 +108,51 @@ def fetch_intraday_training_data(client, symbol1, symbol2, timeframe, intraday_l
 def main():
     load_env()
     parser = argparse.ArgumentParser(description="Pre-train RL signal models")
-    parser.add_argument("--pairs", type=str, default=None,
-                        help="Comma-separated pairs (default: all 10)")
-    parser.add_argument("--timesteps", type=int, default=50_000,
-                        help="PPO training timesteps per pair (default 50000)")
-    parser.add_argument("--lookback", type=int, default=252,
-                        help="Daily bars for cointegration check (default 252)")
-    parser.add_argument("--coint-pvalue", type=float, default=0.20,
-                        help="Cointegration p-value gate (default 0.20)")
-    parser.add_argument("--timeframe", type=str, default="1Day",
-                        choices=["1Day", "1Min", "5Min", "15Min", "30Min", "1Hour"],
-                        help="Bar timeframe for RL training (default 1Day)")
-    parser.add_argument("--intraday-days", type=int, default=30,
-                        help="Days of intraday history for RL training (default 30)")
-    parser.add_argument("--multi-timeframe", action="store_true",
-                        help="Train TWO models per pair: a daily direction model "
-                             "and an intraday timing model (prop-desk signal layering)")
-    parser.add_argument("--intraday-timeframe", type=str, default="15Min",
-                        choices=["1Min", "5Min", "15Min", "30Min", "1Hour"],
-                        help="Timeframe for the intraday timing model in --multi-timeframe (default 15Min)")
+    parser.add_argument(
+        "--pairs", type=str, default=None, help="Comma-separated pairs (default: all 10)"
+    )
+    parser.add_argument(
+        "--timesteps",
+        type=int,
+        default=50_000,
+        help="PPO training timesteps per pair (default 50000)",
+    )
+    parser.add_argument(
+        "--lookback", type=int, default=252, help="Daily bars for cointegration check (default 252)"
+    )
+    parser.add_argument(
+        "--coint-pvalue", type=float, default=0.20, help="Cointegration p-value gate (default 0.20)"
+    )
+    parser.add_argument(
+        "--timeframe",
+        type=str,
+        default="1Day",
+        choices=["1Day", "1Min", "5Min", "15Min", "30Min", "1Hour"],
+        help="Bar timeframe for RL training (default 1Day)",
+    )
+    parser.add_argument(
+        "--intraday-days",
+        type=int,
+        default=30,
+        help="Days of intraday history for RL training (default 30)",
+    )
+    parser.add_argument(
+        "--multi-timeframe",
+        action="store_true",
+        help="Train TWO models per pair: a daily direction model "
+        "and an intraday timing model (prop-desk signal layering)",
+    )
+    parser.add_argument(
+        "--intraday-timeframe",
+        type=str,
+        default="15Min",
+        choices=["1Min", "5Min", "15Min", "30Min", "1Hour"],
+        help="Timeframe for the intraday timing model in --multi-timeframe (default 15Min)",
+    )
     args = parser.parse_args()
     # ~78 5-min bars/trading day (390min / 5). Other timeframes scaled proportionally.
     is_intraday = args.timeframe != "1Day"
-    intraday_limit = (
-        args.intraday_days * BARS_PER_DAY.get(args.timeframe, 78) if is_intraday else 0
-    )
+    intraday_limit = args.intraday_days * BARS_PER_DAY.get(args.timeframe, 78) if is_intraday else 0
 
     if args.pairs:
         pairs = parse_pairs(args.pairs)
@@ -154,7 +182,9 @@ def main():
         print(f"  Mode: MULTI-TIMEFRAME (daily direction + {args.intraday_timeframe} timing)")
         print(f"  Intraday window: {args.intraday_days}d ~= {intra_n} bars")
     elif is_intraday:
-        print(f"  Training timeframe: {args.timeframe} ({args.intraday_days}d ~= {intraday_limit} bars)")
+        print(
+            f"  Training timeframe: {args.timeframe} ({args.intraday_days}d ~= {intraday_limit} bars)"
+        )
     else:
         print(f"  Training timeframe: 1Day")
     print("=" * 64)
@@ -175,7 +205,7 @@ def main():
             )
             # Same gate as the live session: the last `lookback` completed daily bars.
             full = bot._load_price_frame(extra_bars=1)
-            frame = full.iloc[-args.lookback:]
+            frame = full.iloc[-args.lookback :]
             pair = bot._build_pair(full)
             if pair is None:
                 print(f"  [SKIP] {pair_key}: not cointegrated (p > {args.coint_pvalue})")
@@ -188,9 +218,11 @@ def main():
             # ---- Multi-timeframe: train a daily DIRECTION model + an intraday TIMING model ----
             if args.multi_timeframe:
                 base_meta = {
-                    "symbol1": symbol1, "symbol2": symbol2,
+                    "symbol1": symbol1,
+                    "symbol2": symbol2,
                     "hedge_ratio": pair.hedge_ratio,
-                    "spread_mean": pair.spread_mean, "spread_std": pair.spread_std,
+                    "spread_mean": pair.spread_mean,
+                    "spread_std": pair.spread_std,
                     "n_bars": int(len(prices1)),
                     "coint_pvalue": pair.cointegration_pvalue,
                     "half_life": pair.half_life,
@@ -201,16 +233,27 @@ def main():
 
                 # 1) Daily direction model
                 t0 = time.time()
-                print(f"  [TRAIN] {pair_key} daily-direction: {len(prices1)} 1Day bars ...", flush=True)
+                print(
+                    f"  [TRAIN] {pair_key} daily-direction: {len(prices1)} 1Day bars ...",
+                    flush=True,
+                )
                 daily_model = train_rl_signal_model(
-                    prices1=prices1, prices2=prices2,
+                    prices1=prices1,
+                    prices2=prices2,
                     hedge_ratio=pair.hedge_ratio,
-                    spread_mean=pair.spread_mean, spread_std=pair.spread_std,
+                    spread_mean=pair.spread_mean,
+                    spread_std=pair.spread_std,
                     timesteps=args.timesteps,
                 )
-                save_rl_model(daily_model, pair_key, slot="daily",
-                              meta={**base_meta, "timeframe": "1Day", "role": "direction"})
-                print(f"          daily done in {time.time()-t0:.1f}s -> models/rl/{pair_key}.daily.zip")
+                save_rl_model(
+                    daily_model,
+                    pair_key,
+                    slot="daily",
+                    meta={**base_meta, "timeframe": "1Day", "role": "direction"},
+                )
+                print(
+                    f"          daily done in {time.time() - t0:.1f}s -> models/rl/{pair_key}.daily.zip"
+                )
 
                 # 2) Intraday timing model
                 tf = args.intraday_timeframe
@@ -219,25 +262,39 @@ def main():
                     client, symbol1, symbol2, tf, intra_limit, pair.hedge_ratio
                 )
                 if data is None:
-                    print(f"  [WARN] {pair_key}: insufficient {tf} bars for timing model; "
-                          f"daily-only (multi-tf will fall back to single model)")
+                    print(
+                        f"  [WARN] {pair_key}: insufficient {tf} bars for timing model; "
+                        f"daily-only (multi-tf will fall back to single model)"
+                    )
                     trained += 1
                     continue
                 p1i, p2i, mi, si, ni = data
                 t0 = time.time()
                 print(f"  [TRAIN] {pair_key} intraday-timing: {ni} {tf} bars ...", flush=True)
                 intra_model = train_rl_signal_model(
-                    prices1=p1i, prices2=p2i,
+                    prices1=p1i,
+                    prices2=p2i,
                     hedge_ratio=pair.hedge_ratio,
-                    spread_mean=mi, spread_std=si,
+                    spread_mean=mi,
+                    spread_std=si,
                     timesteps=args.timesteps,
                 )
-                save_rl_model(intra_model, pair_key, slot="intraday", meta={
-                    **base_meta, "timeframe": tf, "role": "timing",
-                    "intraday_spread_mean": mi, "intraday_spread_std": si,
-                    "intraday_bars": ni,
-                })
-                print(f"          intraday done in {time.time()-t0:.1f}s -> models/rl/{pair_key}.intraday.zip ({tf})")
+                save_rl_model(
+                    intra_model,
+                    pair_key,
+                    slot="intraday",
+                    meta={
+                        **base_meta,
+                        "timeframe": tf,
+                        "role": "timing",
+                        "intraday_spread_mean": mi,
+                        "intraday_spread_std": si,
+                        "intraday_bars": ni,
+                    },
+                )
+                print(
+                    f"          intraday done in {time.time() - t0:.1f}s -> models/rl/{pair_key}.intraday.zip ({tf})"
+                )
                 trained += 1
                 continue
 
@@ -249,13 +306,27 @@ def main():
             tf_label = "1Day"
             if is_intraday:
                 try:
-                    f1 = client.fetch_recent_bars(symbol1, limit=intraday_limit, timeframe=args.timeframe)
-                    f2 = client.fetch_recent_bars(symbol2, limit=intraday_limit, timeframe=args.timeframe)
-                    df1 = f1[["timestamp", "close"]].rename(columns={"close": symbol1}).set_index("timestamp")
-                    df2 = f2[["timestamp", "close"]].rename(columns={"close": symbol2}).set_index("timestamp")
+                    f1 = client.fetch_recent_bars(
+                        symbol1, limit=intraday_limit, timeframe=args.timeframe
+                    )
+                    f2 = client.fetch_recent_bars(
+                        symbol2, limit=intraday_limit, timeframe=args.timeframe
+                    )
+                    df1 = (
+                        f1[["timestamp", "close"]]
+                        .rename(columns={"close": symbol1})
+                        .set_index("timestamp")
+                    )
+                    df2 = (
+                        f2[["timestamp", "close"]]
+                        .rename(columns={"close": symbol2})
+                        .set_index("timestamp")
+                    )
                     intra = pd.concat([df1, df2], axis=1).dropna().sort_index()
                     if len(intra) < 200:
-                        print(f"  [WARN] {pair_key}: only {len(intra)} intraday bars, falling back to daily")
+                        print(
+                            f"  [WARN] {pair_key}: only {len(intra)} intraday bars, falling back to daily"
+                        )
                     else:
                         train_prices1 = intra[symbol1].values
                         train_prices2 = intra[symbol2].values
@@ -268,8 +339,11 @@ def main():
                     print(f"  [WARN] {pair_key}: intraday fetch failed ({exc}), using daily")
 
             t0 = time.time()
-            print(f"  [TRAIN] {pair_key}: {len(train_prices1)} {tf_label} bars, "
-                  f"hedge={pair.hedge_ratio:.3f} spr_std={train_std:.3f} ...", flush=True)
+            print(
+                f"  [TRAIN] {pair_key}: {len(train_prices1)} {tf_label} bars, "
+                f"hedge={pair.hedge_ratio:.3f} spr_std={train_std:.3f} ...",
+                flush=True,
+            )
             model = train_rl_signal_model(
                 prices1=train_prices1,
                 prices2=train_prices2,
@@ -278,21 +352,29 @@ def main():
                 spread_std=train_std,
                 timesteps=args.timesteps,
             )
-            save_rl_model(model, pair_key, meta={
-                "symbol1": symbol1, "symbol2": symbol2,
-                "hedge_ratio": pair.hedge_ratio,
-                "spread_mean": pair.spread_mean, "spread_std": pair.spread_std,
-                "intraday_spread_mean": train_mean if tf_label != "1Day" else None,
-                "intraday_spread_std": train_std if tf_label != "1Day" else None,
-                "timeframe": tf_label,
-                "intraday_bars": int(len(train_prices1)) if tf_label != "1Day" else 0,
-                "n_bars": int(len(prices1)),
-                "coint_pvalue": pair.cointegration_pvalue,
-                "half_life": pair.half_life,
-                "trained_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-                "timesteps": args.timesteps,
-            })
-            print(f"          done in {time.time()-t0:.1f}s -> models/rl/{pair_key}.zip ({tf_label})")
+            save_rl_model(
+                model,
+                pair_key,
+                meta={
+                    "symbol1": symbol1,
+                    "symbol2": symbol2,
+                    "hedge_ratio": pair.hedge_ratio,
+                    "spread_mean": pair.spread_mean,
+                    "spread_std": pair.spread_std,
+                    "intraday_spread_mean": train_mean if tf_label != "1Day" else None,
+                    "intraday_spread_std": train_std if tf_label != "1Day" else None,
+                    "timeframe": tf_label,
+                    "intraday_bars": int(len(train_prices1)) if tf_label != "1Day" else 0,
+                    "n_bars": int(len(prices1)),
+                    "coint_pvalue": pair.cointegration_pvalue,
+                    "half_life": pair.half_life,
+                    "trained_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "timesteps": args.timesteps,
+                },
+            )
+            print(
+                f"          done in {time.time() - t0:.1f}s -> models/rl/{pair_key}.zip ({tf_label})"
+            )
             trained += 1
         except Exception as exc:
             print(f"  [FAIL] {pair_key}: {exc}")
@@ -300,7 +382,7 @@ def main():
 
     print("=" * 64)
     print(f"  Trained: {trained}  |  Skipped: {skipped}  |  Failed: {failed}")
-    print(f"  Total time: {time.time()-t_start:.1f}s")
+    print(f"  Total time: {time.time() - t_start:.1f}s")
     print("=" * 64)
 
 

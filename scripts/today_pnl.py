@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Print today's paper-trading P&L from Alpaca."""
+
 from __future__ import annotations
 
 import json
@@ -92,8 +93,7 @@ def main() -> int:
     print(f"Cash:              ${cash:>12,.2f}")
     if high and low:
         print(
-            f"Equity high/low:   ${high:>12,.2f} / ${low:,.2f}"
-            f"  (intraday swing ${high - low:,.2f})"
+            f"Equity high/low:   ${high:>12,.2f} / ${low:,.2f}  (intraday swing ${high - low:,.2f})"
         )
     print()
     print(
@@ -140,8 +140,8 @@ def main() -> int:
             else:
                 tag = "pairs/main"
             by_strat[tag]["n"] += 1
-            by_strat[tag]["notional"] += (
-                float(o.get("filled_qty") or 0) * float(o.get("filled_avg_price") or 0)
+            by_strat[tag]["notional"] += float(o.get("filled_qty") or 0) * float(
+                o.get("filled_avg_price") or 0
             )
         print()
         print("Fills by strategy:")

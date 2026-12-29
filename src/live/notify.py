@@ -1,4 +1,5 @@
 """macOS notification for the bot's checks."""
+
 from __future__ import annotations
 
 import subprocess
@@ -10,9 +11,17 @@ def notify(title: str, message: str, run: Callable = subprocess.run) -> bool:
     if len(message) > 240:
         message = message[:237] + "..."
     # Text goes in as arguments, never into the script, so quotes in a message are harmless.
-    cmd = ["/usr/bin/osascript", "-e", "on run argv",
-           "-e", "display notification (item 1 of argv) with title (item 2 of argv)",
-           "-e", "end run", message, title]
+    cmd = [
+        "/usr/bin/osascript",
+        "-e",
+        "on run argv",
+        "-e",
+        "display notification (item 1 of argv) with title (item 2 of argv)",
+        "-e",
+        "end run",
+        message,
+        title,
+    ]
     try:
         return run(cmd, capture_output=True, timeout=20).returncode == 0
     except Exception:

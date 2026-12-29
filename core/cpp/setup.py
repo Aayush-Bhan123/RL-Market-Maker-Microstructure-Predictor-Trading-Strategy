@@ -1,6 +1,7 @@
 """
 Setup script for C++ matching engine Python bindings
 """
+
 from pybind11.setup_helpers import Pybind11Extension, build_ext
 from setuptools import setup, Extension
 import pybind11
@@ -13,7 +14,7 @@ ext_modules = [
             "bindings.cpp",
         ],
         include_dirs=[pybind11.get_cmake_dir() + "/../../include"],
-        language='c++',
+        language="c++",
         cxx_std=17,
     ),
 ]

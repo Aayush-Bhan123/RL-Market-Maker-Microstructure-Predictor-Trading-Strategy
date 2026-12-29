@@ -28,6 +28,7 @@ Quick start
     python3 scripts/gap_fade.py --dry-run --no-wait --cycles 1
     python3 scripts/gap_fade.py --notional 200 --gap-threshold 0.05
 """
+
 from __future__ import annotations
 
 import argparse
@@ -58,9 +59,9 @@ DEFAULT_WATCHLIST: List[str] = [
     "F", "GM", "RIVN", "LCID",
     "UBER", "LYFT", "ABNB", "DASH",
     "SNAP", "PINS", "ROKU", "ZM",
-]
+]  # fmt: skip
 
-MAX_TRADE_AGE_S = 300      # an older last trade is not the current price
+MAX_TRADE_AGE_S = 300  # an older last trade is not the current price
 
 STATE_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "strategy_state")
 STATE_PATH = os.path.join(STATE_DIR, "gap_fade.json")
@@ -70,13 +71,13 @@ STATE_PATH = os.path.join(STATE_DIR, "gap_fade.json")
 @dataclass
 class GapTrade:
     symbol: str
-    side: str            # "short" (faded gap-up) or "long" (faded gap-down)
+    side: str  # "short" (faded gap-up) or "long" (faded gap-down)
     qty: int
-    entry_date: str      # ISO YYYY-MM-DD ET
-    entry_time: str      # ISO UTC
+    entry_date: str  # ISO YYYY-MM-DD ET
+    entry_time: str  # ISO UTC
     entry_price: float
-    gap_pct: float       # original gap (signed)
-    prev_close: float    # close used to compute gap
+    gap_pct: float  # original gap (signed)
+    prev_close: float  # close used to compute gap
 
 
 def _load_state() -> List[GapTrade]:
@@ -102,15 +103,19 @@ def _load_traded_today() -> set:
 
 
 def _save_state(trades: List[GapTrade], traded_today: Optional[set] = None) -> None:
-    if traded_today is None:   # keep the day's list
+    if traded_today is None:  # keep the day's list
         traded_today = _load_traded_today()
     os.makedirs(STATE_DIR, exist_ok=True)
     with open(STATE_PATH, "w") as f:
-        json.dump({
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-            "trades": [asdict(t) for t in trades],
-            "traded_today": {"date": today_et_str(), "symbols": sorted(traded_today)},
-        }, f, indent=2)
+        json.dump(
+            {
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+                "trades": [asdict(t) for t in trades],
+                "traded_today": {"date": today_et_str(), "symbols": sorted(traded_today)},
+            },
+            f,
+            indent=2,
+        )
 
 
 # ----------------------------------------------------------------- time
@@ -191,21 +196,27 @@ def _enter_fade(
     side = "short" if gap > 0 else "long"
     order_side = "sell" if side == "short" else "buy"
     qty = max(1, int(notional / current))
-    print(f"  [{sym}] FADE {side}: gap={gap*100:+.2f}% prev=${prev_close:.2f} -> ${current:.2f} "
-          f"qty={qty} (~${qty*current:,.0f})")
+    print(
+        f"  [{sym}] FADE {side}: gap={gap * 100:+.2f}% prev=${prev_close:.2f} -> ${current:.2f} "
+        f"qty={qty} (~${qty * current:,.0f})"
+    )
     if dry_run:
         print("    DRY RUN: order not sent")
     else:
         try:
             client.submit_order(
-                sym, order_side, qty,
+                sym,
+                order_side,
+                qty,
                 client_order_id=f"gap-entry-{int(_time.time())}-{sym}",
             )
         except Exception as exc:
             print(f"    ! order failed: {exc}")
             return None
     return GapTrade(
-        symbol=sym, side=side, qty=qty,
+        symbol=sym,
+        side=side,
+        qty=qty,
         entry_date=today_et_str(),
         entry_time=datetime.now(timezone.utc).isoformat(),
         entry_price=current,
@@ -245,11 +256,15 @@ def reconcile_with_broker(trades: List[GapTrade], held: Dict[str, float]) -> Lis
         q = held.get(t.symbol.upper(), 0.0)
         same_side = q > 0 if t.side == "long" else q < 0
         if not same_side or int(abs(q)) == 0:
-            print(f"  [{t.symbol}] state says {t.side} {t.qty} but the broker holds {q:+g}: "
-                  f"closed outside gap-fade, dropping it from state (no order sent)")
+            print(
+                f"  [{t.symbol}] state says {t.side} {t.qty} but the broker holds {q:+g}: "
+                f"closed outside gap-fade, dropping it from state (no order sent)"
+            )
             continue
         if abs(q) < t.qty:
-            print(f"  [{t.symbol}] broker holds {abs(q):g} of the {t.qty} shares in state; tracking {int(abs(q))}")
+            print(
+                f"  [{t.symbol}] broker holds {abs(q):g} of the {t.qty} shares in state; tracking {int(abs(q))}"
+            )
             t = replace(t, qty=int(abs(q)))
         kept.append(t)
     return kept
@@ -275,7 +290,9 @@ def _exit_fade(client: AlpacaRestClient, trade: GapTrade, reason: str, dry_run: 
         return True
     try:
         client.submit_order(
-            trade.symbol, order_side, trade.qty,
+            trade.symbol,
+            order_side,
+            trade.qty,
             client_order_id=f"gap-exit-{int(_time.time())}-{trade.symbol}",
         )
         return True
@@ -303,27 +320,31 @@ def manage_existing(
         # For a SHORT fade: profit when price falls back toward prev_close.
         # For a LONG  fade: profit when price rises back toward prev_close.
         if t.side == "short":
-            adverse = (current - t.entry_price) / t.entry_price       # +ve = bad
-            gap_remaining = (current - t.prev_close) / t.prev_close   # toward 0 = good
+            adverse = (current - t.entry_price) / t.entry_price  # +ve = bad
+            gap_remaining = (current - t.prev_close) / t.prev_close  # toward 0 = good
         else:
-            adverse = (t.entry_price - current) / t.entry_price       # +ve = bad
-            gap_remaining = (current - t.prev_close) / t.prev_close   # toward 0 = good
+            adverse = (t.entry_price - current) / t.entry_price  # +ve = bad
+            gap_remaining = (current - t.prev_close) / t.prev_close  # toward 0 = good
 
         original_gap_size = abs(t.gap_pct)
         remaining_gap_size = abs(gap_remaining)
-        filled_fraction = 1.0 - (remaining_gap_size / original_gap_size) if original_gap_size else 0.0
+        filled_fraction = (
+            1.0 - (remaining_gap_size / original_gap_size) if original_gap_size else 0.0
+        )
         age_days = trading_days_since(t.entry_date)
 
-        print(f"  [{t.symbol}] {t.side} entry=${t.entry_price:.2f} now=${current:.2f} "
-              f"adverse={adverse*100:+.2f}% fill={filled_fraction*100:.0f}% age={age_days}d")
+        print(
+            f"  [{t.symbol}] {t.side} entry=${t.entry_price:.2f} now=${current:.2f} "
+            f"adverse={adverse * 100:+.2f}% fill={filled_fraction * 100:.0f}% age={age_days}d"
+        )
 
         # Stop loss
         if adverse >= stop_loss_pct:
-            if _exit_fade(client, t, f"stop-loss adverse {adverse*100:+.1f}%", dry_run):
+            if _exit_fade(client, t, f"stop-loss adverse {adverse * 100:+.1f}%", dry_run):
                 continue
         # Take profit on partial gap fill
         if filled_fraction >= take_profit_fill:
-            if _exit_fade(client, t, f"take-profit fill {filled_fraction*100:.0f}%", dry_run):
+            if _exit_fade(client, t, f"take-profit fill {filled_fraction * 100:.0f}%", dry_run):
                 continue
         # Max hold
         if age_days >= max_hold_days:
@@ -358,13 +379,13 @@ def open_new_fades(
         return existing
     gaps = detect_gaps(client, watchlist, gap_threshold)
     if not gaps:
-        print(f"  No gaps >= {gap_threshold*100:.1f}% detected in {len(watchlist)} symbols.")
+        print(f"  No gaps >= {gap_threshold * 100:.1f}% detected in {len(watchlist)} symbols.")
         return existing
     print(f"  Detected {len(gaps)} gap(s):")
     # Rank by absolute gap size (take biggest first)
     gaps.sort(key=lambda g: -abs(g[1]))
     for sym, gap, _, _ in gaps:
-        print(f"    {sym}: {gap*100:+.2f}%")
+        print(f"    {sym}: {gap * 100:+.2f}%")
     new = list(existing)
     for sym, gap, prev_close, current in gaps:
         if sym in held_syms:
@@ -387,18 +408,53 @@ def open_new_fades(
 def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Overnight gap fade strategy")
     p.add_argument("--notional", type=float, default=200.0, help="$ per trade (default 200)")
-    p.add_argument("--gap-threshold", type=float, default=0.05, help="Minimum |gap| to fade (default 0.05 = 5%%)")
-    p.add_argument("--stop-loss-pct", type=float, default=0.03, help="Exit on adverse move >= this (default 0.03 = 3%%)")
-    p.add_argument("--take-profit-fill", type=float, default=0.50, help="Exit when this fraction of gap has filled (default 0.50)")
-    p.add_argument("--max-hold-days", type=int, default=3, help="Force-close after this many trading days (default 3)")
-    p.add_argument("--max-concurrent", type=int, default=5, help="Max simultaneous open fade trades (default 5)")
-    p.add_argument("--watchlist", type=str, default="", help="Comma list of symbols (overrides default)")
-    p.add_argument("--poll-seconds", type=int, default=900, help="Seconds between polls (default 900 = 15min)")
-    p.add_argument("--cycles", type=int, default=0, help="Stop after N cycles (0 = run until close)")
+    p.add_argument(
+        "--gap-threshold",
+        type=float,
+        default=0.05,
+        help="Minimum |gap| to fade (default 0.05 = 5%%)",
+    )
+    p.add_argument(
+        "--stop-loss-pct",
+        type=float,
+        default=0.03,
+        help="Exit on adverse move >= this (default 0.03 = 3%%)",
+    )
+    p.add_argument(
+        "--take-profit-fill",
+        type=float,
+        default=0.50,
+        help="Exit when this fraction of gap has filled (default 0.50)",
+    )
+    p.add_argument(
+        "--max-hold-days",
+        type=int,
+        default=3,
+        help="Force-close after this many trading days (default 3)",
+    )
+    p.add_argument(
+        "--max-concurrent",
+        type=int,
+        default=5,
+        help="Max simultaneous open fade trades (default 5)",
+    )
+    p.add_argument(
+        "--watchlist", type=str, default="", help="Comma list of symbols (overrides default)"
+    )
+    p.add_argument(
+        "--poll-seconds", type=int, default=900, help="Seconds between polls (default 900 = 15min)"
+    )
+    p.add_argument(
+        "--cycles", type=int, default=0, help="Stop after N cycles (0 = run until close)"
+    )
     p.add_argument("--dry-run", action="store_true", help="Print plan, don't submit orders")
     p.add_argument("--no-wait", action="store_true", help="Run even if market closed")
-    p.add_argument("--open-delay", type=float, default=60.0,
-                   help="If started before the open, wait until this many seconds after it (default 60)")
+    p.add_argument(
+        "--open-delay",
+        type=float,
+        default=60.0,
+        help="If started before the open, wait until this many seconds after it (default 60)",
+    )
     return p.parse_args()
 
 
@@ -420,10 +476,12 @@ def main() -> int:
         raise SystemExit("REFUSING to run gap_fade on non-paper account.")
     client = AlpacaRestClient(cfg)
 
-    print(f"Gap-fade config: watchlist={len(watchlist)} gap>={args.gap_threshold*100:.1f}% "
-          f"notional=${args.notional} max_concurrent={args.max_concurrent} "
-          f"stop={args.stop_loss_pct*100:.0f}% TP=fill {args.take_profit_fill*100:.0f}% "
-          f"max_hold={args.max_hold_days}d poll={args.poll_seconds}s dry_run={args.dry_run}")
+    print(
+        f"Gap-fade config: watchlist={len(watchlist)} gap>={args.gap_threshold * 100:.1f}% "
+        f"notional=${args.notional} max_concurrent={args.max_concurrent} "
+        f"stop={args.stop_loss_pct * 100:.0f}% TP=fill {args.take_profit_fill * 100:.0f}% "
+        f"max_hold={args.max_hold_days}d poll={args.poll_seconds}s dry_run={args.dry_run}"
+    )
 
     # Today's hours from Alpaca's calendar, so a holiday is skipped and an early close
     # (13:00 on Dec 24) ends the loop; the fixed 09:30-16:00 window ran into the evening.
@@ -448,15 +506,19 @@ def main() -> int:
         # limit, flatten open fades and stop opening new ones for the day.
         halt = halt_flag.read_halt()
         if halt is not None:
-            print(f"\n=== BOOK-WIDE HALT ({halt.get('reason', 'kill-switch')}); "
-                  f"flattening gap fades and stopping for the day ===")
+            print(
+                f"\n=== BOOK-WIDE HALT ({halt.get('reason', 'kill-switch')}); "
+                f"flattening gap fades and stopping for the day ==="
+            )
             trades = _load_state()
             for t in list(trades):
                 _exit_fade(client, t, "book-wide-halt", args.dry_run)
             _save_state([])
             break
 
-        print(f"\n=== gap-fade cycle @ {datetime.now(timezone.utc).astimezone().strftime('%H:%M:%S')} ===")
+        print(
+            f"\n=== gap-fade cycle @ {datetime.now(timezone.utc).astimezone().strftime('%H:%M:%S')} ==="
+        )
         trades = _load_state()
         traded = _load_traded_today()
         # 0) Drop or shrink fades that something else already closed (see reconcile_with_broker)
@@ -465,14 +527,16 @@ def main() -> int:
             if held is not None:
                 kept = reconcile_with_broker(trades, held)
                 # Only today's: a position flattened last evening may gap again this morning.
-                traded |= ({t.symbol for t in trades if t.entry_date == today_et_str()}
-                           - {t.symbol for t in kept})
+                traded |= {t.symbol for t in trades if t.entry_date == today_et_str()} - {
+                    t.symbol for t in kept
+                }
                 trades = kept
         # 1) Manage existing positions (exits)
         if trades:
             print(f"Managing {len(trades)} open fade(s):")
             remaining = manage_existing(
-                client, trades,
+                client,
+                trades,
                 stop_loss_pct=args.stop_loss_pct,
                 take_profit_fill=args.take_profit_fill,
                 max_hold_days=args.max_hold_days,
@@ -483,7 +547,9 @@ def main() -> int:
         # 2) Look for new entries
         print("Scanning for new gaps:")
         trades = open_new_fades(
-            client, trades, watchlist,
+            client,
+            trades,
+            watchlist,
             gap_threshold=args.gap_threshold,
             notional=args.notional,
             max_concurrent=args.max_concurrent,

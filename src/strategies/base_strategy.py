@@ -1,6 +1,7 @@
 """
 Base class for market-making strategies
 """
+
 from abc import ABC, abstractmethod
 from typing import Dict, Optional, List
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ import time
 @dataclass
 class Quote:
     """Represents a bid/ask quote"""
+
     bid_price: float
     ask_price: float
     bid_size: int
@@ -19,6 +21,7 @@ class Quote:
 @dataclass
 class MarketState:
     """Current market state snapshot"""
+
     mid: float
     best_bid: Optional[float]
     best_ask: Optional[float]
@@ -34,7 +37,7 @@ class BaseStrategy(ABC):
     """
     Base class for all market-making strategies
     """
-    
+
     def __init__(self, client_id: str, symbol: str = "DEFAULT"):
         self.client_id = client_id
         self.symbol = symbol
@@ -43,7 +46,7 @@ class BaseStrategy(ABC):
         self.realized_pnl = 0.0
         self.unrealized_pnl = 0.0
         self.active_orders: Dict[str, Dict] = {}  # order_id -> order info
-        
+
     @abstractmethod
     def compute_quotes(self, market_state: MarketState) -> Quote:
         """
@@ -51,7 +54,7 @@ class BaseStrategy(ABC):
         Must be implemented by subclasses
         """
         pass
-    
+
     def update_inventory(self, side: str, size: int):
         """Update inventory after fill"""
         if side == "buy":
@@ -60,12 +63,12 @@ class BaseStrategy(ABC):
         else:
             self.inventory -= size
             self.position -= size
-    
+
     def update_pnl(self, realized: float, unrealized: float = 0.0):
         """Update P&L"""
         self.realized_pnl += realized
         self.unrealized_pnl = unrealized
-    
+
     def get_state(self) -> Dict:
         """Get current strategy state"""
         return {
@@ -74,5 +77,5 @@ class BaseStrategy(ABC):
             "position": self.position,
             "realized_pnl": self.realized_pnl,
             "unrealized_pnl": self.unrealized_pnl,
-            "total_pnl": self.realized_pnl + self.unrealized_pnl
+            "total_pnl": self.realized_pnl + self.unrealized_pnl,
         }

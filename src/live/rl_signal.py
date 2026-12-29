@@ -15,6 +15,7 @@ The observation space uses daily-bar features that are available from Alpaca:
 
 The action space is Discrete(3): {0=flat, 1=long_spread, 2=short_spread}
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -69,9 +70,7 @@ class PairsSignalEnv(gym.Env):
         self.action_space = spaces.Discrete(3)
 
         # Obs: z_20, z_60, spread_mom_5, spread_vol_20, half_life_norm, position, ret_path(5)
-        self.observation_space = spaces.Box(
-            low=-np.inf, high=np.inf, shape=(11,), dtype=np.float32
-        )
+        self.observation_space = spaces.Box(low=-np.inf, high=np.inf, shape=(11,), dtype=np.float32)
 
         self._t = 0
         self._start = 0
@@ -86,7 +85,7 @@ class PairsSignalEnv(gym.Env):
         def z(window):
             if t < window:
                 return 0.0
-            w = spread[t - window:t]
+            w = spread[t - window : t]
             std = float(np.std(w, ddof=1))
             if std < 1e-10:
                 return 0.0
@@ -103,13 +102,13 @@ class PairsSignalEnv(gym.Env):
 
         # Spread volatility (20-day)
         if t >= 20:
-            vol20 = float(np.std(spread[t - 20:t], ddof=1)) / self.spread_std
+            vol20 = float(np.std(spread[t - 20 : t], ddof=1)) / self.spread_std
         else:
             vol20 = 1.0
 
         # Half-life estimate
         if t >= 30:
-            window = spread[t - 30:t]
+            window = spread[t - 30 : t]
             y = np.diff(window)
             x = window[:-1] - np.mean(window[:-1])
             denom = np.dot(x, x)
@@ -238,7 +237,9 @@ def _model_paths(pair_key: str, slot: Optional[str] = None) -> Tuple[str, str]:
     )
 
 
-def save_rl_model(model, pair_key: str, meta: Optional[dict] = None, slot: Optional[str] = None) -> str:
+def save_rl_model(
+    model, pair_key: str, meta: Optional[dict] = None, slot: Optional[str] = None
+) -> str:
     """Persist a trained PPO model + metadata so it can be reused next session."""
     model_path, meta_path = _model_paths(pair_key, slot)
     model.save(model_path)
@@ -260,6 +261,7 @@ def load_rl_model(pair_key: str, max_age_days: Optional[float] = None, slot: Opt
 
     if max_age_days is not None:
         import time as _time
+
         age_days = (_time.time() - os.path.getmtime(model_path)) / 86400.0
         if age_days > max_age_days:
             return None, None
@@ -279,7 +281,14 @@ def load_rl_model(pair_key: str, max_age_days: Optional[float] = None, slot: Opt
     return model, meta
 
 
-def get_rl_signal(model, prices1: np.ndarray, prices2: np.ndarray, hedge_ratio: float, spread_mean: float, spread_std: float) -> str:
+def get_rl_signal(
+    model,
+    prices1: np.ndarray,
+    prices2: np.ndarray,
+    hedge_ratio: float,
+    spread_mean: float,
+    spread_std: float,
+) -> str:
     """
     Run the trained model on the full price history to get the current signal.
     Returns "long", "short", or "hold".

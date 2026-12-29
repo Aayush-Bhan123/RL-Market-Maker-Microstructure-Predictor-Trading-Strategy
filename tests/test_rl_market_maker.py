@@ -1,4 +1,5 @@
 """The simulated market, the agent's view of it, and the path from training to quoting."""
+
 import importlib.util
 import sys
 from pathlib import Path
@@ -60,7 +61,7 @@ def test_use_predictor_needs_one():
 
 def test_the_agent_is_credited_with_every_fill_the_book_recorded():
     env = LOBMarketMakingEnv(episode_length=500)
-    info, _ = play(env, [-0.6, -0.6, 1.0])         # 2 ticks each side
+    info, _ = play(env, [-0.6, -0.6, 1.0])  # 2 ticks each side
 
     fills = env.lob.get_client_fills(AGENT)
     signed = [f.size if f.side == "buy" else -f.size for f in fills]
@@ -73,7 +74,9 @@ def test_the_agent_is_credited_with_every_fill_the_book_recorded():
 def test_quoting_pays_and_the_agent_cannot_mark_itself_up():
     still = dict(episode_length=1000, volatility_ticks=0.0)
     both_sides, _ = play(LOBMarketMakingEnv(**still), [-0.6, -0.6, 1.0])
-    pushing_up, _ = play(LOBMarketMakingEnv(**still), [-1.0, 1.0, 1.0])  # took the mid from 100 to 146
+    pushing_up, _ = play(
+        LOBMarketMakingEnv(**still), [-1.0, 1.0, 1.0]
+    )  # took the mid from 100 to 146
 
     assert both_sides["pnl"] > 5
     assert pushing_up["pnl"] <= 0
@@ -90,7 +93,9 @@ def test_a_saved_predictor_gives_the_same_forecasts(tmp_path):
     predictor = trained_predictor()
     predictor.save(str(tmp_path / "p.pt"))
     x = np.linspace(-1, 1, 12)
-    assert PredictorWrapper.load(str(tmp_path / "p.pt")).predict(x) == pytest.approx(predictor.predict(x))
+    assert PredictorWrapper.load(str(tmp_path / "p.pt")).predict(x) == pytest.approx(
+        predictor.predict(x)
+    )
 
 
 @pytest.mark.parametrize("extra", [[], ["--use-predictor"]], ids=["plain", "predictor"])
@@ -100,7 +105,11 @@ def test_train_save_load_and_quote(extra, tmp_path, monkeypatch, capsys):
     spec.loader.exec_module(train_rl)
     monkeypatch.setattr(train_rl, "train_predictor", lambda: (trained_predictor(), 0.0))
     monkeypatch.setattr(train_rl, "evaluate", lambda policy, make_env: (0.0, 0.0, 0.0))
-    monkeypatch.setattr(sys, "argv", ["train_rl.py", "--episodes", "1", "--save-path", str(tmp_path / "agent"), *extra])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["train_rl.py", "--episodes", "1", "--save-path", str(tmp_path / "agent"), *extra],
+    )
     train_rl.main()
 
     model = str(tmp_path / "agent.zip")
@@ -112,7 +121,11 @@ def test_train_save_load_and_quote(extra, tmp_path, monkeypatch, capsys):
 
     # Its own resting quotes come back in the next snapshot; it must not price off them.
     seen = []
-    monkeypatch.setattr(strategy.model, "predict", lambda obs, deterministic: (seen.append(obs) or np.zeros(3), None))
+    monkeypatch.setattr(
+        strategy.model,
+        "predict",
+        lambda obs, deterministic: (seen.append(obs) or np.zeros(3), None),
+    )
     book_features = slice(0, 6)
     for own in (quote, Quote(249.97, 250.02, 4, 4)):  # the second joins the others at 249.97
         for resting, levels in ((None, snapshot()), (own, snapshot(own))):

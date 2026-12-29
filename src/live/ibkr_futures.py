@@ -12,6 +12,7 @@ account IDs start with "D", e.g. DU1234567).
 
 Install with: pip install ib_insync
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -27,9 +28,7 @@ import pandas as pd
 try:
     from ib_insync import IB, Future, Order, util
 except ImportError as exc:  # pragma: no cover - optional dependency
-    raise ImportError(
-        "ib_insync is required for futures trading: pip install ib_insync"
-    ) from exc
+    raise ImportError("ib_insync is required for futures trading: pip install ib_insync") from exc
 
 ET = ZoneInfo("America/New_York")
 LIVE_PORTS = {7496, 4001}
@@ -46,14 +45,14 @@ BENIGN_ERROR_CODES = {2103, 2104, 2105, 2106, 2107, 2108, 2109, 2119, 2150, 2158
 
 # IBKR replies meaning this login gets no real-time quotes for the contract.
 NO_REALTIME_CODES = {
-    354,    # requested market data is not subscribed
+    354,  # requested market data is not subscribed
     10089,  # needs an additional subscription for API use
     10090,  # part of the requested market data is not subscribed
     10167,  # not subscribed; displaying delayed market data
     10168,  # not subscribed; delayed market data not enabled
     10186,  # not subscribed; delayed market data not available
     10197,  # no market data during a competing live session
-    2186,   # needs an additional subscription; sending delayed data instead
+    2186,  # needs an additional subscription; sending delayed data instead
 }
 
 _TZ_ALIASES = {
@@ -121,6 +120,7 @@ class FillView:
 # ---------------------------------------------------------------------------
 # Pure helpers (unit-tested without a connection)
 # ---------------------------------------------------------------------------
+
 
 def is_paper_account(account_id: str) -> bool:
     return account_id.strip().upper().startswith("D")
@@ -198,6 +198,7 @@ def pick_front_month(details: Sequence[Any], today: date, roll_days: int = 9) ->
 # ---------------------------------------------------------------------------
 # Client
 # ---------------------------------------------------------------------------
+
 
 class IBKRFuturesClient:
     """Thin wrapper around ib_insync for paper-trading one futures contract."""
@@ -284,7 +285,9 @@ class IBKRFuturesClient:
         """Return (qualified contract, ContractDetails) for the front month,
         or for `contract_month` (YYYYMM) when given."""
         if root_symbol not in SUPPORTED_ROOTS:
-            raise ValueError(f"unsupported symbol {root_symbol}; use one of {sorted(SUPPORTED_ROOTS)}")
+            raise ValueError(
+                f"unsupported symbol {root_symbol}; use one of {sorted(SUPPORTED_ROOTS)}"
+            )
         query = Future(symbol=root_symbol, exchange="CME", currency="USD")
         if contract_month:
             query.lastTradeDateOrContractMonth = contract_month
@@ -490,20 +493,37 @@ class IBKRFuturesClient:
         exit_action = "SELL" if action == "BUY" else "BUY"
         get_id = self.ib.client.getReqId
         parent = Order(
-            action=action, totalQuantity=qty, orderType="STP", auxPrice=entry_stop,
-            tif="DAY", orderRef=f"{ref}-ENTRY", transmit=False,
+            action=action,
+            totalQuantity=qty,
+            orderType="STP",
+            auxPrice=entry_stop,
+            tif="DAY",
+            orderRef=f"{ref}-ENTRY",
+            transmit=False,
         )
         parent.orderId = get_id()
         take_profit = Order(
-            action=exit_action, totalQuantity=qty, orderType="LMT", lmtPrice=target,
-            tif="GTC", outsideRth=True, orderRef=f"{ref}-TARGET",
-            parentId=parent.orderId, transmit=False,
+            action=exit_action,
+            totalQuantity=qty,
+            orderType="LMT",
+            lmtPrice=target,
+            tif="GTC",
+            outsideRth=True,
+            orderRef=f"{ref}-TARGET",
+            parentId=parent.orderId,
+            transmit=False,
         )
         take_profit.orderId = get_id()
         stop = Order(
-            action=exit_action, totalQuantity=qty, orderType="STP", auxPrice=stop_loss,
-            tif="GTC", outsideRth=True, orderRef=f"{ref}-STOP",
-            parentId=parent.orderId, transmit=True,  # transmits the whole bracket
+            action=exit_action,
+            totalQuantity=qty,
+            orderType="STP",
+            auxPrice=stop_loss,
+            tif="GTC",
+            outsideRth=True,
+            orderRef=f"{ref}-STOP",
+            parentId=parent.orderId,
+            transmit=True,  # transmits the whole bracket
         )
         stop.orderId = get_id()
         return [self._view(self.ib.placeOrder(contract, o)) for o in (parent, take_profit, stop)]
@@ -520,12 +540,26 @@ class IBKRFuturesClient:
         """Stand-alone stop + target in one OCA group (used to re-protect a position)."""
         group = f"{ref}-OCA-{int(_time.time())}"
         stop = Order(
-            action=exit_action, totalQuantity=qty, orderType="STP", auxPrice=stop_loss,
-            tif="GTC", outsideRth=True, orderRef=f"{ref}-STOP", ocaGroup=group, ocaType=1,
+            action=exit_action,
+            totalQuantity=qty,
+            orderType="STP",
+            auxPrice=stop_loss,
+            tif="GTC",
+            outsideRth=True,
+            orderRef=f"{ref}-STOP",
+            ocaGroup=group,
+            ocaType=1,
         )
         take_profit = Order(
-            action=exit_action, totalQuantity=qty, orderType="LMT", lmtPrice=target,
-            tif="GTC", outsideRth=True, orderRef=f"{ref}-TARGET", ocaGroup=group, ocaType=1,
+            action=exit_action,
+            totalQuantity=qty,
+            orderType="LMT",
+            lmtPrice=target,
+            tif="GTC",
+            outsideRth=True,
+            orderRef=f"{ref}-TARGET",
+            ocaGroup=group,
+            ocaType=1,
         )
         return [self._view(self.ib.placeOrder(contract, o)) for o in (stop, take_profit)]
 
@@ -555,7 +589,8 @@ class IBKRFuturesClient:
         return [
             self._fill_view(f)
             for f in self.ib.fills()
-            if f.contract.conId == contract.conId and (f.execution.orderRef or "").startswith(prefix)
+            if f.contract.conId == contract.conId
+            and (f.execution.orderRef or "").startswith(prefix)
         ]
 
     # -- callbacks ------------------------------------------------------------
@@ -578,7 +613,9 @@ class IBKRFuturesClient:
             self._error_cb(req_id, code, message)
 
     # -- setup check ------------------------------------------------------------
-    def realtime_data_status(self, contract: Future, wait_s: float = 6.0) -> Tuple[Optional[bool], str]:
+    def realtime_data_status(
+        self, contract: Future, wait_s: float = 6.0
+    ) -> Tuple[Optional[bool], str]:
         """Ask briefly for real-time quotes to learn whether this login gets them.
 
         Returns (True, ...) if quotes arrive, (False, IBKR's reason) if IBKR refuses
@@ -591,15 +628,17 @@ class IBKRFuturesClient:
         quoted = False
         deadline = _time.monotonic() + wait_s
         while True:
-            new = self.recent_errors[-(self._error_seq - seq0):] if self._error_seq > seq0 else []
+            new = self.recent_errors[-(self._error_seq - seq0) :] if self._error_seq > seq0 else []
             refused = next(((c, m) for c, m in new if c in NO_REALTIME_CODES), None)
-            quoted = any(_is_price(getattr(ticker, f, None)) for f in ("bid", "ask", "last", "close"))
+            quoted = any(
+                _is_price(getattr(ticker, f, None)) for f in ("bid", "ask", "last", "close")
+            )
             if refused or quoted or _time.monotonic() >= deadline:
                 break
             self.ib.sleep(0.25)
         if quoted and not refused:
             self.ib.sleep(1.0)  # a "sending delayed data instead" warning can trail the first quote
-            new = self.recent_errors[-(self._error_seq - seq0):] if self._error_seq > seq0 else []
+            new = self.recent_errors[-(self._error_seq - seq0) :] if self._error_seq > seq0 else []
             refused = next(((c, m) for c, m in new if c in NO_REALTIME_CODES), None)
         try:
             self.ib.cancelMktData(contract)
@@ -608,12 +647,17 @@ class IBKRFuturesClient:
         if refused:
             return False, f"IBKR {refused[0]}: {refused[1]}"
         if quoted and getattr(ticker, "marketDataType", 1) != 1:
-            return False, f"IBKR is sending delayed quotes (market data type {ticker.marketDataType})"
+            return (
+                False,
+                f"IBKR is sending delayed quotes (market data type {ticker.marketDataType})",
+            )
         if quoted:
             return True, "real-time quotes are arriving"
         return None, f"no quotes and no refusal within {wait_s:g} s (market closed?)"
 
-    def what_if(self, contract: Future, action: str = "BUY", qty: int = 1) -> Optional[Dict[str, Optional[float]]]:
+    def what_if(
+        self, contract: Future, action: str = "BUY", qty: int = 1
+    ) -> Optional[Dict[str, Optional[float]]]:
         """Margin/commission preview of a market order. Nothing is placed.
 
         Returns None if IBKR refuses it (e.g. TWS in Read-Only API mode, or no

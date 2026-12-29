@@ -2,11 +2,12 @@
 """
 Train RL agent for market making on the simulated order book
 """
+
 import sys
 import os
 
 # Add src to path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import argparse
 
@@ -44,7 +45,7 @@ def train_predictor(n_steps: int = 20_000):
     predictor = PredictorWrapper("nn", input_dim=X.shape[1])
     predictor.train(X[:cut], y[:cut])
     error = y[cut:] - predictor.predict_batch(X[cut:])
-    return predictor, 1.0 - np.sum(error ** 2) / np.sum(y[cut:] ** 2)
+    return predictor, 1.0 - np.sum(error**2) / np.sum(y[cut:] ** 2)
 
 
 def evaluate(policy, make_env, episodes: int = 20):
@@ -65,20 +66,27 @@ def evaluate(policy, make_env, episodes: int = 20):
 
 def quote_rule(half_spread: float, lean: float):
     """Quote half_spread ticks from mid, moved by lean ticks per share held to shed inventory"""
+
     def policy(obs, inventory):
         offsets = np.array([half_spread + lean * inventory, half_spread - lean * inventory])
         return np.append(np.clip(offsets, 0, 10) / 5 - 1, 1.0)
+
     return policy
 
 
 def main():
     parser = argparse.ArgumentParser(description="Train RL market-making agent")
-    parser.add_argument("--episodes", type=int, default=1000,
-                       help="Number of training episodes (1,000 steps each)")
-    parser.add_argument("--save-path", type=str, default="models/rl_mm_agent",
-                       help="Path to save trained model")
-    parser.add_argument("--use-predictor", action="store_true",
-                       help="Train the microstructure predictor and add its forecast to the observations")
+    parser.add_argument(
+        "--episodes", type=int, default=1000, help="Number of training episodes (1,000 steps each)"
+    )
+    parser.add_argument(
+        "--save-path", type=str, default="models/rl_mm_agent", help="Path to save trained model"
+    )
+    parser.add_argument(
+        "--use-predictor",
+        action="store_true",
+        help="Train the microstructure predictor and add its forecast to the observations",
+    )
 
     args = parser.parse_args()
     torch.set_num_threads(1)  # the networks are tiny; more threads run 10x slower on a busy machine
@@ -105,7 +113,7 @@ def main():
         gamma=0.99,
         gae_lambda=0.95,
         clip_range=0.2,
-        ent_coef=0.0  # with 0.01 the quotes stay too random and learning stalls
+        ent_coef=0.0,  # with 0.01 the quotes stay too random and learning stalls
     )
 
     print(f"Training for {args.episodes} episodes...")

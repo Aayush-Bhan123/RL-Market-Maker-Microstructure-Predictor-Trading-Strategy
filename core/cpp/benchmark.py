@@ -8,6 +8,7 @@ ready-made C++ orders.
 
 Usage, after building the engine: python3 core/cpp/benchmark.py
 """
+
 import os
 import platform
 import random
@@ -26,14 +27,21 @@ LEVELS = 20  # price levels on each side, about 10 orders each
 
 def cpp_order(order_id, client_id, side, type, price=0.0, size=0):
     o = mec.Order()
-    o.order_id, o.client_id, o.side, o.type, o.price, o.size = order_id, client_id, side, type, price, size
+    o.order_id, o.client_id, o.side, o.type, o.price, o.size = (
+        order_id,
+        client_id,
+        side,
+        type,
+        price,
+        size,
+    )
     return o
 
 
 def measure(book, make_order) -> dict:
     """Median microseconds per call, on a book that keeps its size; building orders is not timed"""
     rng = random.Random(0)
-    ids = iter(range(10 ** 9))
+    ids = iter(range(10**9))
 
     def resting(side):
         ticks = rng.randint(1, LEVELS)
@@ -44,8 +52,12 @@ def measure(book, make_order) -> dict:
         book.add_order(resting("buy"))
         book.add_order(resting("sell"))
 
-    times = {"Add an order that rests": [], "Add an order that trades": [], "Cancel an order": [],
-             "Snapshot, 10 levels a side": []}
+    times = {
+        "Add an order that rests": [],
+        "Add an order that trades": [],
+        "Cancel an order": [],
+        "Snapshot, 10 levels a side": [],
+    }
 
     def timed(name, call, *args):
         start = time.perf_counter_ns()
@@ -55,8 +67,11 @@ def measure(book, make_order) -> dict:
     for i in range(ROUNDS):
         side, other = ("buy", "sell") if i % 2 else ("sell", "buy")
         timed("Add an order that rests", book.add_order, resting(side))
-        timed("Add an order that trades", book.add_order,
-              make_order(f"o{next(ids)}", "taker", other, "market", size=5))
+        timed(
+            "Add an order that trades",
+            book.add_order,
+            make_order(f"o{next(ids)}", "taker", other, "market", size=5),
+        )
         extra = resting(side)
         book.add_order(extra)
         timed("Cancel an order", book.cancel_order, extra.order_id)
@@ -74,7 +89,11 @@ if __name__ == "__main__":
         measure(CppBook(tick_size=0.01), Order),
         measure(mec.LimitOrderBook(0.01, 20), cpp_order),
     ]
-    print(f"Median of {ROUNDS:,} calls, Python {platform.python_version()}, {platform.system()} {platform.machine()}\n")
-    print("| Operation | Python book | C++ through the wrapper | C++ called directly |\n|---|---|---|---|")
+    print(
+        f"Median of {ROUNDS:,} calls, Python {platform.python_version()}, {platform.system()} {platform.machine()}\n"
+    )
+    print(
+        "| Operation | Python book | C++ through the wrapper | C++ called directly |\n|---|---|---|---|"
+    )
     for name in results[0]:
         print(f"| {name} | " + " | ".join(f"{r[name]:.1f} µs" for r in results) + " |")

@@ -30,6 +30,7 @@ Usage:
     python scripts/orb_vwap_backtest.py --symbol SPY --or-minutes 30 --cost-bps 3
     python scripts/orb_vwap_backtest.py --symbol QQQ --stop-pct 0.003 --tp-r 1.5
 """
+
 from __future__ import annotations
 
 import argparse
@@ -47,15 +48,15 @@ DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")
 @dataclass
 class Trade:
     day: str
-    signal: str          # "ORB" or "VWAP"
-    side: str            # "long" or "short"
+    signal: str  # "ORB" or "VWAP"
+    side: str  # "long" or "short"
     entry_time: str
     entry_px: float
     exit_time: str
     exit_px: float
-    exit_reason: str     # "target" | "stop" | "eod"
-    gross_ret: float     # signed return in the trade's favor, before costs
-    net_ret: float       # after cost_bps round trip
+    exit_reason: str  # "target" | "stop" | "eod"
+    gross_ret: float  # signed return in the trade's favor, before costs
+    net_ret: float  # after cost_bps round trip
 
 
 def _load_bars(symbol: str) -> pd.DataFrame:
@@ -111,8 +112,9 @@ def _signed_return(side: str, entry_px: float, exit_px: float) -> float:
     return raw if side == "long" else -raw
 
 
-def backtest_orb(df: pd.DataFrame, or_minutes: int, stop_pct: float,
-                 tp_r: float, exit_min: int, cost_bps: float) -> List[Trade]:
+def backtest_orb(
+    df: pd.DataFrame, or_minutes: int, stop_pct: float, tp_r: float, exit_min: int, cost_bps: float
+) -> List[Trade]:
     trades: List[Trade] = []
     open_min = 9 * 60 + 30
     or_end = open_min + or_minutes
@@ -141,17 +143,36 @@ def backtest_orb(df: pd.DataFrame, or_minutes: int, stop_pct: float,
                 stop_px = entry_px * (1 + stop_pct)
                 target_px = entry_px * (1 - stop_pct * tp_r)
             ex_time, ex_px, reason = _simulate_exit(
-                day_df, start_idx, side, entry_px, stop_px, target_px, exit_min)
+                day_df, start_idx, side, entry_px, stop_px, target_px, exit_min
+            )
             gross = _signed_return(side, entry_px, ex_px)
             net = gross - cost_bps / 1e4
-            trades.append(Trade(day, "ORB", side, str(bar["date"]), entry_px,
-                                str(ex_time), ex_px, reason, gross, net))
+            trades.append(
+                Trade(
+                    day,
+                    "ORB",
+                    side,
+                    str(bar["date"]),
+                    entry_px,
+                    str(ex_time),
+                    ex_px,
+                    reason,
+                    gross,
+                    net,
+                )
+            )
             break  # one ORB trade per day (first break)
     return trades
 
 
-def backtest_vwap(df: pd.DataFrame, stop_pct: float, tp_r: float,
-                  exit_min: int, cost_bps: float, warmup_min: int = 15) -> List[Trade]:
+def backtest_vwap(
+    df: pd.DataFrame,
+    stop_pct: float,
+    tp_r: float,
+    exit_min: int,
+    cost_bps: float,
+    warmup_min: int = 15,
+) -> List[Trade]:
     trades: List[Trade] = []
     open_min = 9 * 60 + 30
     for day, day_df in df.groupby("day"):
@@ -171,9 +192,9 @@ def backtest_vwap(df: pd.DataFrame, stop_pct: float, tp_r: float,
             above = bar["close"] > vwap.iloc[i]
             side = None
             if prev_above is not None and above and not prev_above:
-                side, entry_px = "long", bar["close"]      # reclaim
+                side, entry_px = "long", bar["close"]  # reclaim
             elif prev_above is not None and not above and prev_above:
-                side, entry_px = "short", bar["close"]     # reject
+                side, entry_px = "short", bar["close"]  # reject
             prev_above = above
             if side is None:
                 continue
@@ -184,11 +205,24 @@ def backtest_vwap(df: pd.DataFrame, stop_pct: float, tp_r: float,
                 stop_px = entry_px * (1 + stop_pct)
                 target_px = entry_px * (1 - stop_pct * tp_r)
             ex_time, ex_px, reason = _simulate_exit(
-                day_df, i, side, entry_px, stop_px, target_px, exit_min)
+                day_df, i, side, entry_px, stop_px, target_px, exit_min
+            )
             gross = _signed_return(side, entry_px, ex_px)
             net = gross - cost_bps / 1e4
-            trades.append(Trade(day, "VWAP", side, str(bar["date"]), entry_px,
-                                str(ex_time), ex_px, reason, gross, net))
+            trades.append(
+                Trade(
+                    day,
+                    "VWAP",
+                    side,
+                    str(bar["date"]),
+                    entry_px,
+                    str(ex_time),
+                    ex_px,
+                    reason,
+                    gross,
+                    net,
+                )
+            )
             traded = True  # one VWAP trade per day
     return trades
 
@@ -203,23 +237,23 @@ def _report(name: str, trades: List[Trade]) -> None:
     reasons = {}
     for t in trades:
         reasons[t.exit_reason] = reasons.get(t.exit_reason, 0) + 1
-    print(f"\n{'='*62}\n{name}  ({len(trades)} trades)\n{'='*62}")
-    print(f"  Hit rate (net):     {wins.mean()*100:5.1f}%")
-    print(f"  Avg gross/trade:    {g.mean()*1e4:+7.2f} bps")
-    print(f"  Avg net/trade:      {n.mean()*1e4:+7.2f} bps")
-    print(f"  Median net/trade:   {np.median(n)*1e4:+7.2f} bps")
-    print(f"  Total net (sum):    {n.sum()*1e4:+7.1f} bps  ({n.sum()*100:+.2f}%)")
+    print(f"\n{'=' * 62}\n{name}  ({len(trades)} trades)\n{'=' * 62}")
+    print(f"  Hit rate (net):     {wins.mean() * 100:5.1f}%")
+    print(f"  Avg gross/trade:    {g.mean() * 1e4:+7.2f} bps")
+    print(f"  Avg net/trade:      {n.mean() * 1e4:+7.2f} bps")
+    print(f"  Median net/trade:   {np.median(n) * 1e4:+7.2f} bps")
+    print(f"  Total net (sum):    {n.sum() * 1e4:+7.1f} bps  ({n.sum() * 100:+.2f}%)")
     if n.std() > 0:
         sharpe = n.mean() / n.std() * np.sqrt(252)
         print(f"  Sharpe (ann, ~1/day): {sharpe:+.2f}")
     gp = g[g > 0].sum()
     gl = -g[g < 0].sum()
-    print(f"  Profit factor (gross): {gp/gl:.2f}" if gl > 0 else "  Profit factor: inf")
+    print(f"  Profit factor (gross): {gp / gl:.2f}" if gl > 0 else "  Profit factor: inf")
     print(f"  Exit mix: {reasons}")
     best = max(trades, key=lambda t: t.net_ret)
     worst = min(trades, key=lambda t: t.net_ret)
-    print(f"  Best:  {best.day} {best.side} {best.net_ret*1e4:+.0f}bps ({best.exit_reason})")
-    print(f"  Worst: {worst.day} {worst.side} {worst.net_ret*1e4:+.0f}bps ({worst.exit_reason})")
+    print(f"  Best:  {best.day} {best.side} {best.net_ret * 1e4:+.0f}bps ({best.exit_reason})")
+    print(f"  Worst: {worst.day} {worst.side} {worst.net_ret * 1e4:+.0f}bps ({worst.exit_reason})")
 
 
 def main() -> int:
@@ -228,24 +262,35 @@ def main() -> int:
     p.add_argument("--or-minutes", type=int, default=15, help="opening range length (min)")
     p.add_argument("--stop-pct", type=float, default=0.004, help="stop distance as frac of price")
     p.add_argument("--tp-r", type=float, default=1.5, help="take-profit as multiple of stop")
-    p.add_argument("--exit-min", type=int, default=15*60+45, help="force-exit minute-of-day (default 15:45)")
-    p.add_argument("--cost-bps", type=float, default=2.0, help="round-trip cost in bps (spread cross + fees)")
+    p.add_argument(
+        "--exit-min",
+        type=int,
+        default=15 * 60 + 45,
+        help="force-exit minute-of-day (default 15:45)",
+    )
+    p.add_argument(
+        "--cost-bps", type=float, default=2.0, help="round-trip cost in bps (spread cross + fees)"
+    )
     args = p.parse_args()
 
     df = _load_bars(args.symbol)
     n_days = df["day"].nunique()
-    print(f"Loaded {args.symbol}: {len(df)} bars over {n_days} trading days "
-          f"({df['day'].min()} -> {df['day'].max()})")
-    print(f"Params: OR={args.or_minutes}min stop={args.stop_pct*100:.2f}% "
-          f"tp={args.tp_r}R exit={args.exit_min//60}:{args.exit_min%60:02d} "
-          f"cost={args.cost_bps}bps round-trip")
+    print(
+        f"Loaded {args.symbol}: {len(df)} bars over {n_days} trading days "
+        f"({df['day'].min()} -> {df['day'].max()})"
+    )
+    print(
+        f"Params: OR={args.or_minutes}min stop={args.stop_pct * 100:.2f}% "
+        f"tp={args.tp_r}R exit={args.exit_min // 60}:{args.exit_min % 60:02d} "
+        f"cost={args.cost_bps}bps round-trip"
+    )
 
     orb = backtest_orb(df, args.or_minutes, args.stop_pct, args.tp_r, args.exit_min, args.cost_bps)
     vwap = backtest_vwap(df, args.stop_pct, args.tp_r, args.exit_min, args.cost_bps)
     _report(f"Opening-Range Breakout ({args.symbol})", orb)
     _report(f"VWAP reclaim/reject ({args.symbol})", vwap)
 
-    print(f"\n{'-'*62}")
+    print(f"\n{'-' * 62}")
     print("HONEST READ: a signal needs positive AVG NET/trade and a Sharpe")
     print("that survives costs to be worth pursuing with real 0DTE option data.")
     print("Negative net = the signal doesn't beat the spread cross. Stop here.")

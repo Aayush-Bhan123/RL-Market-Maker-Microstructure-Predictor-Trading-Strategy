@@ -4,6 +4,7 @@ Core fixed-income math: coupon-bond pricing, yield solving, DV01, duration, conv
 All prices are quoted per 100 face unless noted. Yields are decimal annualized
 (e.g. 0.045 == 4.50%). Semiannual coupons are assumed for US Treasuries (freq=2).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -111,7 +112,9 @@ def convexity(
     return d2 / p
 
 
-def accrued_interest(coupon: float, days_since_last: int, days_in_period: int, face: float = 100.0) -> float:
+def accrued_interest(
+    coupon: float, days_since_last: int, days_in_period: int, face: float = 100.0
+) -> float:
     """Straight-line accrued interest per 100 face (ACT/ACT approximation)."""
     if days_in_period <= 0:
         return 0.0
@@ -121,6 +124,7 @@ def accrued_interest(coupon: float, days_since_last: int, days_in_period: int, f
 @dataclass
 class BondQuote:
     """A priced bond snapshot with its risk sensitivities."""
+
     clean_price: float
     ytm: float
     dv01: float

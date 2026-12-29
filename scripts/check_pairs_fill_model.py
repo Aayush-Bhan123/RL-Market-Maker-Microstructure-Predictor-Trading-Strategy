@@ -15,6 +15,7 @@ $845 profit in this simulator is not evidence of an edge.
 
 Usage: python3 scripts/check_pairs_fill_model.py     (a few minutes; uses data/*_1min.csv.gz)
 """
+
 import os
 import sys
 
@@ -50,7 +51,9 @@ def main():
         df = build_features(load_1min(symbol))[["date", "mid", "low", "high", "close"]]
         bars[symbol] = df.assign(month=df["date"].dt.strftime("%Y-%m"))
 
-    print(f"{'constant quotes, no learning':32s}{'total P&L':>11s}{'profitable':>12s}{'bought and sold in the same bar':>33s}")
+    print(
+        f"{'constant quotes, no learning':32s}{'total P&L':>11s}{'profitable':>12s}{'bought and sold in the same bar':>33s}"
+    )
     for rule in ("as shipped", "same moment"):
         for width in WIDTHS:
             results = []
@@ -65,7 +68,9 @@ def main():
                         legs = [leg.assign(low=leg["close"], high=leg["close"]) for leg in legs]
                     results.append(replay(*legs, hedge_ratio, width))
             pnl, both = np.array(results).T
-            print(f"{rule + f', {width} sd wide':32s}{pnl.sum():+11.2f}{(pnl > 0).sum():9d}/{len(pnl)}{both.mean():33.0%}")
+            print(
+                f"{rule + f', {width} sd wide':32s}{pnl.sum():+11.2f}{(pnl > 0).sum():9d}/{len(pnl)}{both.mean():33.0%}"
+            )
 
 
 if __name__ == "__main__":

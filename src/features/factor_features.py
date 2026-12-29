@@ -9,6 +9,7 @@ fundamental data source (FMP, Alpha Vantage, Polygon, etc.) later.
 All features are strictly backward-looking (no lookahead). The label is
 the forward N-day return, added separately by :func:`add_forward_return`.
 """
+
 from __future__ import annotations
 
 from typing import Dict, List, Optional
@@ -40,11 +41,14 @@ def _macd(close: pd.Series, fast: int = 12, slow: int = 26, signal: int = 9):
 
 def _atr(high: pd.Series, low: pd.Series, close: pd.Series, period: int = 14) -> pd.Series:
     prev_close = close.shift(1)
-    tr = pd.concat([
-        high - low,
-        (high - prev_close).abs(),
-        (low - prev_close).abs(),
-    ], axis=1).max(axis=1)
+    tr = pd.concat(
+        [
+            high - low,
+            (high - prev_close).abs(),
+            (low - prev_close).abs(),
+        ],
+        axis=1,
+    ).max(axis=1)
     return tr.rolling(period).mean()
 
 
@@ -67,7 +71,9 @@ def _cci(high: pd.Series, low: pd.Series, close: pd.Series, period: int = 20) ->
     return (tp - sma) / (0.015 * mad.replace(0, np.nan))
 
 
-def _mfi(high: pd.Series, low: pd.Series, close: pd.Series, volume: pd.Series, period: int = 14) -> pd.Series:
+def _mfi(
+    high: pd.Series, low: pd.Series, close: pd.Series, volume: pd.Series, period: int = 14
+) -> pd.Series:
     tp = (high + low + close) / 3.0
     rmf = tp * volume
     pos_flow = rmf.where(tp > tp.shift(1), 0.0)
@@ -106,28 +112,66 @@ def fundamental_features(symbol: str) -> Dict[str, float]:
 # Canonical ordered list of technical feature names produced below.
 TECHNICAL_FEATURES: List[str] = [
     # momentum
-    "ret_1d", "ret_5d", "ret_10d", "ret_20d", "ret_60d", "ret_120d",
-    "mom_252_21", "mom_accel",
+    "ret_1d",
+    "ret_5d",
+    "ret_10d",
+    "ret_20d",
+    "ret_60d",
+    "ret_120d",
+    "mom_252_21",
+    "mom_accel",
     # volatility
-    "vol_5d", "vol_10d", "vol_20d", "vol_60d", "atr_14n", "parkinson_20",
-    "vol_ratio_5_20", "downside_vol_20",
+    "vol_5d",
+    "vol_10d",
+    "vol_20d",
+    "vol_60d",
+    "atr_14n",
+    "parkinson_20",
+    "vol_ratio_5_20",
+    "downside_vol_20",
     # trend / moving averages
-    "px_to_sma10", "px_to_sma20", "px_to_sma50", "px_to_sma200",
-    "sma10_to_sma50", "sma20_to_sma50", "ema12_to_ema26",
-    "dist_52w_high", "dist_52w_low",
+    "px_to_sma10",
+    "px_to_sma20",
+    "px_to_sma50",
+    "px_to_sma200",
+    "sma10_to_sma50",
+    "sma20_to_sma50",
+    "ema12_to_ema26",
+    "dist_52w_high",
+    "dist_52w_low",
     # oscillators
-    "rsi_14", "rsi_7", "macd", "macd_signal", "macd_hist",
-    "stoch_k_14", "williams_r_14", "cci_20",
+    "rsi_14",
+    "rsi_7",
+    "macd",
+    "macd_signal",
+    "macd_hist",
+    "stoch_k_14",
+    "williams_r_14",
+    "cci_20",
     # bollinger
-    "bb_position_20", "bb_width_20",
+    "bb_position_20",
+    "bb_width_20",
     # volume
-    "vol_ratio_v5", "vol_ratio_v20", "log_dollar_vol_20", "obv_slope_20",
-    "vol_trend_10", "vpt_20", "mfi_14",
+    "vol_ratio_v5",
+    "vol_ratio_v20",
+    "log_dollar_vol_20",
+    "obv_slope_20",
+    "vol_trend_10",
+    "vpt_20",
+    "mfi_14",
     # price action / shape
-    "range_5", "close_pos_in_range", "up_days_10", "up_days_20",
-    "ret_skew_20", "ret_kurt_20", "max_dd_20",
+    "range_5",
+    "close_pos_in_range",
+    "up_days_10",
+    "up_days_20",
+    "ret_skew_20",
+    "ret_kurt_20",
+    "max_dd_20",
     # market-relative (vs SPY)
-    "beta_60", "corr_spy_60", "excess_ret_20", "rel_strength_60",
+    "beta_60",
+    "corr_spy_60",
+    "excess_ret_20",
+    "rel_strength_60",
 ]
 
 
@@ -281,8 +325,12 @@ def build_dataset(
         return pd.DataFrame()
     full = pd.concat(frames, ignore_index=True)
     # Keep only known feature columns + meta + label.
-    keep_cols = ["date", "symbol"] + [f for f in feature_names if f in full.columns] + ["fwd_return"]
-    extra_fund = [c for c in full.columns if c not in keep_cols and c not in ("date", "symbol", "fwd_return")]
+    keep_cols = (
+        ["date", "symbol"] + [f for f in feature_names if f in full.columns] + ["fwd_return"]
+    )
+    extra_fund = [
+        c for c in full.columns if c not in keep_cols and c not in ("date", "symbol", "fwd_return")
+    ]
     full = full[keep_cols + extra_fund]
     full = full.dropna(subset=["fwd_return"])
     return full.reset_index(drop=True)

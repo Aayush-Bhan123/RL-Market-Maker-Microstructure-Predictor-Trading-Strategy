@@ -23,10 +23,12 @@ python3 test_cpp_engine.py
 ```python
 # Option 1: Direct import
 import matching_engine_core as mec
+
 lob = mec.LimitOrderBook()
 
 # Option 2: Drop-in replacement (recommended)
 from src.lob.order_book_cpp import LimitOrderBook
+
 lob = LimitOrderBook()  # Uses C++ if available, Python otherwise
 ```
 
@@ -135,6 +137,7 @@ The wrapper automatically falls back to Python. To check:
 
 ```python
 from src.lob.order_book_cpp import LimitOrderBook, CPP_AVAILABLE
+
 print(f"C++ available: {CPP_AVAILABLE}")
 ```
 

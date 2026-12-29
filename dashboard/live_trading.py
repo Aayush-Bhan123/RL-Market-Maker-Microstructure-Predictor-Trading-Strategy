@@ -8,6 +8,7 @@ every 10 seconds. Open in your browser at http://127.0.0.1:8050
 Usage:
   python3 dashboard/live_trading.py
 """
+
 import json
 import os
 import sys
@@ -68,55 +69,76 @@ app.layout = html.Div(
     style={"fontFamily": "Menlo, monospace", "padding": "20px", "backgroundColor": "#0d1117"},
     children=[
         # Header
-        html.Div([
-            html.H1("📈 Live Pairs Trading Dashboard",
-                    style={"color": "#58a6ff", "marginBottom": "5px"}),
-            html.Div(id="status-bar",
-                     style={"color": "#8b949e", "fontSize": "14px", "marginBottom": "20px"}),
-        ]),
-
+        html.Div(
+            [
+                html.H1(
+                    "📈 Live Pairs Trading Dashboard",
+                    style={"color": "#58a6ff", "marginBottom": "5px"},
+                ),
+                html.Div(
+                    id="status-bar",
+                    style={"color": "#8b949e", "fontSize": "14px", "marginBottom": "20px"},
+                ),
+            ]
+        ),
         # Top metrics row
-        html.Div(id="metrics-row", style={
-            "display": "flex", "gap": "20px", "marginBottom": "20px", "flexWrap": "wrap"
-        }),
-
+        html.Div(
+            id="metrics-row",
+            style={"display": "flex", "gap": "20px", "marginBottom": "20px", "flexWrap": "wrap"},
+        ),
         # Main chart
         dcc.Graph(id="pnl-chart", style={"height": "400px"}),
-
         # Bottom section: positions + trade log side by side
-        html.Div(style={"display": "flex", "gap": "20px", "marginTop": "20px", "flexWrap": "wrap"}, children=[
-            # Positions table
-            html.Div(style={"flex": "1", "minWidth": "300px"}, children=[
-                html.H3("Open Positions", style={"color": "#c9d1d9"}),
-                html.Div(id="positions-table"),
-            ]),
-            # Trade log
-            html.Div(style={"flex": "1", "minWidth": "400px"}, children=[
-                html.H3("Recent Activity", style={"color": "#c9d1d9"}),
-                html.Div(id="trade-log",
-                         style={"maxHeight": "300px", "overflowY": "auto",
-                                "backgroundColor": "#161b22", "padding": "10px",
-                                "borderRadius": "6px", "border": "1px solid #30363d"}),
-            ]),
-        ]),
-
+        html.Div(
+            style={"display": "flex", "gap": "20px", "marginTop": "20px", "flexWrap": "wrap"},
+            children=[
+                # Positions table
+                html.Div(
+                    style={"flex": "1", "minWidth": "300px"},
+                    children=[
+                        html.H3("Open Positions", style={"color": "#c9d1d9"}),
+                        html.Div(id="positions-table"),
+                    ],
+                ),
+                # Trade log
+                html.Div(
+                    style={"flex": "1", "minWidth": "400px"},
+                    children=[
+                        html.H3("Recent Activity", style={"color": "#c9d1d9"}),
+                        html.Div(
+                            id="trade-log",
+                            style={
+                                "maxHeight": "300px",
+                                "overflowY": "auto",
+                                "backgroundColor": "#161b22",
+                                "padding": "10px",
+                                "borderRadius": "6px",
+                                "border": "1px solid #30363d",
+                            },
+                        ),
+                    ],
+                ),
+            ],
+        ),
         # Auto-refresh every 10s
         dcc.Interval(id="refresh-interval", interval=10_000, n_intervals=0),
-    ]
+    ],
 )
 
 
 def metric_card(label: str, value: str, color: str = "#c9d1d9") -> html.Div:
     return html.Div(
         style={
-            "backgroundColor": "#161b22", "padding": "15px 25px",
-            "borderRadius": "8px", "border": "1px solid #30363d",
+            "backgroundColor": "#161b22",
+            "padding": "15px 25px",
+            "borderRadius": "8px",
+            "border": "1px solid #30363d",
             "minWidth": "150px",
         },
         children=[
             html.Div(label, style={"color": "#8b949e", "fontSize": "12px", "marginBottom": "4px"}),
             html.Div(value, style={"color": color, "fontSize": "24px", "fontWeight": "bold"}),
-        ]
+        ],
     )
 
 
@@ -147,9 +169,11 @@ def update_dashboard(_):
         status = f"✅ Session ended. Final P&L: ${session_end.get('session_pnl', 0):+.2f} | Trades: {session_end.get('trades', 0)}"
     else:
         last_snap = snapshots[-1] if snapshots else {}
-        status = (f"🟢 LIVE | Last update: {last_snap.get('ts_et', '?')} ET | "
-                  f"Cycle: {last_snap.get('cycle', 0)} | "
-                  f"Pairs: {', '.join(session_start.get('pairs', [])) if session_start else '?'}")
+        status = (
+            f"🟢 LIVE | Last update: {last_snap.get('ts_et', '?')} ET | "
+            f"Cycle: {last_snap.get('cycle', 0)} | "
+            f"Pairs: {', '.join(session_start.get('pairs', [])) if session_start else '?'}"
+        )
 
     # ── Metrics ──
     if snapshots:
@@ -167,14 +191,19 @@ def update_dashboard(_):
         metric_card("Session P&L", f"${pnl:+.2f}", pnl_color),
         metric_card("Equity", f"${equity:,.2f}"),
         metric_card("Open Positions", str(n_pos)),
-        metric_card("Unrealized P&L", f"${unrealized:+.2f}",
-                    "#3fb950" if unrealized >= 0 else "#f85149"),
-        metric_card("Trades Today", str(len([a for a in actions if "Opening" in a.get("message", "")]))),
+        metric_card(
+            "Unrealized P&L", f"${unrealized:+.2f}", "#3fb950" if unrealized >= 0 else "#f85149"
+        ),
+        metric_card(
+            "Trades Today", str(len([a for a in actions if "Opening" in a.get("message", "")]))
+        ),
     ]
 
     # ── P&L Chart ──
     fig = make_subplots(
-        rows=2, cols=1, shared_xaxes=True,
+        rows=2,
+        cols=1,
+        shared_xaxes=True,
         row_heights=[0.7, 0.3],
         subplot_titles=("Session P&L ($)", "Unrealized P&L by position"),
         vertical_spacing=0.12,
@@ -186,25 +215,35 @@ def update_dashboard(_):
         unrealizeds = [s.get("total_unrealized", 0) for s in snapshots]
 
         # P&L line with color fill
-        fig.add_trace(go.Scatter(
-            x=times, y=pnls,
-            mode="lines",
-            name="Session P&L",
-            line=dict(color="#58a6ff", width=2),
-            fill="tozeroy",
-            fillcolor="rgba(88,166,255,0.1)",
-        ), row=1, col=1)
+        fig.add_trace(
+            go.Scatter(
+                x=times,
+                y=pnls,
+                mode="lines",
+                name="Session P&L",
+                line=dict(color="#58a6ff", width=2),
+                fill="tozeroy",
+                fillcolor="rgba(88,166,255,0.1)",
+            ),
+            row=1,
+            col=1,
+        )
 
         # Zero line
         fig.add_hline(y=0, line_dash="dash", line_color="#484f58", row=1, col=1)
 
         # Unrealized
-        fig.add_trace(go.Bar(
-            x=times, y=unrealizeds,
-            name="Unrealized",
-            marker_color=["#3fb950" if v >= 0 else "#f85149" for v in unrealizeds],
-            opacity=0.7,
-        ), row=2, col=1)
+        fig.add_trace(
+            go.Bar(
+                x=times,
+                y=unrealizeds,
+                name="Unrealized",
+                marker_color=["#3fb950" if v >= 0 else "#f85149" for v in unrealizeds],
+                opacity=0.7,
+            ),
+            row=2,
+            col=1,
+        )
 
         # Trade markers
         trade_times = []
@@ -223,14 +262,19 @@ def update_dashboard(_):
                 trade_labels.append(a.get("pair", ""))
 
         if trade_times:
-            fig.add_trace(go.Scatter(
-                x=trade_times, y=trade_values,
-                mode="markers",
-                name="Trade entries",
-                marker=dict(color="#d2a8ff", size=10, symbol="triangle-up"),
-                text=trade_labels,
-                hovertemplate="%{text}<br>P&L: $%{y:+.2f}<extra></extra>",
-            ), row=1, col=1)
+            fig.add_trace(
+                go.Scatter(
+                    x=trade_times,
+                    y=trade_values,
+                    mode="markers",
+                    name="Trade entries",
+                    marker=dict(color="#d2a8ff", size=10, symbol="triangle-up"),
+                    text=trade_labels,
+                    hovertemplate="%{text}<br>P&L: $%{y:+.2f}<extra></extra>",
+                ),
+                row=1,
+                col=1,
+            )
 
     # Style
     fig.update_layout(
@@ -255,15 +299,17 @@ def update_dashboard(_):
                 )
             positions_div = html.Div(
                 pos_elements,
-                style={"backgroundColor": "#161b22", "padding": "10px",
-                       "borderRadius": "6px", "border": "1px solid #30363d"}
+                style={
+                    "backgroundColor": "#161b22",
+                    "padding": "10px",
+                    "borderRadius": "6px",
+                    "border": "1px solid #30363d",
+                },
             )
         else:
-            positions_div = html.Div("All flat",
-                                     style={"color": "#8b949e", "padding": "10px"})
+            positions_div = html.Div("All flat", style={"color": "#8b949e", "padding": "10px"})
     else:
-        positions_div = html.Div("No data yet",
-                                 style={"color": "#8b949e", "padding": "10px"})
+        positions_div = html.Div("No data yet", style={"color": "#8b949e", "padding": "10px"})
 
     # ── Trade Log ──
     recent_actions = actions[-30:]  # last 30 events
@@ -289,8 +335,12 @@ def update_dashboard(_):
         log_elements.append(
             html.Div(
                 f"{icon} [{ts}] {pair} {msg}",
-                style={"color": color, "fontSize": "11px", "padding": "2px 0",
-                       "borderBottom": "1px solid #21262d"}
+                style={
+                    "color": color,
+                    "fontSize": "11px",
+                    "padding": "2px 0",
+                    "borderBottom": "1px solid #21262d",
+                },
             )
         )
 

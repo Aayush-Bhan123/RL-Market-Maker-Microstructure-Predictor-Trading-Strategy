@@ -22,6 +22,7 @@ Fill model:
   If spread_next <= spread_bid → buy-spread fill (buy leg2, sell leg1*beta)
   If spread_next >= spread_ask → sell-spread fill (sell leg2, buy leg1*beta)
 """
+
 from __future__ import annotations
 
 from collections import deque
@@ -70,17 +71,17 @@ class PairsStatArbEnv(gym.Env):
 
     def __init__(
         self,
-        leg1_df: pd.DataFrame,          # DataFrame for symbol 1 (must have mid, high, low, close, features)
-        leg2_df: pd.DataFrame,          # DataFrame for symbol 2
+        leg1_df: pd.DataFrame,  # DataFrame for symbol 1 (must have mid, high, low, close, features)
+        leg2_df: pd.DataFrame,  # DataFrame for symbol 2
         feature_cols: List[str],
-        hedge_ratio: float = 1.0,       # leg2 = beta * leg1 + alpha
-        zscore_window: int = 60,        # rolling window for z-score
+        hedge_ratio: float = 1.0,  # leg2 = beta * leg1 + alpha
+        zscore_window: int = 60,  # rolling window for z-score
         path_len: int = 10,
         episode_length: int = 390,
         train_mode: bool = True,
         # Action bounds
-        width_z_min: float = 0.1,       # min quote width in z-score units
-        width_z_max: float = 3.0,       # max quote width
+        width_z_min: float = 0.1,  # min quote width in z-score units
+        width_z_max: float = 3.0,  # max quote width
         size_min: float = 0.1,
         size_max: float = 1.0,
         # Cost / penalty
@@ -89,7 +90,7 @@ class PairsStatArbEnv(gym.Env):
         inv_penalty: float = 0.0001,
         # Risk
         inventory_max: float = 5.0,
-        regime_gate: bool = True,       # only trade when spread is mean-reverting
+        regime_gate: bool = True,  # only trade when spread is mean-reverting
         regime_halflife_max: float = 120.0,  # max half-life to allow trading
         # Initial capital for dollar PnL
         initial_capital: float = 1000.0,
@@ -102,9 +103,11 @@ class PairsStatArbEnv(gym.Env):
         leg2 = leg2_df.sort_values("date").reset_index(drop=True).copy()
 
         # Inner join on date
-        merged = pd.merge(
-            leg1, leg2, on="date", suffixes=("_1", "_2"), how="inner"
-        ).sort_values("date").reset_index(drop=True)
+        merged = (
+            pd.merge(leg1, leg2, on="date", suffixes=("_1", "_2"), how="inner")
+            .sort_values("date")
+            .reset_index(drop=True)
+        )
 
         if len(merged) < 100:
             raise ValueError(f"Not enough aligned bars: {len(merged)}")
@@ -144,14 +147,17 @@ class PairsStatArbEnv(gym.Env):
         n_feat = len(feature_cols)
         obs_dim = 1 + 1 + 1 + n_feat + n_feat + 1 + self.path_len
         self.observation_space = spaces.Box(
-            low=-np.inf, high=np.inf, shape=(obs_dim,), dtype=np.float32,
+            low=-np.inf,
+            high=np.inf,
+            shape=(obs_dim,),
+            dtype=np.float32,
         )
 
         # Internal state
         self._start = 0
         self._end = 0
         self._t = 0
-        self._spread_inv = 0.0    # spread units held (+long spread, -short spread)
+        self._spread_inv = 0.0  # spread units held (+long spread, -short spread)
         self._cash = 0.0
         self._equity = 0.0
         self._spread_buf: deque = deque(maxlen=max(self.zscore_window + 10, 200))
@@ -178,7 +184,9 @@ class PairsStatArbEnv(gym.Env):
             max_start = n - self.episode_length - 2
             if max_start < self.zscore_window:
                 max_start = self.zscore_window
-            start = int(self.rng.integers(self.zscore_window, max(self.zscore_window + 1, max_start + 1)))
+            start = int(
+                self.rng.integers(self.zscore_window, max(self.zscore_window + 1, max_start + 1))
+            )
             end = min(start + self.episode_length, n - 2)
         else:
             start = self.zscore_window
@@ -193,7 +201,7 @@ class PairsStatArbEnv(gym.Env):
         zscore = _rolling_zscore(spread_arr, self.zscore_window)
 
         # Half-life (normalized to [0,1] range)
-        hl = _half_life(spread_arr[-min(len(spread_arr), self.zscore_window):])
+        hl = _half_life(spread_arr[-min(len(spread_arr), self.zscore_window) :])
         hl_norm = min(1.0, hl / 200.0) if np.isfinite(hl) else 1.0
 
         # Spread return
@@ -204,8 +212,12 @@ class PairsStatArbEnv(gym.Env):
 
         # Features for both legs
         row = self._merged.iloc[self._t]
-        feat1 = np.array([float(row.get(f"{c}_1", 0.0)) for c in self.feature_cols], dtype=np.float32)
-        feat2 = np.array([float(row.get(f"{c}_2", 0.0)) for c in self.feature_cols], dtype=np.float32)
+        feat1 = np.array(
+            [float(row.get(f"{c}_1", 0.0)) for c in self.feature_cols], dtype=np.float32
+        )
+        feat2 = np.array(
+            [float(row.get(f"{c}_2", 0.0)) for c in self.feature_cols], dtype=np.float32
+        )
 
         # Inventory
         inv_norm = np.array([self._spread_inv / max(self.inventory_max, 1.0)], dtype=np.float32)
@@ -216,10 +228,15 @@ class PairsStatArbEnv(gym.Env):
             path = [0.0] * (self.path_len - len(path)) + path
         path_arr = np.array(path, dtype=np.float32)
 
-        obs = np.concatenate([
-            np.array([zscore, hl_norm, spread_ret], dtype=np.float32),
-            feat1, feat2, inv_norm, path_arr,
-        ])
+        obs = np.concatenate(
+            [
+                np.array([zscore, hl_norm, spread_ret], dtype=np.float32),
+                feat1,
+                feat2,
+                inv_norm,
+                path_arr,
+            ]
+        )
         return obs.astype(np.float32)
 
     def reset(self, seed=None, options=None):
@@ -266,18 +283,22 @@ class PairsStatArbEnv(gym.Env):
 
         # Spread stats for quoting
         spread_arr = np.array(list(self._spread_buf), dtype=np.float64)
-        spread_std = float(np.std(spread_arr[-self.zscore_window:], ddof=1)) if len(spread_arr) >= 2 else 1.0
+        spread_std = (
+            float(np.std(spread_arr[-self.zscore_window :], ddof=1))
+            if len(spread_arr) >= 2
+            else 1.0
+        )
         spread_std = max(spread_std, 1e-9)
 
         # Regime gate: check if spread is mean-reverting
-        hl = _half_life(spread_arr[-min(len(spread_arr), self.zscore_window):])
+        hl = _half_life(spread_arr[-min(len(spread_arr), self.zscore_window) :])
         regime_ok = (not self.regime_gate) or (np.isfinite(hl) and hl <= self.regime_halflife_max)
 
         # Quote the spread
         # Bid/ask in spread units
         half_w = width_z * spread_std
-        bid_spread = cur_spread - half_w * (1.0 - skew)   # buy spread at lower price
-        ask_spread = cur_spread + half_w * (1.0 + skew)   # sell spread at higher price
+        bid_spread = cur_spread - half_w * (1.0 - skew)  # buy spread at lower price
+        ask_spread = cur_spread + half_w * (1.0 + skew)  # sell spread at higher price
 
         # Fill check on the spread
         # Use min/max of next-bar spread approximation
@@ -288,8 +309,8 @@ class PairsStatArbEnv(gym.Env):
         high2 = float(row_nxt.get("high_2", mid2_nxt))
 
         # Approximate spread range on next bar
-        spread_low = low2 - self.hedge_ratio * high1    # min spread
-        spread_high = high2 - self.hedge_ratio * low1   # max spread
+        spread_low = low2 - self.hedge_ratio * high1  # min spread
+        spread_high = high2 - self.hedge_ratio * low1  # max spread
 
         buy_fill = regime_ok and (spread_low <= bid_spread)
         sell_fill = regime_ok and (spread_high >= ask_spread)
@@ -311,7 +332,9 @@ class PairsStatArbEnv(gym.Env):
             # Buy spread: buy leg2, sell leg1 * beta
             fill_px_spread = bid_spread
             # Transaction costs on both legs
-            cost1 = abs(self.hedge_ratio * mid1_cur * buy_size) * (self.transaction_cost_bps / 10000.0)
+            cost1 = abs(self.hedge_ratio * mid1_cur * buy_size) * (
+                self.transaction_cost_bps / 10000.0
+            )
             cost2 = abs(mid2_cur * buy_size) * (self.transaction_cost_bps / 10000.0)
             total_cost += cost1 + cost2
 
@@ -322,7 +345,9 @@ class PairsStatArbEnv(gym.Env):
         if sell_fill and sell_size > 0:
             # Sell spread: sell leg2, buy leg1 * beta
             fill_px_spread = ask_spread
-            cost1 = abs(self.hedge_ratio * mid1_cur * sell_size) * (self.transaction_cost_bps / 10000.0)
+            cost1 = abs(self.hedge_ratio * mid1_cur * sell_size) * (
+                self.transaction_cost_bps / 10000.0
+            )
             cost2 = abs(mid2_cur * sell_size) * (self.transaction_cost_bps / 10000.0)
             total_cost += cost1 + cost2
 
@@ -335,9 +360,11 @@ class PairsStatArbEnv(gym.Env):
         delta_equity = equity_next - equity_prev
 
         # Penalties
-        inv_cost = self.inv_penalty * (self._spread_inv ** 2)
+        inv_cost = self.inv_penalty * (self._spread_inv**2)
         # Unhedged exposure penalty: proportional to absolute inventory * spread move
-        unhedged_cost = self.unhedged_penalty * abs(self._spread_inv) * abs(next_spread - cur_spread)
+        unhedged_cost = (
+            self.unhedged_penalty * abs(self._spread_inv) * abs(next_spread - cur_spread)
+        )
 
         reward = delta_equity - inv_cost - unhedged_cost
 

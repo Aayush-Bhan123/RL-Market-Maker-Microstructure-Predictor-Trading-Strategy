@@ -141,6 +141,7 @@ print(f"MSFT: ${quote['last_price']:.2f}")
 
 # Historical data
 from datetime import datetime, timedelta
+
 end = datetime.now()
 start = end - timedelta(days=1)
 ticks = yahoo_source.get_historical_ticks("AAPL", start, end)

@@ -15,6 +15,7 @@ Quick start
     python3 scripts/sector_rotation.py --dry-run
     python3 scripts/sector_rotation.py --notional 300 --top 2 --bottom 2
 """
+
 from __future__ import annotations
 
 import argparse
@@ -33,17 +34,17 @@ from src.live.market_hours import wait_for_open
 
 # 11 SPDR sector ETFs covering full S&P 500 universe.
 SECTORS: List[str] = [
-    "XLF",   # Financials
-    "XLK",   # Technology
-    "XLE",   # Energy
-    "XLV",   # Health Care
-    "XLI",   # Industrials
-    "XLY",   # Consumer Discretionary
-    "XLP",   # Consumer Staples
-    "XLU",   # Utilities
-    "XLB",   # Materials
+    "XLF",  # Financials
+    "XLK",  # Technology
+    "XLE",  # Energy
+    "XLV",  # Health Care
+    "XLI",  # Industrials
+    "XLY",  # Consumer Discretionary
+    "XLP",  # Consumer Staples
+    "XLU",  # Utilities
+    "XLB",  # Materials
     "XLRE",  # Real Estate
-    "XLC",   # Communication Services
+    "XLC",  # Communication Services
 ]
 
 ET = "America/New_York"
@@ -112,7 +113,7 @@ def rebalance(
         return
     print(f"Sector {lookback}-day momentum ranking:")
     for i, (sym, ret) in enumerate(ranked, 1):
-        print(f"  {i:>2}. {sym}: {ret*100:+.2f}%")
+        print(f"  {i:>2}. {sym}: {ret * 100:+.2f}%")
 
     new_longs = {sym for sym, _ in ranked[:top_n]}
     new_shorts = {sym for sym, _ in ranked[-bottom_n:]}
@@ -138,7 +139,9 @@ def rebalance(
         else:
             try:
                 client.submit_order(
-                    sym, close_side, abs(qty),
+                    sym,
+                    close_side,
+                    abs(qty),
                     client_order_id=f"rotation-close-{int(_time.time())}-{sym}",
                 )
             except Exception as exc:
@@ -155,13 +158,15 @@ def rebalance(
             print(f"  [{sym}] no quote, skipping long entry")
             continue
         qty = max(1, int(notional_per_leg / price))
-        print(f"  OPEN LONG  {sym} x{qty} @ ${price:.2f} (~${qty*price:,.0f})")
+        print(f"  OPEN LONG  {sym} x{qty} @ ${price:.2f} (~${qty * price:,.0f})")
         if dry_run:
             print("    DRY RUN: order not sent")
         else:
             try:
                 client.submit_order(
-                    sym, "buy", qty,
+                    sym,
+                    "buy",
+                    qty,
                     client_order_id=f"rotation-{int(_time.time())}-{sym}",
                 )
             except Exception as exc:
@@ -173,13 +178,15 @@ def rebalance(
             print(f"  [{sym}] no quote, skipping short entry")
             continue
         qty = max(1, int(notional_per_leg / price))
-        print(f"  OPEN SHORT {sym} x{qty} @ ${price:.2f} (~${qty*price:,.0f})")
+        print(f"  OPEN SHORT {sym} x{qty} @ ${price:.2f} (~${qty * price:,.0f})")
         if dry_run:
             print("    DRY RUN: order not sent")
         else:
             try:
                 client.submit_order(
-                    sym, "sell", qty,
+                    sym,
+                    "sell",
+                    qty,
                     client_order_id=f"rotation-{int(_time.time())}-{sym}",
                 )
             except Exception as exc:
@@ -188,15 +195,25 @@ def rebalance(
 
 def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Weekly sector ETF momentum rotation")
-    p.add_argument("--top", type=int, default=2, help="Number of top-momentum ETFs to go long (default 2)")
-    p.add_argument("--bottom", type=int, default=2, help="Number of bottom ETFs to short (default 2)")
+    p.add_argument(
+        "--top", type=int, default=2, help="Number of top-momentum ETFs to go long (default 2)"
+    )
+    p.add_argument(
+        "--bottom", type=int, default=2, help="Number of bottom ETFs to short (default 2)"
+    )
     p.add_argument("--notional", type=float, default=300.0, help="$ per leg (default 300)")
-    p.add_argument("--lookback", type=int, default=20, help="Momentum lookback in trading days (default 20)")
+    p.add_argument(
+        "--lookback", type=int, default=20, help="Momentum lookback in trading days (default 20)"
+    )
     p.add_argument("--force", action="store_true", help="Rebalance regardless of day-of-week")
     p.add_argument("--dry-run", action="store_true", help="Print plan, don't submit orders")
     p.add_argument("--no-wait", action="store_true", help="Skip market-open check")
-    p.add_argument("--open-delay", type=float, default=60.0,
-                   help="If started before the open, wait until this many seconds after it (default 60)")
+    p.add_argument(
+        "--open-delay",
+        type=float,
+        default=60.0,
+        help="If started before the open, wait until this many seconds after it (default 60)",
+    )
     return p.parse_args()
 
 
@@ -204,7 +221,9 @@ def main() -> int:
     args = _parse_args()
     if not args.force and not is_monday_et():
         today = pd.Timestamp.now(tz=ET).strftime("%A")
-        print(f"Today is {today}; sector rotation only rebalances Mondays. Skipping (use --force to override).")
+        print(
+            f"Today is {today}; sector rotation only rebalances Mondays. Skipping (use --force to override)."
+        )
         return 0
 
     cfg = AlpacaConfig(
@@ -223,8 +242,10 @@ def main() -> int:
         print("Market closed today; sector rotation needs live quotes. Exiting.")
         return 0
 
-    print(f"Sector rotation @ {datetime.now(timezone.utc).astimezone().strftime('%Y-%m-%d %H:%M:%S')}: "
-          f"top={args.top} bottom={args.bottom} notional=${args.notional}/leg lookback={args.lookback}d dry_run={args.dry_run}")
+    print(
+        f"Sector rotation @ {datetime.now(timezone.utc).astimezone().strftime('%Y-%m-%d %H:%M:%S')}: "
+        f"top={args.top} bottom={args.bottom} notional=${args.notional}/leg lookback={args.lookback}d dry_run={args.dry_run}"
+    )
     rebalance(client, args.top, args.bottom, args.notional, args.lookback, args.dry_run)
     return 0
 

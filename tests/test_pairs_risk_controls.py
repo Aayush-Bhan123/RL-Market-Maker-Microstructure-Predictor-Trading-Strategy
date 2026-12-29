@@ -11,9 +11,7 @@ def test_long_spread_pnl_matches_spread_change():
 
     entry_spread = strategy.calculate_spread(100.0, 200.0, pair)
     current_spread = strategy.calculate_spread(102.0, 202.0, pair)
-    pnl = strategy.calculate_pnl(
-        100.0, 200.0, 102.0, 202.0, pair, side="long"
-    )
+    pnl = strategy.calculate_pnl(100.0, 200.0, 102.0, 202.0, pair, side="long")
 
     assert current_spread - entry_spread == pnl == 1.0
 

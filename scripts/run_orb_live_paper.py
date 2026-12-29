@@ -32,6 +32,7 @@ data/strategy_state/futures_orb_state.json and the orders and fills at IBKR.
 Logs: data/live_sessions/futures_orb_session_<date>.jsonl, and one row per day
 in data/live_sessions/futures_orb_paper_trades.csv.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -66,9 +67,23 @@ STATE_PATH = ROOT / "data" / "strategy_state" / "futures_orb_state.json"
 TRADES_CSV = SESSION_DIR / "futures_orb_paper_trades.csv"
 
 CSV_COLUMNS = [
-    "date", "contract", "status", "reason", "range_high", "range_low", "or_bars",
-    "side", "entry_level", "entry_fill", "entry_slippage_ticks", "exit_fill",
-    "exit_reason", "qty", "gross_usd", "commission_usd", "net_usd",
+    "date",
+    "contract",
+    "status",
+    "reason",
+    "range_high",
+    "range_low",
+    "or_bars",
+    "side",
+    "entry_level",
+    "entry_fill",
+    "entry_slippage_ticks",
+    "exit_fill",
+    "exit_reason",
+    "qty",
+    "gross_usd",
+    "commission_usd",
+    "net_usd",
 ]
 
 
@@ -82,12 +97,12 @@ class OrbParams:
     flatten_before_close_min: int = 15
     stop_pct: float = 0.004
     target_r: float = 1.5
-    min_or_bars: int = 3          # backtest skips days with fewer opening-range bars
-    place_delay_s: int = 5        # let IBKR finish the 09:44 bar before reading it
-    bar_wait_s: int = 120         # how long after 09:45 to wait for that bar
-    max_bar_lag_s: int = 120      # newest bar older than this: the feed is behind (e.g. delayed data)
-    protect_grace_s: int = 10     # position with no working stop for this long -> repair
-    settle_s: int = 3             # position updates can trail fills by a moment
+    min_or_bars: int = 3  # backtest skips days with fewer opening-range bars
+    place_delay_s: int = 5  # let IBKR finish the 09:44 bar before reading it
+    bar_wait_s: int = 120  # how long after 09:45 to wait for that bar
+    max_bar_lag_s: int = 120  # newest bar older than this: the feed is behind (e.g. delayed data)
+    protect_grace_s: int = 10  # position with no working stop for this long -> repair
+    settle_s: int = 3  # position updates can trail fills by a moment
     snapshot_every_s: int = 300
 
 
@@ -164,9 +179,11 @@ def build_session_times(
     )
 
 
-def compute_levels(range_high: float, range_low: float, stop_pct: float, target_r: float,
-                   tick: float) -> Dict[str, float]:
+def compute_levels(
+    range_high: float, range_low: float, stop_pct: float, target_r: float, tick: float
+) -> Dict[str, float]:
     """Entry/stop/target prices for both sides, on the tick grid (same formulas as the Pine)."""
+
     def rt(price: float) -> float:
         return round_to_tick(price, tick)
 
@@ -281,8 +298,10 @@ class OrbRunner:
 
     def log_exception(self, exc: BaseException) -> None:
         self._log_limited(
-            ("exc", repr(exc)), "cycle_error",
-            error=repr(exc), trace=traceback.format_exc(limit=4),
+            ("exc", repr(exc)),
+            "cycle_error",
+            error=repr(exc),
+            trace=traceback.format_exc(limit=4),
         )
 
     def _load_state(self) -> DayState:
@@ -298,7 +317,9 @@ class OrbRunner:
         except FileNotFoundError:
             return fresh
         except (OSError, ValueError) as exc:
-            print(f"warning: ignoring unreadable state file {self.state_path}: {exc}", file=sys.stderr)
+            print(
+                f"warning: ignoring unreadable state file {self.state_path}: {exc}", file=sys.stderr
+            )
             return fresh
         if data.get("day") != fresh.day or data.get("con_id") not in (0, None, fresh.con_id):
             return fresh
@@ -337,7 +358,9 @@ class OrbRunner:
                 self._record_entry(side, fill.price)
 
     def _on_error(self, req_id: int, code: int, message: str) -> None:
-        self._log_limited(("ib", code, message), "ib_message", req_id=req_id, code=code, message=message)
+        self._log_limited(
+            ("ib", code, message), "ib_message", req_id=req_id, code=code, message=message
+        )
 
     # -- entries ------------------------------------------------------------------
     def _record_entry(self, side: str, price: Optional[float]) -> None:
@@ -365,7 +388,8 @@ class OrbRunner:
             return
         other = "SHORT" if side == "LONG" else "LONG"
         working = [
-            o for o in self.client.active_orders(self.contract)
+            o
+            for o in self.client.active_orders(self.contract)
             if o.ref == f"{self.ref(other)}-ENTRY"
         ]
         if working:
@@ -413,13 +437,19 @@ class OrbRunner:
         try:
             skew = (self.client.server_time() - now).total_seconds()
             if abs(skew) > 2:
-                self.log("clock_warning", skew_seconds=round(skew, 1),
-                         note="this Mac's clock differs from IBKR's; fix it in System Settings > Date & Time")
+                self.log(
+                    "clock_warning",
+                    skew_seconds=round(skew, 1),
+                    note="this Mac's clock differs from IBKR's; fix it in System Settings > Date & Time",
+                )
         except Exception:
             pass
 
-        stale = [o for o in self.client.active_orders(self.contract)
-                 if not o.ref.startswith(self.prefix + "-")]
+        stale = [
+            o
+            for o in self.client.active_orders(self.contract)
+            if not o.ref.startswith(self.prefix + "-")
+        ]
         if stale:
             self.log("stale_orders", count=len(stale), refs=[o.ref for o in stale])
             if not self.dry_run:
@@ -427,8 +457,12 @@ class OrbRunner:
                 self.client.wait_inactive(stale, 10)
 
         for name, qty in self.client.other_positions_same_root(self.contract):
-            self.log("other_contract_position", contract=name, position=qty,
-                     note="not managed by this runner")
+            self.log(
+                "other_contract_position",
+                contract=name,
+                position=qty,
+                note="not managed by this runner",
+            )
 
         self._sync_entries_from_ib([o for o in self._mine() if o.ref.endswith("-ENTRY")])
         pos = self.client.refresh_position(self.contract)
@@ -436,7 +470,10 @@ class OrbRunner:
             self.log("leftover_position", position=pos)
             leftover_ref = f"ORB-{self.params.symbol}-LEFTOVER-{self.day:%Y%m%d}-FLATTEN"
             if not self._flatten("leftover position from an earlier session", leftover_ref):
-                self.log("fatal", error="could not flatten the leftover position; close it in TWS, then restart")
+                self.log(
+                    "fatal",
+                    error="could not flatten the leftover position; close it in TWS, then restart",
+                )
                 self.finished = True
 
     # -- main cycle -------------------------------------------------------------------
@@ -462,11 +499,16 @@ class OrbRunner:
             return
 
         if st.entry_side is not None:
-            other_working = [o for o in entries if o.is_active and self._side_of(o.ref) != st.entry_side]
+            other_working = [
+                o for o in entries if o.is_active and self._side_of(o.ref) != st.entry_side
+            ]
             if other_working and not self.dry_run:
                 self.client.cancel(other_working)
-                self.log("cancel_other_entry", side=self._side_of(other_working[0].ref),
-                         order_ids=[o.order_id for o in other_working])
+                self.log(
+                    "cancel_other_entry",
+                    side=self._side_of(other_working[0].ref),
+                    order_ids=[o.order_id for o in other_working],
+                )
 
         if now >= self.times.flatten_at:
             self._end_of_day()
@@ -478,8 +520,11 @@ class OrbRunner:
                 self._record_entry("LONG" if pos > 0 else "SHORT", None)
             elif not self._stray_position_logged:
                 self._stray_position_logged = True
-                self.log("stray_position", position=pos,
-                         note="not opened by this runner today; it will be closed at the flatten time")
+                self.log(
+                    "stray_position",
+                    position=pos,
+                    note="not opened by this runner today; it will be closed at the flatten time",
+                )
 
         if st.entry_side is not None and pos != 0:
             self._ensure_protection(now, pos, exits)
@@ -488,14 +533,19 @@ class OrbRunner:
         elif st.status == "waiting" and pos == 0 and now >= self.times.place_after:
             self._try_place(now)
         elif st.status == "armed" and pos == 0:
-            if not any(o.is_active for o in entries) and self._seconds_since(st.orders_placed_at, now) > 10:
+            if (
+                not any(o.is_active for o in entries)
+                and self._seconds_since(st.orders_placed_at, now) > 10
+            ):
                 if not self.client.resync_orders():
                     self._log_limited("resync_failed", "resync_failed", every_s=60)
                 elif any(o.is_active for o in self._mine() if o.ref.endswith("-ENTRY")):
                     self.log("entries_resynced", note="IBKR is still working the entry orders")
                 else:
-                    self._skip("entry orders stopped working before any breakout "
-                               "(rejected or cancelled outside the runner)")
+                    self._skip(
+                        "entry orders stopped working before any breakout "
+                        "(rejected or cancelled outside the runner)"
+                    )
 
         self._maybe_snapshot(now, pos)
 
@@ -506,7 +556,10 @@ class OrbRunner:
         return (now - datetime.fromisoformat(iso)).total_seconds()
 
     def _maybe_snapshot(self, now: datetime, pos: int) -> None:
-        if self._last_snapshot and (now - self._last_snapshot).total_seconds() < self.params.snapshot_every_s:
+        if (
+            self._last_snapshot
+            and (now - self._last_snapshot).total_seconds() < self.params.snapshot_every_s
+        ):
             return
         self._last_snapshot = now
         equity = self.client.net_liquidation()
@@ -523,7 +576,10 @@ class OrbRunner:
     def _try_place(self, now: datetime) -> None:
         st, p, t = self.state, self.params, self.times
         # IBKR treats identical history requests <15 s apart as a pacing violation.
-        if self._last_bars_request is not None and (now - self._last_bars_request).total_seconds() < 15:
+        if (
+            self._last_bars_request is not None
+            and (now - self._last_bars_request).total_seconds() < 15
+        ):
             return
         self._last_bars_request = now
         bars = self.client.get_1min_bars(self.contract)
@@ -539,26 +595,37 @@ class OrbRunner:
         # data runs ~10 min late: trading on it would use a partial range and could buy
         # into a breakout that has already happened.
         newest = day_bars["start"].max() if not day_bars.empty else None
-        lag_s = (now - (newest + timedelta(minutes=1))).total_seconds() if newest is not None else None
+        lag_s = (
+            (now - (newest + timedelta(minutes=1))).total_seconds() if newest is not None else None
+        )
         last_or_bar = t.or_end - timedelta(minutes=1)
         current = newest is not None and newest >= last_or_bar and lag_s <= p.max_bar_lag_s
         if not current:
             if (now - t.or_end).total_seconds() < p.bar_wait_s:
                 if not self._waiting_logged:
                     self._waiting_logged = True
-                    self.log("waiting_for_bars", opening_range_bars=len(or_bars),
-                             newest_bar=newest.isoformat() if newest is not None else None)
+                    self.log(
+                        "waiting_for_bars",
+                        opening_range_bars=len(or_bars),
+                        newest_bar=newest.isoformat() if newest is not None else None,
+                    )
                 return
             if newest is None:
-                self._skip("IBKR returned no bars for today; check the CME market-data subscription")
+                self._skip(
+                    "IBKR returned no bars for today; check the CME market-data subscription"
+                )
             else:
-                self._skip(f"IBKR bars are {lag_s / 60:.0f} min behind (newest {newest:%H:%M} ET), so the "
-                           "opening range can't be trusted; this needs real-time CME data "
-                           "(delayed data runs about 10 min late)")
+                self._skip(
+                    f"IBKR bars are {lag_s / 60:.0f} min behind (newest {newest:%H:%M} ET), so the "
+                    "opening range can't be trusted; this needs real-time CME data "
+                    "(delayed data runs about 10 min late)"
+                )
             return
         if len(or_bars) < p.min_or_bars:
-            self._skip(f"only {len(or_bars)} opening-range bars from IBKR (need {p.min_or_bars}); "
-                       "check the market-data subscription")
+            self._skip(
+                f"only {len(or_bars)} opening-range bars from IBKR (need {p.min_or_bars}); "
+                "check the market-data subscription"
+            )
             return
 
         range_high = float(or_bars["high"].max())
@@ -572,7 +639,9 @@ class OrbRunner:
         if not broke.empty:
             first = broke.iloc[0]
             direction = "up" if first["high"] >= range_high else "down"
-            self._skip(f"range broke {direction} at {first['start']:%H:%M} ET before orders could be placed")
+            self._skip(
+                f"range broke {direction} at {first['start']:%H:%M} ET before orders could be placed"
+            )
             return
 
         try:
@@ -585,19 +654,38 @@ class OrbRunner:
         risk_short = (levels["short_stop"] - levels["short_entry"]) * self.multiplier * p.qty
 
         if self.dry_run:
-            self.log("dry_run_orders", range_high=range_high, range_low=range_low,
-                     or_bars=len(or_bars), risk_usd_long=risk_long, risk_usd_short=risk_short, **levels)
+            self.log(
+                "dry_run_orders",
+                range_high=range_high,
+                range_low=range_low,
+                or_bars=len(or_bars),
+                risk_usd_long=risk_long,
+                risk_usd_short=risk_short,
+                **levels,
+            )
             st.status = "armed"
             self.finished = True
             return
 
         try:
             placed = self.client.place_bracket(
-                self.contract, "BUY", p.qty, levels["long_entry"], levels["long_stop"],
-                levels["long_target"], self.ref("LONG"))
+                self.contract,
+                "BUY",
+                p.qty,
+                levels["long_entry"],
+                levels["long_stop"],
+                levels["long_target"],
+                self.ref("LONG"),
+            )
             placed += self.client.place_bracket(
-                self.contract, "SELL", p.qty, levels["short_entry"], levels["short_stop"],
-                levels["short_target"], self.ref("SHORT"))
+                self.contract,
+                "SELL",
+                p.qty,
+                levels["short_entry"],
+                levels["short_stop"],
+                levels["short_target"],
+                self.ref("SHORT"),
+            )
         except Exception as exc:
             partial = [o for o in self._mine() if o.is_active]
             if partial:
@@ -608,14 +696,25 @@ class OrbRunner:
         st.status = "armed"
         st.orders_placed_at = now.isoformat()
         self.save()
-        self.log("orders_placed", range_high=range_high, range_low=range_low, or_bars=len(or_bars),
-                 risk_usd_long=risk_long, risk_usd_short=risk_short,
-                 order_ids=[o.order_id for o in placed], **levels)
+        self.log(
+            "orders_placed",
+            range_high=range_high,
+            range_low=range_low,
+            or_bars=len(or_bars),
+            risk_usd_long=risk_long,
+            risk_usd_short=risk_short,
+            order_ids=[o.order_id for o in placed],
+            **levels,
+        )
 
     # -- managing the position ---------------------------------------------------------
     def _ensure_protection(self, now: datetime, pos: int, exits: Sequence[OrderView]) -> None:
         exit_action = "SELL" if pos > 0 else "BUY"
-        stops = [o for o in exits if o.is_active and o.order_type.startswith("STP") and o.action == exit_action]
+        stops = [
+            o
+            for o in exits
+            if o.is_active and o.order_type.startswith("STP") and o.action == exit_action
+        ]
         if stops:
             self._unprotected_since = None
             return
@@ -631,8 +730,9 @@ class OrbRunner:
             return
         if self._net_filled() == 0:
             # Our fills say the trade is closed; IBKR's position report hasn't caught up.
-            self._log_limited("position_settling", "position_settling", every_s=30,
-                              reported=pos, net_filled=0)
+            self._log_limited(
+                "position_settling", "position_settling", every_s=30, reported=pos, net_filled=0
+            )
             return
         # ib_insync can show a working stop as cancelled (see resync_orders): ask TWS before
         # placing a second one, which could double the exit and flip the position.
@@ -640,7 +740,10 @@ class OrbRunner:
             self._log_limited("resync_failed", "resync_failed", every_s=60)
             return  # try again after another grace period
         exits = [o for o in self._mine() if o.ref.endswith(("-STOP", "-TARGET"))]
-        if any(o.is_active and o.order_type.startswith("STP") and o.action == exit_action for o in exits):
+        if any(
+            o.is_active and o.order_type.startswith("STP") and o.action == exit_action
+            for o in exits
+        ):
             self.log("protection_resynced", note="IBKR is still working the stop-loss")
             return
         if st.repairs >= 2 or side != st.entry_side or not st.levels:
@@ -656,7 +759,9 @@ class OrbRunner:
             self.client.wait_inactive(leftovers, 10)
         stop = st.levels[f"{side.lower()}_stop"]
         target = st.levels[f"{side.lower()}_target"]
-        self.client.place_exit_oca(self.contract, exit_action, abs(pos), stop, target, self.ref(side))
+        self.client.place_exit_oca(
+            self.contract, exit_action, abs(pos), stop, target, self.ref(side)
+        )
         st.repairs += 1
         self.save()
         self.log("protection_replaced", side=side, qty=abs(pos), stop=stop, target=target)
@@ -668,8 +773,13 @@ class OrbRunner:
             return
         if self._net_filled() != 0:
             # Our fills say the position is still open; IBKR's report hasn't caught up.
-            self._log_limited("position_settling", "position_settling", every_s=30,
-                              reported=0, net_filled=self._net_filled())
+            self._log_limited(
+                "position_settling",
+                "position_settling",
+                every_s=30,
+                reported=0,
+                net_filled=self._net_filled(),
+            )
             return
         working = [o for o in exits if o.is_active]
         if working and not self.dry_run:
@@ -713,22 +823,33 @@ class OrbRunner:
             self.log("flatten", reason=reason, cancelled=len(working), closed=0)
             return True
         now = self.clock()
-        if (self._flatten_sent is not None and pos == self._flatten_sent[1]
-                and (now - self._flatten_sent[0]).total_seconds() < 60):
+        if (
+            self._flatten_sent is not None
+            and pos == self._flatten_sent[1]
+            and (now - self._flatten_sent[0]).total_seconds() < 60
+        ):
             # The last flatten order filled but IBKR still reports the old position:
             # sending another would open a position the other way.
             self._log_limited("flatten_settling", "flatten_settling", every_s=15, position=pos)
             return False
         action = "SELL" if pos > 0 else "BUY"
-        order = self.client.market_order(self.contract, action, abs(pos), ref or f"{self.prefix}-FLATTEN")
+        order = self.client.market_order(
+            self.contract, action, abs(pos), ref or f"{self.prefix}-FLATTEN"
+        )
         filled = self.client.wait_filled(order, 30)
         if filled:
             self._flatten_sent = (now, pos)
             after = self.client.wait_position(self.contract, 0, 10)
         else:
             after = self.client.refresh_position(self.contract)
-        self.log("flatten", reason=reason, cancelled=len(working), closed=pos, filled=filled,
-                 position_after=after)
+        self.log(
+            "flatten",
+            reason=reason,
+            cancelled=len(working),
+            closed=pos,
+            filled=filled,
+            position_after=after,
+        )
         return after == 0
 
     def flatten_now(self) -> bool:
@@ -785,7 +906,9 @@ class OrbRunner:
         exit_reason = None
         if exit_fills:
             last = exit_fills[-1].ref.rsplit("-", 1)[-1]
-            exit_reason = {"STOP": "stop", "TARGET": "target", "FLATTEN": "flatten"}.get(last, last.lower())
+            exit_reason = {"STOP": "stop", "TARGET": "target", "FLATTEN": "flatten"}.get(
+                last, last.lower()
+            )
         return {
             "date": self.day.isoformat(),
             "contract": self.contract_name,
@@ -820,6 +943,7 @@ class OrbRunner:
 # Command line
 # ---------------------------------------------------------------------------
 
+
 def _next_session(sessions, params: OrbParams, after: date) -> Optional[SessionTimes]:
     if sessions is None:
         return None
@@ -830,26 +954,44 @@ def _next_session(sessions, params: OrbParams, after: date) -> Optional[SessionT
     return None
 
 
-def run_check(client: IBKRFuturesClient, contract: Any, details: Any, times: Optional[SessionTimes],
-              sessions, params: OrbParams, tick: float, multiplier: float) -> int:
+def run_check(
+    client: IBKRFuturesClient,
+    contract: Any,
+    details: Any,
+    times: Optional[SessionTimes],
+    sessions,
+    params: OrbParams,
+    tick: float,
+    multiplier: float,
+) -> int:
     now = datetime.now(ET)
     ok = True
     app = {7497: "TWS paper", 4002: "IB Gateway paper"}.get(client.port, "custom port")
-    print(f"Connected on port {client.port} ({app}) to IBKR paper account(s): {', '.join(client.accounts)}")
-    print(f"Contract: {contract.localSymbol} (expires {contract.lastTradeDateOrContractMonth}), "
-          f"tick {tick:g}, multiplier {multiplier:g}")
+    print(
+        f"Connected on port {client.port} ({app}) to IBKR paper account(s): {', '.join(client.accounts)}"
+    )
+    print(
+        f"Contract: {contract.localSymbol} (expires {contract.lastTradeDateOrContractMonth}), "
+        f"tick {tick:g}, multiplier {multiplier:g}"
+    )
     if sessions is None:
         print("Session hours: IBKR did not supply them; weekdays will be treated as normal days.")
     if times:
         extra = f" ({times.note})" if times.note else ""
-        print(f"Today {times.day}: range {times.or_start:%H:%M}-{times.or_end:%H:%M} ET, orders at "
-              f"{times.place_after:%H:%M:%S}, flat by {times.flatten_at:%H:%M} ET{extra}")
+        print(
+            f"Today {times.day}: range {times.or_start:%H:%M}-{times.or_end:%H:%M} ET, orders at "
+            f"{times.place_after:%H:%M:%S}, flat by {times.flatten_at:%H:%M} ET{extra}"
+        )
     else:
         nxt = _next_session(sessions, params, now.date())
-        when = f"{nxt.day:%a %Y-%m-%d}, orders at {nxt.place_after:%H:%M:%S} ET" if nxt else "unknown"
+        when = (
+            f"{nxt.day:%a %Y-%m-%d}, orders at {nxt.place_after:%H:%M:%S} ET" if nxt else "unknown"
+        )
         print(f"Today {now.date()}: no regular session. Next session: {when}")
-    print(f"Position in {contract.localSymbol}: {client.refresh_position(contract)}; "
-          f"working orders from this client: {len(client.active_orders(contract))}")
+    print(
+        f"Position in {contract.localSymbol}: {client.refresh_position(contract)}; "
+        f"working orders from this client: {len(client.active_orders(contract))}"
+    )
     equity = client.net_liquidation()
     currency = equity[1] if equity else ""
     print(f"Net liquidation: {equity[0]:,.2f} {currency}" if equity else "Net liquidation: n/a")
@@ -861,37 +1003,59 @@ def run_check(client: IBKRFuturesClient, contract: Any, details: Any, times: Opt
     preview = client.what_if(contract, "BUY", params.qty)
     if preview is None:
         ok = False
-        read_only = any(code == 321 or "read-only" in msg.lower() for code, msg in client.recent_errors)
-        hint = (" TWS is in Read-Only API mode: untick Global Configuration > API > Settings > "
-                "Read-Only API." if read_only else " See the IBKR message above.")
+        read_only = any(
+            code == 321 or "read-only" in msg.lower() for code, msg in client.recent_errors
+        )
+        hint = (
+            " TWS is in Read-Only API mode: untick Global Configuration > API > Settings > "
+            "Read-Only API."
+            if read_only
+            else " See the IBKR message above."
+        )
         print(f"Order test FAILED: IBKR refused a test order (nothing was placed).{hint}")
     else:
         margin = preview.get("init_margin")
-        margin_txt = f"; initial margin about {margin:,.0f} {currency}".rstrip() if margin is not None else ""
-        print(f"Order test OK (what-if only, nothing placed) for {params.qty} {contract.localSymbol}{margin_txt}")
+        margin_txt = (
+            f"; initial margin about {margin:,.0f} {currency}".rstrip()
+            if margin is not None
+            else ""
+        )
+        print(
+            f"Order test OK (what-if only, nothing placed) for {params.qty} {contract.localSymbol}{margin_txt}"
+        )
 
     realtime, detail = client.realtime_data_status(contract)
     if realtime:
         print("Real-time CME data: OK")
     elif realtime is None:
-        print(f"Real-time CME data: not confirmed ({detail}); run --check again while the market is open.")
+        print(
+            f"Real-time CME data: not confirmed ({detail}); run --check again while the market is open."
+        )
     else:
         ok = False
-        print(f"Real-time CME data: NOT available ({detail}).\n"
-              "  Without it IBKR's bars run about 10 min late and the runner will skip every day\n"
-              "  instead of trading. Subscribe to CME real-time data on the live account and share\n"
-              "  it with the paper account (Client Portal > Settings).")
+        print(
+            f"Real-time CME data: NOT available ({detail}).\n"
+            "  Without it IBKR's bars run about 10 min late and the runner will skip every day\n"
+            "  instead of trading. Subscribe to CME real-time data on the live account and share\n"
+            "  it with the paper account (Client Portal > Settings)."
+        )
 
     bars = client.get_1min_bars(contract, duration="2 D")
     if bars.empty:
-        print("No 1-minute bars returned. The runner needs CME real-time market data on the "
-              "paper account; see the IBKR messages above.")
+        print(
+            "No 1-minute bars returned. The runner needs CME real-time market data on the "
+            "paper account; see the IBKR messages above."
+        )
         return 1
     print("Latest 1-minute bars (ET):")
     for _, b in bars.tail(3).iterrows():
-        print(f"  {b['start']:%Y-%m-%d %H:%M}  O {b['open']:.2f}  H {b['high']:.2f}  "
-              f"L {b['low']:.2f}  C {b['close']:.2f}  V {b['volume']:.0f}")
-    age_min = (datetime.now(ET) - (bars["start"].iloc[-1] + timedelta(minutes=1))).total_seconds() / 60
+        print(
+            f"  {b['start']:%Y-%m-%d %H:%M}  O {b['open']:.2f}  H {b['high']:.2f}  "
+            f"L {b['low']:.2f}  C {b['close']:.2f}  V {b['volume']:.0f}"
+        )
+    age_min = (
+        datetime.now(ET) - (bars["start"].iloc[-1] + timedelta(minutes=1))
+    ).total_seconds() / 60
     print(f"  (newest bar ended {age_min:.0f} min ago)")
     print("Ready." if ok else "Not ready yet: fix the item(s) above and run --check again.")
     return 0 if ok else 1
@@ -905,28 +1069,48 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--symbol", choices=["MNQ", "NQ"], default="MNQ")
     parser.add_argument("--qty", type=int, default=1, help="contracts per trade (1-10)")
     parser.add_argument("--contract-month", help="YYYYMM; default is the front month")
-    parser.add_argument("--roll-days", type=int, default=9,
-                        help="switch to the next quarter when fewer than this many days remain")
+    parser.add_argument(
+        "--roll-days",
+        type=int,
+        default=9,
+        help="switch to the next quarter when fewer than this many days remain",
+    )
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=None,
-                        help="default: try 7497 (TWS paper), then 4002 (IB Gateway paper)")
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="default: try 7497 (TWS paper), then 4002 (IB Gateway paper)",
+    )
     parser.add_argument("--client-id", type=int, default=17)
-    parser.add_argument("--connect-wait", type=float, default=0.0, metavar="MINUTES",
-                        help="keep retrying the connection this long (for scheduled starts)")
+    parser.add_argument(
+        "--connect-wait",
+        type=float,
+        default=0.0,
+        metavar="MINUTES",
+        help="keep retrying the connection this long (for scheduled starts)",
+    )
     parser.add_argument("--poll-seconds", type=float, default=5.0)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="verify the setup and exit")
-    mode.add_argument("--dry-run", action="store_true", help="log the orders it would place; place nothing")
-    mode.add_argument("--flatten-now", action="store_true", help="cancel orders and close the position, then exit")
+    mode.add_argument(
+        "--dry-run", action="store_true", help="log the orders it would place; place nothing"
+    )
+    mode.add_argument(
+        "--flatten-now", action="store_true", help="cancel orders and close the position, then exit"
+    )
     args = parser.parse_args(argv)
     if not 1 <= args.qty <= 10:
         parser.error("--qty must be between 1 and 10")
     return args
 
 
-def connect_with_retry(client: Any, wait_minutes: float,
-                       sleep: Callable[[float], None] = _time.sleep,
-                       monotonic: Callable[[], float] = _time.monotonic) -> None:
+def connect_with_retry(
+    client: Any,
+    wait_minutes: float,
+    sleep: Callable[[float], None] = _time.sleep,
+    monotonic: Callable[[], float] = _time.monotonic,
+) -> None:
     """Connect, retrying every 30 s for up to `wait_minutes` (0 = one attempt)."""
     deadline = monotonic() + wait_minutes * 60
     next_note = monotonic()
@@ -940,8 +1124,11 @@ def connect_with_retry(client: Any, wait_minutes: float,
             if monotonic() >= deadline:
                 raise
             if monotonic() >= next_note:
-                print(f"[{datetime.now(ET):%H:%M:%S} ET] waiting for TWS/IB Gateway to be logged in "
-                      f"({exc}); retrying for up to {wait_minutes:g} min", flush=True)
+                print(
+                    f"[{datetime.now(ET):%H:%M:%S} ET] waiting for TWS/IB Gateway to be logged in "
+                    f"({exc}); retrying for up to {wait_minutes:g} min",
+                    flush=True,
+                )
                 next_note = monotonic() + 600
             sleep(30)
 
@@ -961,15 +1148,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
     except Exception as exc:
-        where = f"port {args.port}" if args.port else "ports 7497 (TWS paper) and 4002 (IB Gateway paper)"
-        print(f"ERROR: could not connect to TWS/IB Gateway on {where} ({exc}).\n"
-              "Is it running and logged into the PAPER account, with the API enabled?",
-              file=sys.stderr)
+        where = (
+            f"port {args.port}"
+            if args.port
+            else "ports 7497 (TWS paper) and 4002 (IB Gateway paper)"
+        )
+        print(
+            f"ERROR: could not connect to TWS/IB Gateway on {where} ({exc}).\n"
+            "Is it running and logged into the PAPER account, with the API enabled?",
+            file=sys.stderr,
+        )
         return 2
 
     try:
         now = datetime.now(ET)
-        contract, details = client.resolve_contract(args.symbol, args.contract_month, now.date(), args.roll_days)
+        contract, details = client.resolve_contract(
+            args.symbol, args.contract_month, now.date(), args.roll_days
+        )
         tick = float(details.minTick or 0.25)
         multiplier = client.multiplier(contract)
         sessions = None
@@ -977,8 +1172,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             try:
                 sessions = client.liquid_sessions(details)
             except ValueError as exc:
-                print(f"warning: could not read IBKR session hours ({exc}); assuming normal days",
-                      file=sys.stderr)
+                print(
+                    f"warning: could not read IBKR session hours ({exc}); assuming normal days",
+                    file=sys.stderr,
+                )
         times = build_session_times(now.date(), sessions, params)
 
         if args.check:
@@ -1004,8 +1201,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             client.sleep(runner.next_sleep(args.poll_seconds))
         return 0
     except KeyboardInterrupt:
-        print("\nStopped. Orders already at IBKR stay there (an open position keeps its stop-loss).\n"
-              "Run the script again to resume, or with --flatten-now to close everything.")
+        print(
+            "\nStopped. Orders already at IBKR stay there (an open position keeps its stop-loss).\n"
+            "Run the script again to resume, or with --flatten-now to close everything."
+        )
         return 130
     finally:
         client.disconnect()

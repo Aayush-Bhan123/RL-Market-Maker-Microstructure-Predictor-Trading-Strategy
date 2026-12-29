@@ -20,6 +20,7 @@ Four independent layers:
 The same object is used live (driven by Alpaca account/position fields) and
 in back-test simulations (driven by close-to-close numbers).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -38,24 +39,24 @@ class GuardrailConfig:
     # LARGEST absolute move across all references as the regime signal.
     secondary_references: List[str] = field(default_factory=lambda: ["QQQ"])
     # |daily move| above this blocks NEW entries (regime looks risky).
-    market_halt_move: float = 0.02            # 2.0%
+    market_halt_move: float = 0.02  # 2.0%
     # |daily move| above this also FLATTENS existing positions (full risk-off).
-    market_flatten_move: float = 0.025        # 2.5%
+    market_flatten_move: float = 0.025  # 2.5%
 
     # --- Layer 2: per-leg move filter ---------------------------------------
     # If either leg moved more than this on the day, don't open the pair.
-    max_leg_daily_move: float = 0.05          # 5.0%
+    max_leg_daily_move: float = 0.05  # 5.0%
 
     # --- Layer 3: per-position hard stop-loss -------------------------------
     # Close a position once it is down more than this many dollars...
     stop_loss_dollars: float = 75.0
     # ...or more than this fraction of its notional, whichever triggers first.
-    stop_loss_pct: float = 0.08               # 8%
+    stop_loss_pct: float = 0.08  # 8%
     # Exit stale mean-reversion positions even when their dollar loss is modest.
     max_holding_days: int = 7
 
     # --- Layer 4: daily portfolio loss kill switch --------------------------
-    daily_loss_limit: float = 200.0           # halt + flatten for the day
+    daily_loss_limit: float = 200.0  # halt + flatten for the day
 
     # When the circuit breaker is active, tighten the stop so the bot exits
     # quickly instead of riding the move (models fast risk-off behavior).
@@ -76,9 +77,9 @@ class GuardrailConfig:
     # we start tracking the position's peak P&L and bail out if it gives back
     # `profit_lock_giveback_pct` of that peak (e.g. peak $400, giveback 50%,
     # exit at $200). Setting `profit_lock_arm_dollars = 0` disables the layer.
-    profit_lock_arm_dollars: float = 0.0      # 0 = OFF; set e.g. 50 to enable
-    profit_lock_giveback_pct: float = 0.40    # exit after giving back 40% of peak
-    profit_lock_min_lock_dollars: float = 0.0 # never exit if locked profit < this
+    profit_lock_arm_dollars: float = 0.0  # 0 = OFF; set e.g. 50 to enable
+    profit_lock_giveback_pct: float = 0.40  # exit after giving back 40% of peak
+    profit_lock_min_lock_dollars: float = 0.0  # never exit if locked profit < this
 
 
 @dataclass
@@ -168,8 +169,7 @@ class TradingGuardrails:
         if daily_pnl <= -abs(self.config.daily_loss_limit):
             self._halted_for_day = True
             self._halt_reason = (
-                f"daily loss {daily_pnl:+.2f} breached limit "
-                f"-{self.config.daily_loss_limit:.2f}"
+                f"daily loss {daily_pnl:+.2f} breached limit -{self.config.daily_loss_limit:.2f}"
             )
         return self._halted_for_day
 
@@ -188,9 +188,7 @@ class TradingGuardrails:
         if notional and notional > 0:
             pct = unrealized_pl / notional
             if pct <= -abs(cfg.stop_loss_pct):
-                return (
-                    f"stop-loss: {pct*100:+.1f}% <= -{cfg.stop_loss_pct*100:.1f}%"
-                )
+                return f"stop-loss: {pct * 100:+.1f}% <= -{cfg.stop_loss_pct * 100:.1f}%"
         return None
 
     def max_holding_period_hit(
@@ -208,10 +206,7 @@ class TradingGuardrails:
             return None
         age_days = (current - opened).days
         if age_days >= self.config.max_holding_days:
-            return (
-                f"max-hold: {age_days}d >= {self.config.max_holding_days}d "
-                f"(opened {opened_on})"
-            )
+            return f"max-hold: {age_days}d >= {self.config.max_holding_days}d (opened {opened_on})"
         return None
 
     # --------------------------------------------------------------- layer 6
@@ -277,7 +272,7 @@ class TradingGuardrails:
         if abs(zscore) < cfg.trend_exit_min_zscore:
             return None
 
-        window = self._zscore_history[-(cfg.trend_exit_cycles + 1):]
+        window = self._zscore_history[-(cfg.trend_exit_cycles + 1) :]
         diffs = [window[i + 1] - window[i] for i in range(len(window) - 1)]
         if position_side == "short" and all(d > 0 for d in diffs):
             return (
@@ -325,14 +320,14 @@ class TradingGuardrails:
                 allow = False
                 flatten = True
                 reasons.append(
-                    f"circuit breaker: {ref_label} {market_move*100:+.2f}% "
-                    f">= {cfg.market_flatten_move*100:.1f}% (flatten + halt entries)"
+                    f"circuit breaker: {ref_label} {market_move * 100:+.2f}% "
+                    f">= {cfg.market_flatten_move * 100:.1f}% (flatten + halt entries)"
                 )
             elif amove >= cfg.market_halt_move:
                 allow = False
                 reasons.append(
-                    f"circuit breaker: {ref_label} {market_move*100:+.2f}% "
-                    f">= {cfg.market_halt_move*100:.1f}% (halt new entries)"
+                    f"circuit breaker: {ref_label} {market_move * 100:+.2f}% "
+                    f">= {cfg.market_halt_move * 100:.1f}% (halt new entries)"
                 )
 
         # Layer 2: per-leg move filter
@@ -341,8 +336,7 @@ class TradingGuardrails:
                 if lm is not None and abs(lm) >= cfg.max_leg_daily_move:
                     allow = False
                     reasons.append(
-                        f"leg {i+1} moved {lm*100:+.2f}% "
-                        f">= {cfg.max_leg_daily_move*100:.1f}%"
+                        f"leg {i + 1} moved {lm * 100:+.2f}% >= {cfg.max_leg_daily_move * 100:.1f}%"
                     )
 
         if allow and not reasons:

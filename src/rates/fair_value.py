@@ -7,6 +7,7 @@ via the standard normal-normal conjugate update. Quotes are struck around the
 posterior fair price and then skewed by current inventory so the desk leans
 against risk it is already carrying (in DV01 terms, not raw units).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -18,12 +19,13 @@ from .bond_math import price_from_yield
 @dataclass
 class FairValueState:
     """Posterior belief over fair yield (mean/variance in yield space)."""
+
     mean_yield: float
     var_yield: float
 
     @property
     def std_yield(self) -> float:
-        return self.var_yield ** 0.5
+        return self.var_yield**0.5
 
 
 @dataclass
@@ -67,9 +69,7 @@ class BayesianFairValue:
         prior_prec = 1.0 / self.state.var_yield
         obs_prec = 1.0 / self.obs_var
         post_prec = prior_prec + obs_prec
-        post_mean = (
-            prior_prec * self.state.mean_yield + obs_prec * observed_yield
-        ) / post_prec
+        post_mean = (prior_prec * self.state.mean_yield + obs_prec * observed_yield) / post_prec
         self.state = FairValueState(mean_yield=post_mean, var_yield=1.0 / post_prec)
         return self.state
 
@@ -79,9 +79,7 @@ class BayesianFairValue:
         )
 
     def dv01(self) -> float:
-        return bond_dv01(
-            self.coupon, self.state.mean_yield, self.years_to_maturity, self.freq
-        )
+        return bond_dv01(self.coupon, self.state.mean_yield, self.years_to_maturity, self.freq)
 
     def quote(
         self,

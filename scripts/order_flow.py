@@ -20,6 +20,7 @@ Quick start
     python3 scripts/order_flow.py --dry-run --symbols AAPL,MSFT,TSLA --run-seconds 60
     python3 scripts/order_flow.py --notional 150 --hold-seconds 120
 """
+
 from __future__ import annotations
 
 import argparse
@@ -51,24 +52,25 @@ ET = "America/New_York"
 # Default liquid mega-caps (high IEX print volume so blocks are detectable).
 DEFAULT_SYMBOLS: List[str] = [
     "AAPL", "MSFT", "AMZN", "TSLA", "NVDA", "META", "GOOGL", "AMD", "NFLX",
-]
+]  # fmt: skip
 
 
 # ----------------------------------------------------------------- state
 @dataclass
 class FollowPosition:
     symbol: str
-    side: str            # "long" (followed a buyer) / "short" (followed a seller)
+    side: str  # "long" (followed a buyer) / "short" (followed a seller)
     qty: int
     entry_price: float
-    entry_ts: float      # epoch seconds
-    exit_ts: float       # epoch seconds (entry + hold window)
+    entry_ts: float  # epoch seconds
+    exit_ts: float  # epoch seconds (entry + hold window)
     trigger_notional: float
 
 
 @dataclass
 class SymbolTape:
     """Rolling per-symbol state for block detection + quote tracking."""
+
     bid: float = 0.0
     ask: float = 0.0
     recent_sizes: Deque[int] = field(default_factory=lambda: deque(maxlen=200))
@@ -167,8 +169,10 @@ class OrderFlowBot:
             return True
         try:
             self.client.submit_order(
-                symbol, side, qty,
-                client_order_id=f"{tag}-{int(time.time()*1000)}",
+                symbol,
+                side,
+                qty,
+                client_order_id=f"{tag}-{int(time.time() * 1000)}",
             )
             return True
         except Exception as exc:
@@ -207,16 +211,22 @@ class OrderFlowBot:
         order_side = "buy" if side == "long" else "sell"
         qty = max(1, int(self.notional / price))
         notional = size * price
-        print(f"  [{sym}] BLOCK {sign.upper()} {size}@${price:.2f} (${notional:,.0f}) "
-              f"-> FOLLOW {side} x{qty}")
+        print(
+            f"  [{sym}] BLOCK {sign.upper()} {size}@${price:.2f} (${notional:,.0f}) "
+            f"-> FOLLOW {side} x{qty}"
+        )
         ok = await self._submit_async(sym, order_side, qty, tag=f"flow-{side}")
         if not ok:
             return
         tp.last_follow_ts = now
         self.trades_today += 1
         self.open_follows[sym] = FollowPosition(
-            symbol=sym, side=side, qty=qty, entry_price=price,
-            entry_ts=now, exit_ts=now + self.hold_seconds,
+            symbol=sym,
+            side=side,
+            qty=qty,
+            entry_price=price,
+            entry_ts=now,
+            exit_ts=now + self.hold_seconds,
             trigger_notional=notional,
         )
 
@@ -243,9 +253,9 @@ class OrderFlowBot:
                     pnl_frac = (pos.entry_price - mid) / pos.entry_price
 
                 if pnl_frac <= -self.stop_loss_pct:
-                    await self._close_follow(pos, f"stop {pnl_frac*100:+.2f}%")
+                    await self._close_follow(pos, f"stop {pnl_frac * 100:+.2f}%")
                 elif pnl_frac >= self.take_profit_pct:
-                    await self._close_follow(pos, f"take-profit {pnl_frac*100:+.2f}%")
+                    await self._close_follow(pos, f"take-profit {pnl_frac * 100:+.2f}%")
                 elif now >= pos.exit_ts:
                     await self._close_follow(pos, f"time {self.hold_seconds}s")
 
@@ -257,7 +267,9 @@ class OrderFlowBot:
             # Book-wide kill switch: flatten and shut the stream down for the day.
             if halt_flag.is_halted():
                 reason = halt_flag.halt_reason() or "kill-switch"
-                print(f"  [HALT] book-wide halt ({reason}); flattening order-flow follows and stopping")
+                print(
+                    f"  [HALT] book-wide halt ({reason}); flattening order-flow follows and stopping"
+                )
                 for sym in list(self.open_follows.keys()):
                     await self._close_follow(self.open_follows[sym], "book-wide-halt")
                 self._stop = True
@@ -299,17 +311,25 @@ class OrderFlowBot:
                 try:
                     async with websockets.connect(url, ping_interval=20, max_size=2**22) as ws:
                         # Auth
-                        await ws.send(json.dumps({
-                            "action": "auth",
-                            "key": self.client.config.api_key,
-                            "secret": self.client.config.api_secret,
-                        }))
+                        await ws.send(
+                            json.dumps(
+                                {
+                                    "action": "auth",
+                                    "key": self.client.config.api_key,
+                                    "secret": self.client.config.api_secret,
+                                }
+                            )
+                        )
                         # Subscribe to trades + quotes
-                        await ws.send(json.dumps({
-                            "action": "subscribe",
-                            "trades": self.symbols,
-                            "quotes": self.symbols,
-                        }))
+                        await ws.send(
+                            json.dumps(
+                                {
+                                    "action": "subscribe",
+                                    "trades": self.symbols,
+                                    "quotes": self.symbols,
+                                }
+                            )
+                        )
                         print(f"Connected to {url}; streaming {len(self.symbols)} symbols.")
                         async for raw in ws:
                             for msg in json.loads(raw):
@@ -346,17 +366,31 @@ def _parse_args() -> argparse.Namespace:
     p.add_argument("--symbols", type=str, default="", help="Comma list (default 9 mega-caps)")
     p.add_argument("--notional", type=float, default=150.0, help="$ per follow (default 150)")
     p.add_argument("--hold-seconds", type=int, default=120, help="Follow hold window (default 120)")
-    p.add_argument("--min-block-notional", type=float, default=25_000.0,
-                   help="Min $ notional for a print to count as a block (default 25k)")
-    p.add_argument("--size-mult", type=float, default=3.0,
-                   help="Block size must exceed this * 90th-pct recent size (default 3.0)")
+    p.add_argument(
+        "--min-block-notional",
+        type=float,
+        default=25_000.0,
+        help="Min $ notional for a print to count as a block (default 25k)",
+    )
+    p.add_argument(
+        "--size-mult",
+        type=float,
+        default=3.0,
+        help="Block size must exceed this * 90th-pct recent size (default 3.0)",
+    )
     p.add_argument("--cooldown-seconds", type=int, default=60, help="Per-symbol re-entry cooldown")
     p.add_argument("--max-concurrent", type=int, default=4, help="Max simultaneous follows")
     p.add_argument("--max-trades-per-day", type=int, default=40)
     p.add_argument("--stop-loss-pct", type=float, default=0.01, help="Adverse stop (default 1%%)")
-    p.add_argument("--take-profit-pct", type=float, default=0.015, help="Profit target (default 1.5%%)")
-    p.add_argument("--run-seconds", type=int, default=0,
-                   help="Stop after N seconds (0 = until market close); useful for testing")
+    p.add_argument(
+        "--take-profit-pct", type=float, default=0.015, help="Profit target (default 1.5%%)"
+    )
+    p.add_argument(
+        "--run-seconds",
+        type=int,
+        default=0,
+        help="Stop after N seconds (0 = until market close); useful for testing",
+    )
     p.add_argument("--dry-run", action="store_true", help="Log signals, don't submit orders")
     p.add_argument("--no-wait", action="store_true", help="Run even if market closed (test)")
     return p.parse_args()
@@ -364,8 +398,11 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
-    symbols = ([s.strip().upper() for s in args.symbols.split(",") if s.strip()]
-               if args.symbols else DEFAULT_SYMBOLS)
+    symbols = (
+        [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
+        if args.symbols
+        else DEFAULT_SYMBOLS
+    )
 
     if not args.no_wait and not args.run_seconds and not market_is_open():
         print("Market closed; order-flow needs a live tape. Exiting.")
@@ -383,13 +420,18 @@ def main() -> int:
         raise SystemExit("REFUSING to run order-flow on non-paper account.")
     client = AlpacaRestClient(cfg)
 
-    print(f"Order-flow config: symbols={len(symbols)} feed={feed} notional=${args.notional} "
-          f"hold={args.hold_seconds}s block>=${args.min_block_notional:,.0f} "
-          f"size_mult={args.size_mult} max_concurrent={args.max_concurrent} dry_run={args.dry_run}")
+    print(
+        f"Order-flow config: symbols={len(symbols)} feed={feed} notional=${args.notional} "
+        f"hold={args.hold_seconds}s block>=${args.min_block_notional:,.0f} "
+        f"size_mult={args.size_mult} max_concurrent={args.max_concurrent} dry_run={args.dry_run}"
+    )
 
     bot = OrderFlowBot(
-        symbols=symbols, client=client, feed=feed,
-        notional=args.notional, hold_seconds=args.hold_seconds,
+        symbols=symbols,
+        client=client,
+        feed=feed,
+        notional=args.notional,
+        hold_seconds=args.hold_seconds,
         min_block_notional=args.min_block_notional,
         size_percentile_mult=args.size_mult,
         cooldown_seconds=args.cooldown_seconds,

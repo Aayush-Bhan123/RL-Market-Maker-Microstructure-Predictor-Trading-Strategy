@@ -1,6 +1,7 @@
 """
 Proprietary Trading Interface: REST API + WebSocket for market data and fills
 """
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Body
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
@@ -31,8 +32,8 @@ class OrderRequest(BaseModel):
     price: Optional[float] = None
     size: int
     symbol: str = "DEFAULT"  # For multi-symbol support later
-    
-    @model_validator(mode='after')
+
+    @model_validator(mode="after")
     def normalize_order_type(self):
         """Handle order_type as alias for type"""
         if self.type is None and self.order_type is not None:
@@ -67,32 +68,32 @@ class TradingInterface:
     """
     Main trading interface server
     """
-    
+
     def __init__(
         self,
         risk_limits: Optional[RiskLimits] = None,
         data_source_type: str = "synthetic",
         data_source_config: Optional[Dict] = None,
-        symbol: str = "AAPL"
+        symbol: str = "AAPL",
     ):
         # Core components
         self.lob = LimitOrderBook()
         self.risk_manager = RiskManager(risk_limits)
-        
+
         # WebSocket subscribers
         self.md_subscribers: List[WebSocket] = []
         self.fill_subscribers: Dict[str, List[WebSocket]] = defaultdict(list)
-        
+
         # Market data source
         self.data_source_type = data_source_type
         self.data_source_config = data_source_config or {}
         self.symbol = symbol
-        
+
         # Market data generator
         self.md_running = False
         self.md_task: Optional[asyncio.Task] = None
         self.real_data_feed: Optional[RealMarketDataFeed] = None
-        
+
         # Create lifespan context manager
         @asynccontextmanager
         async def lifespan(app: FastAPI):
@@ -100,16 +101,13 @@ class TradingInterface:
             self.md_running = True
             if self.data_source_type in ["yahoo", "alphavantage"]:
                 # Use real market data
-                data_source = create_data_source(
-                    self.data_source_type,
-                    **self.data_source_config
-                )
+                data_source = create_data_source(self.data_source_type, **self.data_source_config)
                 self.real_data_feed = RealMarketDataFeed(
                     data_source=data_source,
                     symbol=self.symbol,
                     update_interval=1.0,  # 1 second for real data (rate limits)
                     lob=self.lob,
-                    on_fills=self._handle_fills
+                    on_fills=self._handle_fills,
                 )
                 self.md_task = asyncio.create_task(
                     self.real_data_feed.generate_market_data(self.md_subscribers)
@@ -128,14 +126,14 @@ class TradingInterface:
                     await self.md_task
                 except asyncio.CancelledError:
                     pass
-        
+
         self.app = FastAPI(
             title="Proprietary Trading Interface",
             description="REST + WebSocket trading API with LOB and risk controls",
             version="0.1.0",
-            lifespan=lifespan
+            lifespan=lifespan,
         )
-        
+
         # Add CORS middleware
         self.app.add_middleware(
             CORSMiddleware,
@@ -144,13 +142,13 @@ class TradingInterface:
             allow_methods=["*"],
             allow_headers=["*"],
         )
-        
+
         # Setup routes
         self._setup_routes()
-    
+
     def _setup_routes(self):
         """Register all API routes"""
-        
+
         @self.app.get("/")
         async def root():
             """Root endpoint with API information"""
@@ -168,10 +166,10 @@ class TradingInterface:
                     "market_data_ws": "WS /ws/md",
                     "fills_ws": "WS /ws/fills/{client_id}",
                     "docs": "GET /docs",
-                    "health": "GET /health"
-                }
+                    "health": "GET /health",
+                },
             }
-        
+
         @self.app.get("/health")
         async def health():
             """Health check endpoint"""
@@ -179,9 +177,9 @@ class TradingInterface:
                 "status": "healthy",
                 "lob_active": True,
                 "market_data_running": self.md_running,
-                "timestamp": time.time()
+                "timestamp": time.time(),
             }
-        
+
         @self.app.post("/order", response_model=OrderResponse)
         async def submit_order(order_req: OrderRequest):
             """Submit a new order"""
@@ -190,7 +188,7 @@ class TradingInterface:
                 order_req.type = order_req.order_type
             if order_req.type is None:
                 order_req.type = "limit"  # Default
-            
+
             # Validate order
             mid = self.lob.mid_price()
             valid, error = self.risk_manager.validate_order(
@@ -198,12 +196,12 @@ class TradingInterface:
                 order_req.side,
                 order_req.size,
                 order_req.price if order_req.type == "limit" else None,
-                mid
+                mid,
             )
-            
+
             if not valid:
                 raise HTTPException(status_code=400, detail=error)
-            
+
             # Create order
             order = Order(
                 order_id=str(uuid.uuid4()),
@@ -211,46 +209,44 @@ class TradingInterface:
                 side=order_req.side,
                 type=order_req.type,
                 price=order_req.price,
-                size=order_req.size
+                size=order_req.size,
             )
-            
+
             # Submit to LOB
             fills = self.lob.add_order(order)
-            
+
             await self._handle_fills(fills)
-            
+
             return OrderResponse(
-                order_id=order.order_id,
-                status=order.status,
-                message="Order accepted"
+                order_id=order.order_id, status=order.status, message="Order accepted"
             )
-        
+
         @self.app.post("/cancel/{order_id}", response_model=CancelResponse)
         async def cancel_order(order_id: str):
             """Cancel an order"""
             order = self.lob.get_order(order_id)
             if not order:
                 raise HTTPException(status_code=404, detail="Order not found")
-            
+
             success = self.lob.cancel_order(order_id)
             if not success:
                 raise HTTPException(status_code=400, detail="Cannot cancel order")
-            
+
             return CancelResponse(order_id=order_id, status="canceled")
-        
+
         @self.app.get("/book", response_model=BookSnapshot)
         async def get_book():
             """Get current order book snapshot"""
             snapshot = self.lob.get_book_snapshot()
             return BookSnapshot(**snapshot)
-        
+
         @self.app.get("/order/{order_id}")
         async def get_order(order_id: str):
             """Get order status"""
             order = self.lob.get_order(order_id)
             if not order:
                 raise HTTPException(status_code=404, detail="Order not found")
-            
+
             return {
                 "order_id": order.order_id,
                 "client_id": order.client_id,
@@ -260,22 +256,25 @@ class TradingInterface:
                 "size": order.size,
                 "remaining_size": order.remaining_size,
                 "status": order.status,
-                "timestamp": order.timestamp
+                "timestamp": order.timestamp,
             }
-        
+
         @self.app.get("/fills/{client_id}")
         async def get_fills(client_id: str):
             """Get fill history for client"""
             fills = self.lob.get_client_fills(client_id)
-            return [{
-                "fill_id": f.trade_id,
-                "order_id": f.order_id,
-                "side": f.side,
-                "price": f.price,
-                "size": f.size,
-                "timestamp": f.timestamp
-            } for f in fills]
-        
+            return [
+                {
+                    "fill_id": f.trade_id,
+                    "order_id": f.order_id,
+                    "side": f.side,
+                    "price": f.price,
+                    "size": f.size,
+                    "timestamp": f.timestamp,
+                }
+                for f in fills
+            ]
+
         @self.app.get("/risk/{client_id}")
         async def get_risk_state(client_id: str):
             """Get risk state for client"""
@@ -283,60 +282,62 @@ class TradingInterface:
             if not state:
                 return {"client_id": client_id, "position": 0, "pnl": 0.0}
             state.mark(self.lob.mid_price())
-            
+
             return {
                 "client_id": client_id,
                 "position": state.position,
                 "realized_pnl": state.realized_pnl,
                 "unrealized_pnl": state.unrealized_pnl,
                 "daily_pnl": state.daily_pnl,
-                "is_blocked": state.is_blocked
+                "is_blocked": state.is_blocked,
             }
-        
+
         @self.app.websocket("/ws/md")
         async def market_data_websocket(websocket: WebSocket):
             """WebSocket for market data (L1/L2)"""
             await websocket.accept()
             self.md_subscribers.append(websocket)
-            
+
             try:
                 # Send initial snapshot
                 snapshot = self.lob.get_book_snapshot()
                 await websocket.send_json(snapshot)
-                
+
                 # Keep connection alive
                 while True:
                     await asyncio.sleep(1.0)
                     # Market data is pushed by background task
             except WebSocketDisconnect:
                 self.md_subscribers.remove(websocket)
-        
+
         @self.app.websocket("/ws/fills/{client_id}")
         async def fills_websocket(websocket: WebSocket, client_id: str):
             """WebSocket for fill notifications"""
             await websocket.accept()
             self.fill_subscribers[client_id].append(websocket)
-            
+
             try:
                 # Send recent fills
                 recent_fills = self.lob.get_client_fills(client_id)[-10:]
                 for fill in recent_fills:
-                    await websocket.send_json({
-                        "event": "fill",
-                        "order_id": fill.order_id,
-                        "side": fill.side,
-                        "price": fill.price,
-                        "size": fill.size,
-                        "timestamp": fill.timestamp
-                    })
-                
+                    await websocket.send_json(
+                        {
+                            "event": "fill",
+                            "order_id": fill.order_id,
+                            "side": fill.side,
+                            "price": fill.price,
+                            "size": fill.size,
+                            "timestamp": fill.timestamp,
+                        }
+                    )
+
                 # Keep connection alive
                 while True:
                     await asyncio.sleep(1.0)
             except WebSocketDisconnect:
                 if client_id in self.fill_subscribers:
                     self.fill_subscribers[client_id].remove(websocket)
-    
+
     async def _handle_fills(self, fills: List[Fill]):
         """
         Book fills for both sides of each trade, then notify the clients.
@@ -346,9 +347,7 @@ class TradingInterface:
         limits only see fills that are booked.
         """
         for fill in fills:
-            self.risk_manager.update_position(
-                fill.client_id, fill.side, fill.size, fill.price
-            )
+            self.risk_manager.update_position(fill.client_id, fill.side, fill.size, fill.price)
         for fill in fills:
             await self._push_fill(fill)
 
@@ -361,9 +360,9 @@ class TradingInterface:
                 "side": fill.side,
                 "price": fill.price,
                 "size": fill.size,
-                "timestamp": fill.timestamp
+                "timestamp": fill.timestamp,
             }
-            
+
             # Send to all subscribers for this client
             disconnected = []
             for ws in self.fill_subscribers[fill.client_id]:
@@ -371,25 +370,22 @@ class TradingInterface:
                     await ws.send_json(message)
                 except:
                     disconnected.append(ws)
-            
+
             # Remove disconnected clients
             for ws in disconnected:
                 self.fill_subscribers[fill.client_id].remove(ws)
-    
+
     async def _market_data_generator(self):
         """Background task to generate synthetic market data"""
         # A strategy re-quotes about every 5 updates. Over those 5, the price should move and
         # orders should arrive as much as in one step of the RL agent's training.
         market = SimulatedMarket(
-            self.lob,
-            np.random.default_rng(),
-            volatility_ticks=5 ** -0.5,
-            order_probability=0.3 / 5
+            self.lob, np.random.default_rng(), volatility_ticks=5**-0.5, order_probability=0.3 / 5
         )
-        
+
         while self.md_running:
             await self._handle_fills(market.step())
-            
+
             # Push market data to subscribers
             snapshot = self.lob.get_book_snapshot()
             disconnected = []
@@ -398,14 +394,14 @@ class TradingInterface:
                     await ws.send_json(snapshot)
                 except:
                     disconnected.append(ws)
-            
+
             # Remove disconnected clients
             for ws in disconnected:
                 if ws in self.md_subscribers:
                     self.md_subscribers.remove(ws)
-            
+
             await asyncio.sleep(0.1)  # 10 updates per second
-    
+
     def get_app(self) -> FastAPI:
         """Get FastAPI app instance"""
         return self.app
@@ -415,11 +411,11 @@ def create_app(
     risk_limits: Optional[RiskLimits] = None,
     data_source_type: str = "synthetic",
     data_source_config: Optional[Dict] = None,
-    symbol: str = "AAPL"
+    symbol: str = "AAPL",
 ) -> FastAPI:
     """
     Factory function to create trading interface app
-    
+
     Args:
         risk_limits: Risk limit configuration
         data_source_type: "synthetic", "yahoo", or "alphavantage"
@@ -430,7 +426,7 @@ def create_app(
         risk_limits=risk_limits,
         data_source_type=data_source_type,
         data_source_config=data_source_config,
-        symbol=symbol
+        symbol=symbol,
     )
     return interface.get_app()
 

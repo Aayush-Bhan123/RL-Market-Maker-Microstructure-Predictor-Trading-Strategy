@@ -20,6 +20,7 @@ is very likely worse than the worst one we happened to observe. We report a
 Usage:
     python scripts/futures_orb_risk.py
 """
+
 from __future__ import annotations
 
 import os
@@ -67,12 +68,18 @@ def drawdown_stats(daily: pd.Series) -> dict:
         if span > longest:
             longest, longest_span = span, (cur_start, under.index[-1])
 
-    return dict(max_dd=max_dd, dd_start=dd_start, dd_trough=trough_i,
-                dd_recovered=recovered,
-                dd_days=(pd.Timestamp(recovered) - pd.Timestamp(dd_start)).days
-                if recovered is not None else None,
-                longest_underwater=longest, longest_span=longest_span,
-                final=eq.iloc[-1])
+    return dict(
+        max_dd=max_dd,
+        dd_start=dd_start,
+        dd_trough=trough_i,
+        dd_recovered=recovered,
+        dd_days=(pd.Timestamp(recovered) - pd.Timestamp(dd_start)).days
+        if recovered is not None
+        else None,
+        longest_underwater=longest,
+        longest_span=longest_span,
+        final=eq.iloc[-1],
+    )
 
 
 def streaks(daily: pd.Series) -> dict:
@@ -90,8 +97,14 @@ def streaks(daily: pd.Series) -> dict:
 def rolling_year(daily: pd.Series) -> dict:
     """Distribution of rolling 252-trading-day P&L."""
     r = daily.rolling(252).sum().dropna()
-    return dict(roll_mean=r.mean(), roll_med=r.median(), roll_min=r.min(),
-                roll_max=r.max(), pct_neg=(r < 0).mean() * 100, n_windows=len(r))
+    return dict(
+        roll_mean=r.mean(),
+        roll_med=r.median(),
+        roll_min=r.min(),
+        roll_max=r.max(),
+        pct_neg=(r < 0).mean() * 100,
+        n_windows=len(r),
+    )
 
 
 def report(symbol: str, tdf: pd.DataFrame) -> dict:
@@ -107,24 +120,38 @@ def report(symbol: str, tdf: pd.DataFrame) -> dict:
     yrs = (daily.index[-1] - daily.index[0]).days / 365.25
     ann = total / yrs
 
-    print(f"\n{'=' * 70}\n{symbol} RTH ORB — risk profile (1 contract, realistic costs)\n{'=' * 70}")
+    print(
+        f"\n{'=' * 70}\n{symbol} RTH ORB — risk profile (1 contract, realistic costs)\n{'=' * 70}"
+    )
     print(f"  Period: {daily.index[0].date()} .. {daily.index[-1].date()}  ({yrs:.1f} yrs)")
     print(f"  Total net:        ${total:>+10,.0f}   (${ann:>+,.0f}/yr per contract)")
     print(f"\n  --- drawdown ---")
     print(f"  Max drawdown:     ${d['max_dd']:>+10,.0f}")
-    print(f"    from {pd.Timestamp(d['dd_start']).date()} -> trough "
-          f"{pd.Timestamp(d['dd_trough']).date()}"
-          + (f" -> recovered {pd.Timestamp(d['dd_recovered']).date()}"
-             if d['dd_recovered'] is not None else "  -> NEVER RECOVERED"))
+    print(
+        f"    from {pd.Timestamp(d['dd_start']).date()} -> trough "
+        f"{pd.Timestamp(d['dd_trough']).date()}"
+        + (
+            f" -> recovered {pd.Timestamp(d['dd_recovered']).date()}"
+            if d["dd_recovered"] is not None
+            else "  -> NEVER RECOVERED"
+        )
+    )
     if d["dd_days"]:
-        print(f"    peak-to-recovery: {d['dd_days']} calendar days "
-              f"({d['dd_days']/365.25:.1f} yrs)")
-    print(f"  Longest underwater stretch: {d['longest_underwater']} calendar days "
-          f"({d['longest_underwater']/365.25:.1f} yrs)")
-    print(f"    {pd.Timestamp(d['longest_span'][0]).date()} .. "
-          f"{pd.Timestamp(d['longest_span'][1]).date()}")
-    print(f"  Max DD / annual profit:  {abs(d['max_dd'])/ann:.2f}x"
-          f"   (how many good years one bad drawdown costs)")
+        print(
+            f"    peak-to-recovery: {d['dd_days']} calendar days ({d['dd_days'] / 365.25:.1f} yrs)"
+        )
+    print(
+        f"  Longest underwater stretch: {d['longest_underwater']} calendar days "
+        f"({d['longest_underwater'] / 365.25:.1f} yrs)"
+    )
+    print(
+        f"    {pd.Timestamp(d['longest_span'][0]).date()} .. "
+        f"{pd.Timestamp(d['longest_span'][1]).date()}"
+    )
+    print(
+        f"  Max DD / annual profit:  {abs(d['max_dd']) / ann:.2f}x"
+        f"   (how many good years one bad drawdown costs)"
+    )
     print(f"  Worst losing streak: {s['worst_losing_days']} consecutive losing days")
     print(f"\n  --- rolling 1-year P&L ({r['n_windows']} windows) ---")
     print(f"  mean ${r['roll_mean']:>+9,.0f}   median ${r['roll_med']:>+9,.0f}")
@@ -140,12 +167,21 @@ def report(symbol: str, tdf: pd.DataFrame) -> dict:
         need_2x = abs(d["max_dd"]) * 2 / tol
         print(f"  To keep max DD <= {lbl}:")
         print(f"     account >= ${need_hist:>9,.0f}  (historical worst DD)")
-        print(f"     account >= ${need_2x:>9,.0f}  (2x worst DD — prudent, future DD is "
-              f"usually worse)")
-    return dict(symbol=symbol, total=total, ann=ann, max_dd=d["max_dd"],
-                dd_days=d["dd_days"], underwater=d["longest_underwater"],
-                pct_neg_years=r["pct_neg"], worst_roll=r["roll_min"],
-                worst_streak=s["worst_losing_days"])
+        print(
+            f"     account >= ${need_2x:>9,.0f}  (2x worst DD — prudent, future DD is "
+            f"usually worse)"
+        )
+    return dict(
+        symbol=symbol,
+        total=total,
+        ann=ann,
+        max_dd=d["max_dd"],
+        dd_days=d["dd_days"],
+        underwater=d["longest_underwater"],
+        pct_neg_years=r["pct_neg"],
+        worst_roll=r["roll_min"],
+        worst_streak=s["worst_losing_days"],
+    )
 
 
 def main() -> int:

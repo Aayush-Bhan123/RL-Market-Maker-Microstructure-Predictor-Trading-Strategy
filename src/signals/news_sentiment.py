@@ -27,6 +27,7 @@ strictly as data to classify, the model is told never to follow embedded
 instructions, and the output is constrained to a fixed JSON schema that we
 re-validate. Anything that fails validation is treated as neutral.
 """
+
 from __future__ import annotations
 
 import json
@@ -41,8 +42,15 @@ from typing import Dict, List, Optional
 
 # ----------------------------------------------------------------- schema
 EVENT_TYPES = [
-    "earnings", "guidance", "M&A", "analyst_rating", "product",
-    "legal_regulatory", "management", "macro", "other",
+    "earnings",
+    "guidance",
+    "M&A",
+    "analyst_rating",
+    "product",
+    "legal_regulatory",
+    "management",
+    "macro",
+    "other",
 ]
 # Events that *justify* a price move -> strategies that bet on reversion
 # (e.g. gap-fade) should stand aside when one of these is the cause.
@@ -54,11 +62,11 @@ class ArticleScore:
     symbol: str
     headline: str
     created_at: datetime
-    sentiment: float          # -1 (very bearish) .. +1 (very bullish)
+    sentiment: float  # -1 (very bearish) .. +1 (very bullish)
     event_type: str
-    materiality: float        # 0 .. 1  (how price-moving)
-    confidence: float         # 0 .. 1  (model's certainty)
-    horizon_days: int         # expected drift horizon
+    materiality: float  # 0 .. 1  (how price-moving)
+    confidence: float  # 0 .. 1  (model's certainty)
+    horizon_days: int  # expected drift horizon
     url: str = ""
     backend: str = "lexicon"
 
@@ -66,8 +74,8 @@ class ArticleScore:
 @dataclass
 class SymbolNews:
     symbol: str
-    news_score: float         # weighted sentiment in [-1, 1]
-    intensity: float          # total weight (news flow magnitude)
+    news_score: float  # weighted sentiment in [-1, 1]
+    intensity: float  # total weight (news flow magnitude)
     n_articles: int
     dominant_event: str
     bullish: int
@@ -80,15 +88,25 @@ class SymbolNews:
 class AlpacaNewsClient:
     """Minimal client for Alpaca's free news endpoint."""
 
-    def __init__(self, api_key: str, api_secret: str,
-                 data_base_url: str = "https://data.alpaca.markets", timeout: int = 15):
+    def __init__(
+        self,
+        api_key: str,
+        api_secret: str,
+        data_base_url: str = "https://data.alpaca.markets",
+        timeout: int = 15,
+    ):
         self.api_key = api_key
         self.api_secret = api_secret
         self.base = data_base_url.rstrip("/")
         self.timeout = timeout
 
-    def fetch(self, symbols: List[str], limit_per_call: int = 50,
-              lookback_hours: int = 48, max_articles: int = 200) -> List[Dict]:
+    def fetch(
+        self,
+        symbols: List[str],
+        limit_per_call: int = 50,
+        lookback_hours: int = 48,
+        max_articles: int = 200,
+    ) -> List[Dict]:
         """Return recent news items for the given symbols (newest first)."""
         start = datetime.now(timezone.utc).timestamp() - lookback_hours * 3600
         start_iso = datetime.fromtimestamp(start, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -100,7 +118,7 @@ class AlpacaNewsClient:
         }
         # Alpaca caps symbols/query; chunk into groups of 50.
         for i in range(0, len(symbols), 50):
-            chunk = symbols[i:i + 50]
+            chunk = symbols[i : i + 50]
             token = None
             while True:
                 params = {
@@ -134,21 +152,30 @@ _POS = {
     "raises", "raised", "tops", "strong", "bullish", "approval", "approved",
     "wins", "win", "expansion", "buyback", "dividend", "acquire", "acquires",
     "partnership", "breakthrough", "jumps", "jump", "boost", "boosts", "optimistic",
-}
+}  # fmt: skip
 _NEG = {
     "miss", "misses", "missed", "plunge", "plunges", "slump", "slumps", "fall",
     "falls", "downgrade", "downgraded", "underperform", "loss", "losses", "cuts",
     "cut", "weak", "bearish", "lawsuit", "probe", "investigation", "recall",
     "warns", "warning", "bankruptcy", "default", "halts", "halt", "fraud",
     "decline", "declines", "slashes", "slash", "drop", "drops", "layoffs", "sec",
-}
+}  # fmt: skip
 _EVENT_KEYWORDS = {
     "earnings": ["earnings", "eps", "quarter", "revenue", "q1", "q2", "q3", "q4"],
     "guidance": ["guidance", "outlook", "forecast", "raises full-year", "cuts forecast"],
     "M&A": ["acquire", "acquisition", "merger", "buyout", "takeover", "to buy"],
     "analyst_rating": ["upgrade", "downgrade", "price target", "initiated", "rating"],
     "product": ["launch", "unveils", "product", "release", "chip", "model"],
-    "legal_regulatory": ["lawsuit", "sec", "probe", "investigation", "antitrust", "fine", "settlement", "fda"],
+    "legal_regulatory": [
+        "lawsuit",
+        "sec",
+        "probe",
+        "investigation",
+        "antitrust",
+        "fine",
+        "settlement",
+        "fda",
+    ],
     "management": ["ceo", "cfo", "resign", "appoints", "steps down", "executive"],
     "macro": ["fed", "inflation", "rates", "tariff", "jobs report", "gdp"],
 }
@@ -197,12 +224,17 @@ _CLAUDE_SYSTEM = (
 )
 
 
-def _score_with_claude(batch: List[Dict], api_key: str, model: str, timeout: int = 30) -> Optional[List[Dict]]:
+def _score_with_claude(
+    batch: List[Dict], api_key: str, model: str, timeout: int = 30
+) -> Optional[List[Dict]]:
     """Send a batch of articles to Claude; return parsed per-article dicts or None."""
     items = [
-        {"index": i, "ticker": a.get("ticker", ""),
-         "headline": a.get("headline", "")[:300],
-         "summary": (a.get("summary", "") or "")[:600]}
+        {
+            "index": i,
+            "ticker": a.get("ticker", ""),
+            "headline": a.get("headline", "")[:300],
+            "summary": (a.get("summary", "") or "")[:600],
+        }
         for i, a in enumerate(batch)
     ]
     body = {
@@ -239,11 +271,13 @@ def _score_with_claude(batch: List[Dict], api_key: str, model: str, timeout: int
 
 def _validate_score(raw: Dict) -> Dict:
     """Clamp/validate a model-produced score dict into the canonical schema."""
+
     def _f(key, lo, hi, default):
         try:
             return float(max(lo, min(hi, float(raw.get(key, default)))))
         except Exception:
             return float(default)
+
     ev = raw.get("event_type", "other")
     if ev not in EVENT_TYPES:
         ev = "other"
@@ -264,10 +298,13 @@ def _validate_score(raw: Dict) -> Dict:
 class NewsSentimentEngine:
     """Fetch -> score -> aggregate per symbol."""
 
-    def __init__(self, news_client: AlpacaNewsClient,
-                 anthropic_key: Optional[str] = None,
-                 model: Optional[str] = None,
-                 recency_halflife_hours: float = 24.0):
+    def __init__(
+        self,
+        news_client: AlpacaNewsClient,
+        anthropic_key: Optional[str] = None,
+        model: Optional[str] = None,
+        recency_halflife_hours: float = 24.0,
+    ):
         self.news = news_client
         self.anthropic_key = anthropic_key or os.environ.get("ANTHROPIC_API_KEY")
         self.model = model or os.environ.get("ANTHROPIC_MODEL", "claude-haiku-4-5-20251001")
@@ -286,10 +323,12 @@ class NewsSentimentEngine:
             base = 0
             for i in range(0, len(articles), BATCH):
                 batch = [
-                    {"ticker": (a.get("symbols") or [""])[0],
-                     "headline": a.get("headline", ""),
-                     "summary": a.get("summary", "")}
-                    for a in articles[i:i + BATCH]
+                    {
+                        "ticker": (a.get("symbols") or [""])[0],
+                        "headline": a.get("headline", ""),
+                        "summary": a.get("summary", ""),
+                    }
+                    for a in articles[i : i + BATCH]
                 ]
                 res = _score_with_claude(batch, self.anthropic_key, self.model)
                 if res:
@@ -315,12 +354,20 @@ class NewsSentimentEngine:
                 s = _lexicon_score(headline, summary)
                 backend = "lexicon"
             for sym in syms:
-                scored.append(ArticleScore(
-                    symbol=sym, headline=headline, created_at=ts,
-                    sentiment=s["sentiment"], event_type=s["event_type"],
-                    materiality=s["materiality"], confidence=s["confidence"],
-                    horizon_days=s["horizon_days"], url=a.get("url", ""), backend=backend,
-                ))
+                scored.append(
+                    ArticleScore(
+                        symbol=sym,
+                        headline=headline,
+                        created_at=ts,
+                        sentiment=s["sentiment"],
+                        event_type=s["event_type"],
+                        materiality=s["materiality"],
+                        confidence=s["confidence"],
+                        horizon_days=s["horizon_days"],
+                        url=a.get("url", ""),
+                        backend=backend,
+                    )
+                )
         return scored
 
     def _recency_weight(self, created: datetime) -> float:
@@ -356,16 +403,23 @@ class NewsSentimentEngine:
             score = (num / den) if den else 0.0
             dominant = max(events.items(), key=lambda kv: kv[1])[0] if events else "other"
             out[sym] = SymbolNews(
-                symbol=sym, news_score=float(max(-1.0, min(1.0, score))),
-                intensity=float(den), n_articles=len(arts),
-                dominant_event=dominant, bullish=bull, bearish=bear,
+                symbol=sym,
+                news_score=float(max(-1.0, min(1.0, score))),
+                intensity=float(den),
+                n_articles=len(arts),
+                dominant_event=dominant,
+                bullish=bull,
+                bearish=bear,
                 has_material_event=material,
             )
         return out
 
-    def run(self, universe: List[str], lookback_hours: int = 48,
-            max_articles: int = 200) -> Dict[str, SymbolNews]:
-        articles = self.news.fetch(universe, lookback_hours=lookback_hours, max_articles=max_articles)
+    def run(
+        self, universe: List[str], lookback_hours: int = 48, max_articles: int = 200
+    ) -> Dict[str, SymbolNews]:
+        articles = self.news.fetch(
+            universe, lookback_hours=lookback_hours, max_articles=max_articles
+        )
         print(f"  Fetched {len(articles)} articles; scoring via '{self.backend}'...")
         scored = self._score_articles(articles)
         return self.aggregate(scored, universe)
@@ -375,6 +429,7 @@ class NewsSentimentEngine:
 def load_latest_scores(csv_path: str) -> Dict[str, Dict]:
     """Load the news_signal artifact for use as a strategy overlay."""
     import csv
+
     out: Dict[str, Dict] = {}
     if not os.path.exists(csv_path):
         return out
@@ -385,15 +440,21 @@ def load_latest_scores(csv_path: str) -> Dict[str, Dict]:
                     "news_score": float(row.get("news_score", 0) or 0),
                     "intensity": float(row.get("intensity", 0) or 0),
                     "dominant_event": row.get("dominant_event", "none"),
-                    "has_material_event": str(row.get("has_material_event", "")).lower() in ("1", "true"),
+                    "has_material_event": str(row.get("has_material_event", "")).lower()
+                    in ("1", "true"),
                 }
             except Exception:
                 continue
     return out
 
 
-def news_gate(symbol: str, direction: str, scores: Dict[str, Dict],
-              strong: float = 0.5, min_intensity: float = 0.5) -> tuple[bool, str]:
+def news_gate(
+    symbol: str,
+    direction: str,
+    scores: Dict[str, Dict],
+    strong: float = 0.5,
+    min_intensity: float = 0.5,
+) -> tuple[bool, str]:
     """Block trades that fight a strong, material news catalyst.
 
     direction: "long" / "short" (the trade you're about to place).
@@ -418,8 +479,7 @@ def gap_fade_gate(symbol: str, scores: Dict[str, Dict]) -> tuple[bool, str]:
     return True, ""
 
 
-def news_tilt(symbol: str, direction: str, scores: Dict[str, Dict],
-              max_tilt: float = 0.5) -> float:
+def news_tilt(symbol: str, direction: str, scores: Dict[str, Dict], max_tilt: float = 0.5) -> float:
     """Position-size multiplier in [1-max_tilt, 1+max_tilt] from news agreement."""
     info = scores.get(symbol)
     if not info:
@@ -429,8 +489,9 @@ def news_tilt(symbol: str, direction: str, scores: Dict[str, Dict],
     return float(max(1.0 - max_tilt, min(1.0 + max_tilt, 1.0 + max_tilt * aligned)))
 
 
-def pair_break_gate(leg1: str, leg2: str, scores: Dict[str, Dict],
-                    min_intensity: float = 0.5) -> tuple[bool, str]:
+def pair_break_gate(
+    leg1: str, leg2: str, scores: Dict[str, Dict], min_intensity: float = 0.5
+) -> tuple[bool, str]:
     """Structural-break guard for a cointegration pair.
 
     A pairs trade bets the spread between two legs mean-reverts. That bet dies

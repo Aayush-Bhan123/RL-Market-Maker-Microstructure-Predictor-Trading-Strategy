@@ -27,6 +27,7 @@ Usage:
     python scripts/futures_build_bars.py                 # all 4 symbols
     python scripts/futures_build_bars.py --symbols MES   # one
 """
+
 from __future__ import annotations
 
 import argparse
@@ -79,8 +80,10 @@ def build_symbol(sym: str, con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     """
     t0 = time.time()
     df = con.sql(q).df()
-    print(f"[{sym}] {len(df):,} bars over {df['session_day'].nunique()} sessions "
-          f"in {time.time()-t0:.1f}s")
+    print(
+        f"[{sym}] {len(df):,} bars over {df['session_day'].nunique()} sessions "
+        f"in {time.time() - t0:.1f}s"
+    )
 
     # sess_min: minutes since 18:00 ET of the day BEFORE session_day.
     # bar_et is tz-aware ET; anchor is naive-ET 18:00 on session_day-1.
@@ -89,8 +92,9 @@ def build_symbol(sym: str, con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
         bar_naive = bar_et.dt.tz_localize(None)
     else:
         bar_naive = bar_et
-    anchor = (pd.to_datetime(df["session_day"]) - pd.Timedelta(days=1)).dt.normalize() \
-        + pd.Timedelta(hours=18)
+    anchor = (
+        pd.to_datetime(df["session_day"]) - pd.Timedelta(days=1)
+    ).dt.normalize() + pd.Timedelta(hours=18)
     df["sess_min"] = ((bar_naive - anchor).dt.total_seconds() // 60).astype("int64")
     df["session_day"] = pd.to_datetime(df["session_day"]).dt.strftime("%Y-%m-%d")
     df["bar_et"] = bar_naive  # store naive ET; unambiguous with sess_min
@@ -108,7 +112,7 @@ def main() -> int:
         df = build_symbol(sym, con)
         out = os.path.join(OUT_DIR, f"{sym}_1min.parquet")
         df.to_parquet(out, index=False)
-        print(f"[{sym}] wrote {out}  ({os.path.getsize(out)/1e6:.1f} MB)\n")
+        print(f"[{sym}] wrote {out}  ({os.path.getsize(out) / 1e6:.1f} MB)\n")
     return 0
 
 

@@ -1,4 +1,5 @@
 """Alpaca paper trading client and stat-arb pairs bot."""
+
 from __future__ import annotations
 
 import http.client
@@ -54,13 +55,25 @@ class AlpacaRestClient:
 
     RETRY_STATUS = (429, 500, 502, 503, 504)
 
-    def __init__(self, config: AlpacaConfig, timeout: int = 15, get_retries: int = 2, retry_backoff: float = 1.0):
+    def __init__(
+        self,
+        config: AlpacaConfig,
+        timeout: int = 15,
+        get_retries: int = 2,
+        retry_backoff: float = 1.0,
+    ):
         self.config = config
         self.timeout = timeout
         self.get_retries = max(0, int(get_retries))
         self.retry_backoff = float(retry_backoff)
 
-    def _request(self, method: str, url: str, params: Optional[Dict] = None, json_payload: Optional[Dict] = None):
+    def _request(
+        self,
+        method: str,
+        url: str,
+        params: Optional[Dict] = None,
+        json_payload: Optional[Dict] = None,
+    ):
         if params:
             url = f"{url}?{parse.urlencode(params)}"
 
@@ -91,7 +104,9 @@ class AlpacaRestClient:
                 if exc.code in self.RETRY_STATUS and not last:
                     time.sleep(self.retry_backoff * (attempt + 1))
                     continue
-                raise AlpacaHTTPError(f"Alpaca {method} {url} failed: {exc.code} {body}", exc.code) from None
+                raise AlpacaHTTPError(
+                    f"Alpaca {method} {url} failed: {exc.code} {body}", exc.code
+                ) from None
             except (OSError, http.client.HTTPException):
                 # URLError (DNS, refused), socket timeouts and resets are OSErrors.
                 if last:
@@ -119,7 +134,9 @@ class AlpacaRestClient:
             raise
 
     def get_open_orders(self) -> List[Dict]:
-        payload = self._request("GET", f"{self.config.base_url}/v2/orders", params={"status": "open", "limit": 100})
+        payload = self._request(
+            "GET", f"{self.config.base_url}/v2/orders", params={"status": "open", "limit": 100}
+        )
         return payload if isinstance(payload, list) else payload.get("orders", [])
 
     def get_order(self, order_id: str) -> Dict:
@@ -133,8 +150,9 @@ class AlpacaRestClient:
         """Trading days from start to end (YYYY-MM-DD), with each day's open and close in ET.
 
         Holidays are missing from the list; early closes show e.g. close '13:00'."""
-        payload = self._request("GET", f"{self.config.base_url}/v2/calendar",
-                                params={"start": start, "end": end})
+        payload = self._request(
+            "GET", f"{self.config.base_url}/v2/calendar", params={"start": start, "end": end}
+        )
         return payload if isinstance(payload, list) else []
 
     def cancel_order(self, order_id: str) -> Dict:
@@ -199,9 +217,12 @@ class AlpacaRestClient:
             return None
         return {"price": price, "time": when} if price > 0 else None
 
-    def fetch_recent_bars(self, symbol: str, limit: int = 252, timeframe: str = "1Day") -> pd.DataFrame:
+    def fetch_recent_bars(
+        self, symbol: str, limit: int = 252, timeframe: str = "1Day"
+    ) -> pd.DataFrame:
         url = f"{self.config.data_base_url}/v2/stocks/{symbol}/bars"
         from datetime import datetime, timedelta, timezone
+
         end = datetime.now(timezone.utc)
         # Go far enough back to ensure we get at least `limit` trading days
         if "Day" in timeframe:
@@ -209,7 +230,9 @@ class AlpacaRestClient:
         else:
             # Timeframe-aware lookback: coarser bars need MORE calendar days to
             # reach `limit` bars (a 1-min day has ~390 bars, a 15-min day ~26).
-            bars_per_day = {"1Min": 390, "5Min": 78, "15Min": 26, "30Min": 13, "1Hour": 7}.get(timeframe, 390)
+            bars_per_day = {"1Min": 390, "5Min": 78, "15Min": 26, "30Min": 13, "1Hour": 7}.get(
+                timeframe, 390
+            )
             cal_days = max(5, int((limit / max(bars_per_day, 1)) * 2.0))
             start = end - timedelta(days=cal_days)
         # Paginate to get ALL bars from start to now (API caps at 10k per page)
@@ -233,7 +256,9 @@ class AlpacaRestClient:
             params["page_token"] = next_token
         # Take the most recent `limit` bars
         if not all_records:
-            raise RuntimeError(f"No bars returned for {symbol}. Raw response keys: {list(payload.keys()) if isinstance(payload, dict) else type(payload).__name__}")
+            raise RuntimeError(
+                f"No bars returned for {symbol}. Raw response keys: {list(payload.keys()) if isinstance(payload, dict) else type(payload).__name__}"
+            )
         all_records = all_records[-limit:]
 
         df = pd.DataFrame(all_records)
@@ -243,7 +268,14 @@ class AlpacaRestClient:
             elif "time" in df.columns:
                 df = df.rename(columns={"time": "timestamp"})
 
-        rename_map = {"o": "open", "h": "high", "l": "low", "c": "close", "v": "volume", "vw": "vwap"}
+        rename_map = {
+            "o": "open",
+            "h": "high",
+            "l": "low",
+            "c": "close",
+            "v": "volume",
+            "vw": "vwap",
+        }
         df = df.rename(columns=rename_map)
         if "timestamp" in df.columns:
             df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
@@ -253,7 +285,11 @@ class AlpacaRestClient:
         if "close" not in df.columns:
             raise RuntimeError(f"Could not find close field in bars for {symbol}")
 
-        df = df.sort_values("timestamp").drop_duplicates("timestamp", keep="last").reset_index(drop=True)
+        df = (
+            df.sort_values("timestamp")
+            .drop_duplicates("timestamp", keep="last")
+            .reset_index(drop=True)
+        )
         df["symbol"] = symbol
         return df
 
@@ -384,7 +420,8 @@ class AlpacaPairsPaperBot:
         self.entry_poll_seconds = max(0.1, float(entry_poll_seconds))
         # No leg may be larger than this; default = leg 1's own maximum ($250 x 2 = $500).
         self.max_leg_notional = float(
-            max_leg_notional if max_leg_notional is not None
+            max_leg_notional
+            if max_leg_notional is not None
             else target_leg_notional * self.max_size_multiplier
         )
         # Cointegration gate, decided once per trading day (see _pair_for_today).
@@ -418,7 +455,8 @@ class AlpacaPairsPaperBot:
         log_dir = os.path.join(os.path.dirname(__file__), "..", "..", "data", "live_sessions")
         try:
             names = sorted(
-                name for name in os.listdir(log_dir)
+                name
+                for name in os.listdir(log_dir)
                 if name.startswith("session_") and name.endswith(".jsonl")
             )
         except OSError:
@@ -437,9 +475,11 @@ class AlpacaPairsPaperBot:
                         except json.JSONDecodeError:
                             continue
                         message = str(row.get("message", ""))
-                        if (row.get("event") == "bot_action"
-                                and row.get("pair") == pair_name
-                                and f"state={state}" in message):
+                        if (
+                            row.get("event") == "bot_action"
+                            and row.get("pair") == pair_name
+                            and f"state={state}" in message
+                        ):
                             signal_held = True
                         positions = row.get("positions")
                         if isinstance(positions, list):
@@ -478,8 +518,16 @@ class AlpacaPairsPaperBot:
         bars_1 = self.client.fetch_recent_bars(self.symbol1, limit=limit)
         bars_2 = self.client.fetch_recent_bars(self.symbol2, limit=limit)
 
-        df1 = bars_1[["timestamp", "close"]].rename(columns={"close": self.symbol1}).set_index("timestamp")
-        df2 = bars_2[["timestamp", "close"]].rename(columns={"close": self.symbol2}).set_index("timestamp")
+        df1 = (
+            bars_1[["timestamp", "close"]]
+            .rename(columns={"close": self.symbol1})
+            .set_index("timestamp")
+        )
+        df2 = (
+            bars_2[["timestamp", "close"]]
+            .rename(columns={"close": self.symbol2})
+            .set_index("timestamp")
+        )
         frame = pd.concat([df1, df2], axis=1).dropna().sort_index()
         return frame
 
@@ -498,8 +546,10 @@ class AlpacaPairsPaperBot:
 
     def _build_pair(self, frame: pd.DataFrame) -> Optional[Pair]:
         """Cointegration gate on the last `lookback_bars` completed daily bars (today's bar is left out)."""
-        data = self._completed_bars(frame)[[self.symbol1, self.symbol2]].iloc[-self.lookback_bars:]
-        pairs = self.strategy.find_cointegrated_pairs(data, pvalue_threshold=self.coint_pvalue_threshold)
+        data = self._completed_bars(frame)[[self.symbol1, self.symbol2]].iloc[-self.lookback_bars :]
+        pairs = self.strategy.find_cointegrated_pairs(
+            data, pvalue_threshold=self.coint_pvalue_threshold
+        )
         for pair in pairs:
             if {pair.symbol1, pair.symbol2} == {self.symbol1, self.symbol2}:
                 return pair
@@ -518,11 +568,15 @@ class AlpacaPairsPaperBot:
             pair = self._build_pair(frame)
             self._gate_day, self._gate_pair = today, pair
             if pair is None:
-                print(f"  [GATE] {self.symbol1}/{self.symbol2} fails the cointegration test "
-                      f"(p >= {self.coint_pvalue_threshold}) on completed bars; fixed for {today}")
+                print(
+                    f"  [GATE] {self.symbol1}/{self.symbol2} fails the cointegration test "
+                    f"(p >= {self.coint_pvalue_threshold}) on completed bars; fixed for {today}"
+                )
             else:
-                print(f"  [GATE] {self.symbol1}/{self.symbol2} p={pair.cointegration_pvalue:.3f} "
-                      f"hedge ratio {pair.hedge_ratio:+.3f} on completed bars; fixed for {today}")
+                print(
+                    f"  [GATE] {self.symbol1}/{self.symbol2} p={pair.cointegration_pvalue:.3f} "
+                    f"hedge ratio {pair.hedge_ratio:+.3f} on completed bars; fixed for {today}"
+                )
         return self._gate_pair
 
     @staticmethod
@@ -547,7 +601,9 @@ class AlpacaPairsPaperBot:
             return "flat", 0.0, 0.0
         return "mismatch", qty_1, qty_2
 
-    def _target_quantities(self, latest_price_1: float, latest_price_2: float, pair: Pair) -> Tuple[int, int]:
+    def _target_quantities(
+        self, latest_price_1: float, latest_price_2: float, pair: Pair
+    ) -> Tuple[int, int]:
         qty_1 = max(1, int(self.target_leg_notional / max(latest_price_1, 1e-9)))
         qty_2 = max(1, int(round(abs(pair.hedge_ratio) * qty_1)))
         return qty_1, qty_2
@@ -558,16 +614,18 @@ class AlpacaPairsPaperBot:
             return 1.0
         az = abs(float(zscore))
         if az >= 2.5:
-            mult = self.max_size_multiplier            # high-conviction
+            mult = self.max_size_multiplier  # high-conviction
         elif az >= 2.0:
             mult = 1.0 + 0.5 * (self.max_size_multiplier - 1.0)
         elif az >= 1.5:
-            mult = 1.0                                 # baseline
+            mult = 1.0  # baseline
         else:
-            mult = 0.5                                 # marginal — defensive
+            mult = 0.5  # marginal — defensive
         return min(mult, self.max_size_multiplier)
 
-    def _sized_quantities(self, latest_price_1: float, latest_price_2: float, pair: Pair, zscore: float) -> Tuple[int, int]:
+    def _sized_quantities(
+        self, latest_price_1: float, latest_price_2: float, pair: Pair, zscore: float
+    ) -> Tuple[int, int]:
         """Compute target quantities with dynamic sizing applied."""
         base_q1, base_q2 = self._target_quantities(latest_price_1, latest_price_2, pair)
         mult = self._confidence_multiplier(zscore)
@@ -575,7 +633,9 @@ class AlpacaPairsPaperBot:
             return base_q1, base_q2
         return max(1, int(round(base_q1 * mult))), max(1, int(round(base_q2 * mult)))
 
-    def _cap_leg_notional(self, qty_1: int, qty_2: int, price_1: float, price_2: float, pair: Pair) -> Tuple[int, int]:
+    def _cap_leg_notional(
+        self, qty_1: int, qty_2: int, price_1: float, price_2: float, pair: Pair
+    ) -> Tuple[int, int]:
         """Shrink the pair until no leg is worth more than max_leg_notional.
 
         Leg 2 was |hedge ratio| x leg-1 shares with no limit: IEF/SHY put $651 in SHY against
@@ -641,7 +701,15 @@ class AlpacaPairsPaperBot:
     # client_order_id prefixes of this bot's own orders: "<tag>-<SYMBOL>-...".
     _OWN_TAGS = ("long", "short", "close", "complete", "unwind")
     _ENTRY_TAGS = ("long", "short")
-    _ORDER_DONE = ("filled", "canceled", "cancelled", "expired", "rejected", "done_for_day", "replaced")
+    _ORDER_DONE = (
+        "filled",
+        "canceled",
+        "cancelled",
+        "expired",
+        "rejected",
+        "done_for_day",
+        "replaced",
+    )
 
     @staticmethod
     def _cid(tag: str, symbol: str) -> str:
@@ -653,7 +721,9 @@ class AlpacaPairsPaperBot:
         for order in self.client.get_open_orders():
             sym = str(order.get("symbol", "")).upper()
             cid = str(order.get("client_order_id") or "")
-            if sym in (self.symbol1, self.symbol2) and any(cid.startswith(f"{t}-{sym}-") for t in self._OWN_TAGS):
+            if sym in (self.symbol1, self.symbol2) and any(
+                cid.startswith(f"{t}-{sym}-") for t in self._OWN_TAGS
+            ):
                 own.append(order)
         return own
 
@@ -678,8 +748,10 @@ class AlpacaPairsPaperBot:
                     print(f"  [ORDERS] could not cancel {desc}: {exc}")
             else:
                 print(f"  [ORDERS] waiting for {desc}")
-        print(f"  [ORDERS] {self.symbol1}/{self.symbol2}: {len(pending)} order(s) still open; "
-              f"no new orders this cycle")
+        print(
+            f"  [ORDERS] {self.symbol1}/{self.symbol2}: {len(pending)} order(s) still open; "
+            f"no new orders this cycle"
+        )
         return True
 
     def _submit_pair_leg(self, symbol: str, side: str, qty: int, tag: str) -> Dict:
@@ -688,35 +760,63 @@ class AlpacaPairsPaperBot:
         lp = self._limit_price(symbol, side)
         if lp is not None:
             return self.client.submit_order(
-                symbol, side, qty,
-                order_type="limit", limit_price=lp,
-                time_in_force="day", client_order_id=cid,
+                symbol,
+                side,
+                qty,
+                order_type="limit",
+                limit_price=lp,
+                time_in_force="day",
+                client_order_id=cid,
             )
         return self.client.submit_order(symbol, side, qty, client_order_id=cid)
 
     def _close_pair(self, qty_1: float, qty_2: float, dry_run: bool, reason: str):
         if qty_1 == 0 and qty_2 == 0:
             return
-        print(f"  Closing pair ({reason}): {self.symbol1}={qty_1:+.0f}, {self.symbol2}={qty_2:+.0f}")
+        print(
+            f"  Closing pair ({reason}): {self.symbol1}={qty_1:+.0f}, {self.symbol2}={qty_2:+.0f}"
+        )
         if dry_run:
             return
 
         # CLOSES stay as MARKET orders: stop-losses, kill-switch, breaker exits
         # must always execute. Limit-order entries only.
         if qty_1 > 0:
-            self.client.submit_order(self.symbol1, "sell", int(abs(qty_1)), client_order_id=self._cid("close", self.symbol1))
+            self.client.submit_order(
+                self.symbol1,
+                "sell",
+                int(abs(qty_1)),
+                client_order_id=self._cid("close", self.symbol1),
+            )
         elif qty_1 < 0:
-            self.client.submit_order(self.symbol1, "buy", int(abs(qty_1)), client_order_id=self._cid("close", self.symbol1))
+            self.client.submit_order(
+                self.symbol1,
+                "buy",
+                int(abs(qty_1)),
+                client_order_id=self._cid("close", self.symbol1),
+            )
 
         if qty_2 > 0:
-            self.client.submit_order(self.symbol2, "sell", int(abs(qty_2)), client_order_id=self._cid("close", self.symbol2))
+            self.client.submit_order(
+                self.symbol2,
+                "sell",
+                int(abs(qty_2)),
+                client_order_id=self._cid("close", self.symbol2),
+            )
         elif qty_2 < 0:
-            self.client.submit_order(self.symbol2, "buy", int(abs(qty_2)), client_order_id=self._cid("close", self.symbol2))
+            self.client.submit_order(
+                self.symbol2,
+                "buy",
+                int(abs(qty_2)),
+                client_order_id=self._cid("close", self.symbol2),
+            )
         self._clear_position_state()
 
     def _open_pair(self, side: str, qty_1: int, qty_2: int, dry_run: bool):
         order_kind = "LIMIT@mid" if self.use_limit_orders else "MARKET"
-        print(f"  Opening {side} pair [{order_kind}]: {self.symbol1}={qty_1}, {self.symbol2}={qty_2}")
+        print(
+            f"  Opening {side} pair [{order_kind}]: {self.symbol1}={qty_1}, {self.symbol2}={qty_2}"
+        )
         if dry_run:
             return
 
@@ -777,7 +877,9 @@ class AlpacaPairsPaperBot:
             if all(self._leg_filled(leg) >= leg["qty"] for leg in legs):
                 print("  [ENTRY] both legs filled")
                 return True
-            if any(leg["order"] is None for leg in legs) or all(self._leg_done(leg) for leg in legs):
+            if any(leg["order"] is None for leg in legs) or all(
+                self._leg_done(leg) for leg in legs
+            ):
                 break
             if i < polls:
                 time.sleep(self.entry_poll_seconds)
@@ -800,7 +902,9 @@ class AlpacaPairsPaperBot:
             print("  [ENTRY] both legs filled")
             return True
         if not any(held):
-            print(f"  [ENTRY] no fill within {self.entry_fill_timeout:.0f}s; orders cancelled, staying flat")
+            print(
+                f"  [ENTRY] no fill within {self.entry_fill_timeout:.0f}s; orders cancelled, staying flat"
+            )
             return False
 
         fills = ", ".join(f"{leg['symbol']} {h}/{leg['qty']}" for h, leg in zip(held, legs))
@@ -808,8 +912,12 @@ class AlpacaPairsPaperBot:
             for k, leg in enumerate(legs):
                 rest = leg["qty"] - held[k]
                 if rest > 0:
-                    self.client.submit_order(leg["symbol"], leg["side"], rest,
-                                             client_order_id=self._cid("complete", leg["symbol"]))
+                    self.client.submit_order(
+                        leg["symbol"],
+                        leg["side"],
+                        rest,
+                        client_order_id=self._cid("complete", leg["symbol"]),
+                    )
                     held[k] += rest
         except Exception as exc:
             print(f"  [ENTRY] filled {fills}; finishing at market failed ({exc}); unwinding")
@@ -817,13 +925,21 @@ class AlpacaPairsPaperBot:
                 if held[k] > 0:
                     back = "sell" if leg["side"] == "buy" else "buy"
                     try:
-                        self.client.submit_order(leg["symbol"], back, held[k],
-                                                 client_order_id=self._cid("unwind", leg["symbol"]))
+                        self.client.submit_order(
+                            leg["symbol"],
+                            back,
+                            held[k],
+                            client_order_id=self._cid("unwind", leg["symbol"]),
+                        )
                     except Exception as exc2:
-                        print(f"  [ENTRY] unwind of {leg['symbol']} failed ({exc2}); "
-                              f"the next cycle closes it as a mismatch")
+                        print(
+                            f"  [ENTRY] unwind of {leg['symbol']} failed ({exc2}); "
+                            f"the next cycle closes it as a mismatch"
+                        )
             return False
-        print(f"  [ENTRY] filled {fills} in {self.entry_fill_timeout:.0f}s; finished the rest at market")
+        print(
+            f"  [ENTRY] filled {fills} in {self.entry_fill_timeout:.0f}s; finished the rest at market"
+        )
         return True
 
     def _run_rl_model(self, model, meta, frame: pd.DataFrame, pair) -> str:
@@ -840,28 +956,50 @@ class AlpacaPairsPaperBot:
         tf = (meta or {}).get("timeframe", "1Day")
         if tf != "1Day":
             try:
-                bars_per_day = {"1Min": 390, "5Min": 78, "15Min": 26, "30Min": 13, "1Hour": 7}.get(tf, 78)
+                bars_per_day = {"1Min": 390, "5Min": 78, "15Min": 26, "30Min": 13, "1Hour": 7}.get(
+                    tf, 78
+                )
                 limit = max(200, bars_per_day * 5)
                 f1 = self.client.fetch_recent_bars(self.symbol1, limit=limit, timeframe=tf)
                 f2 = self.client.fetch_recent_bars(self.symbol2, limit=limit, timeframe=tf)
-                df1 = f1[["timestamp", "close"]].rename(columns={"close": self.symbol1}).set_index("timestamp")
-                df2 = f2[["timestamp", "close"]].rename(columns={"close": self.symbol2}).set_index("timestamp")
+                df1 = (
+                    f1[["timestamp", "close"]]
+                    .rename(columns={"close": self.symbol1})
+                    .set_index("timestamp")
+                )
+                df2 = (
+                    f2[["timestamp", "close"]]
+                    .rename(columns={"close": self.symbol2})
+                    .set_index("timestamp")
+                )
                 intra = pd.concat([df1, df2], axis=1).dropna().sort_index()
                 if len(intra) >= 80:
                     p1_rl = intra[self.symbol1].values
                     p2_rl = intra[self.symbol2].values
-                    spr_mean_rl = (meta.get("intraday_spread_mean") if meta else None) or pair.spread_mean
-                    spr_std_rl = (meta.get("intraday_spread_std") if meta else None) or pair.spread_std
+                    spr_mean_rl = (
+                        meta.get("intraday_spread_mean") if meta else None
+                    ) or pair.spread_mean
+                    spr_std_rl = (
+                        meta.get("intraday_spread_std") if meta else None
+                    ) or pair.spread_std
                     return get_rl_signal(
-                        model, p1_rl, p2_rl,
-                        pair.hedge_ratio, float(spr_mean_rl), float(spr_std_rl),
+                        model,
+                        p1_rl,
+                        p2_rl,
+                        pair.hedge_ratio,
+                        float(spr_mean_rl),
+                        float(spr_std_rl),
                     )
                 print(f"  [RL] Intraday fetch returned {len(intra)} bars (<80), using daily input")
             except Exception as exc:
                 print(f"  [RL] Intraday fetch failed ({exc}), using daily input")
         return get_rl_signal(
-            model, prices1, prices2,
-            pair.hedge_ratio, pair.spread_mean, pair.spread_std,
+            model,
+            prices1,
+            prices2,
+            pair.hedge_ratio,
+            pair.spread_mean,
+            pair.spread_std,
         )
 
     def _get_rl_signal_multi(self, frame: pd.DataFrame, pair) -> Optional[Dict]:
@@ -894,16 +1032,18 @@ class AlpacaPairsPaperBot:
             print(f"  [MTF] Loaded intraday-timing model for {pair_key} (tf={tf})")
 
         daily_dir = self._run_rl_model(self._rl_model_daily, self._rl_meta_daily, frame, pair)
-        intra_timing = self._run_rl_model(self._rl_model_intraday, self._rl_meta_intraday, frame, pair)
+        intra_timing = self._run_rl_model(
+            self._rl_model_intraday, self._rl_meta_intraday, frame, pair
+        )
 
         if daily_dir == "hold":
-            final = "close"          # no directional conviction -> stand aside / exit
+            final = "close"  # no directional conviction -> stand aside / exit
         elif intra_timing == daily_dir:
-            final = daily_dir        # direction confirmed by intraday timing -> act
+            final = daily_dir  # direction confirmed by intraday timing -> act
         elif intra_timing == "hold":
-            final = "hold"           # right direction, not the moment yet
+            final = "hold"  # right direction, not the moment yet
         else:
-            final = "close"          # intraday points against the daily bias -> exit
+            final = "close"  # intraday points against the daily bias -> exit
 
         prices1 = frame[self.symbol1].values
         prices2 = frame[self.symbol2].values
@@ -926,7 +1066,9 @@ class AlpacaPairsPaperBot:
                 return multi
 
         from src.live.rl_signal import (
-            train_rl_signal_model, load_rl_model, save_rl_model,
+            train_rl_signal_model,
+            load_rl_model,
+            save_rl_model,
         )
 
         prices1 = frame[self.symbol1].values
@@ -952,9 +1094,11 @@ class AlpacaPairsPaperBot:
                     timesteps=self.rl_timesteps,
                 )
                 self._rl_meta = {
-                    "symbol1": self.symbol1, "symbol2": self.symbol2,
+                    "symbol1": self.symbol1,
+                    "symbol2": self.symbol2,
                     "hedge_ratio": pair.hedge_ratio,
-                    "spread_mean": pair.spread_mean, "spread_std": pair.spread_std,
+                    "spread_mean": pair.spread_mean,
+                    "spread_std": pair.spread_std,
                     "timeframe": "1Day",
                     "n_bars": int(len(prices1)),
                 }
@@ -1035,7 +1179,6 @@ class AlpacaPairsPaperBot:
             "rl_raw": rl_sig,
         }
 
-
     def _pair_unrealized(self) -> Tuple[float, float]:
         """Combined unrealized P&L and gross notional of the open pair (live)."""
         upl = 0.0
@@ -1061,17 +1204,23 @@ class AlpacaPairsPaperBot:
     def _spy_momentum(self) -> Optional[float]:
         """N-day SPY return as a market-trend proxy. Cached 5 min."""
         import time as _t
+
         now = _t.time()
         if self._momentum_cache is not None and (now - self._momentum_cache[0]) < 300:
             return self._momentum_cache[1]
         try:
-            bars = self.client.fetch_recent_bars("SPY", limit=self.momentum_lookback_days + 5, timeframe="1Day")
+            bars = self.client.fetch_recent_bars(
+                "SPY", limit=self.momentum_lookback_days + 5, timeframe="1Day"
+            )
         except Exception:
             return None
         if bars is None or "close" not in bars or len(bars) < self.momentum_lookback_days + 1:
             return None
         closes = bars["close"].astype(float).values
-        ret = float((closes[-1] - closes[-1 - self.momentum_lookback_days]) / closes[-1 - self.momentum_lookback_days])
+        ret = float(
+            (closes[-1] - closes[-1 - self.momentum_lookback_days])
+            / closes[-1 - self.momentum_lookback_days]
+        )
         self._momentum_cache = (now, ret)
         return ret
 
@@ -1106,9 +1255,9 @@ class AlpacaPairsPaperBot:
             # In a strong UP trend, long-spread bets that leg1 outperforms work.
             # In a strong DOWN trend, short-spread bets work.
             if signal_direction == "long" and spy_ret < -thresh:
-                return False, f"SPY {spy_ret*100:+.1f}% downtrend blocks long-spread entry"
+                return False, f"SPY {spy_ret * 100:+.1f}% downtrend blocks long-spread entry"
             if signal_direction == "short" and spy_ret > thresh:
-                return False, f"SPY {spy_ret*100:+.1f}% uptrend blocks short-spread entry"
+                return False, f"SPY {spy_ret * 100:+.1f}% uptrend blocks short-spread entry"
 
         # Leg-momentum sanity check: the leg you're BUYING should not be
         # massively underperforming the leg you're SHORTING by recent momentum.
@@ -1117,9 +1266,15 @@ class AlpacaPairsPaperBot:
         # Long spread = long leg1, short leg2 -> want leg1 not crashing vs leg2.
         # Block if spread_mom is very negative (leg1 sharply underperforming).
         if signal_direction == "long" and spread_mom < -0.05:  # -5% momentum gap
-            return False, f"leg-momentum: {self.symbol1} {m1*100:+.1f}% vs {self.symbol2} {m2*100:+.1f}% (gap {spread_mom*100:.1f}%)"
+            return (
+                False,
+                f"leg-momentum: {self.symbol1} {m1 * 100:+.1f}% vs {self.symbol2} {m2 * 100:+.1f}% (gap {spread_mom * 100:.1f}%)",
+            )
         if signal_direction == "short" and spread_mom > 0.05:
-            return False, f"leg-momentum: {self.symbol1} {m1*100:+.1f}% vs {self.symbol2} {m2*100:+.1f}% (gap {spread_mom*100:+.1f}%)"
+            return (
+                False,
+                f"leg-momentum: {self.symbol1} {m1 * 100:+.1f}% vs {self.symbol2} {m2 * 100:+.1f}% (gap {spread_mom * 100:+.1f}%)",
+            )
 
         return True, ""
 
@@ -1135,7 +1290,9 @@ class AlpacaPairsPaperBot:
                 last_equity = float(account.get("last_equity", equity) or equity)
                 daily_pnl = equity - last_equity
                 if self.guardrails.update_daily_pnl(daily_pnl):
-                    print(f"  [GUARD] KILL SWITCH: {self.guardrails.halt_reason}. Flattening + halting for the day.")
+                    print(
+                        f"  [GUARD] KILL SWITCH: {self.guardrails.halt_reason}. Flattening + halting for the day."
+                    )
                     state, qty_1, qty_2 = self._pair_state()
                     if qty_1 or qty_2:
                         self._close_pair(qty_1, qty_2, dry_run, reason="kill-switch")
@@ -1145,7 +1302,7 @@ class AlpacaPairsPaperBot:
 
         # One extra bar so the gate still sees `lookback_bars` completed sessions next to today's.
         full = self._load_price_frame(extra_bars=1)
-        frame = full.iloc[-self.lookback_bars:]
+        frame = full.iloc[-self.lookback_bars :]
         pair = self._pair_for_today(full)
         state, qty_1, qty_2 = self._pair_state()
 
@@ -1168,7 +1325,9 @@ class AlpacaPairsPaperBot:
                 print(f"  [GUARD] cointegration gate failed with open position -> closing")
                 self._close_pair(qty_1, qty_2, dry_run, reason="cointegration-break")
                 return
-            print(f"[{self.symbol1}/{self.symbol2}] pair does not currently clear cointegration gate ({self.coint_pvalue_threshold})")
+            print(
+                f"[{self.symbol1}/{self.symbol2}] pair does not currently clear cointegration gate ({self.coint_pvalue_threshold})"
+            )
             return
 
         latest = frame.iloc[-1]
@@ -1194,7 +1353,8 @@ class AlpacaPairsPaperBot:
         regime_state = self._regime_state()
         regime_tag = (
             f" regime={regime_state.regime}@|z|>{regime_state.entry_zscore:.1f}"
-            if regime_state is not None else ""
+            if regime_state is not None
+            else ""
         )
         print(
             f"[{latest.name}] {self.symbol1}/{self.symbol2} z={signal['zscore']:+.2f} "
@@ -1221,17 +1381,24 @@ class AlpacaPairsPaperBot:
             trend_reason = self.guardrails.check_trend_exit(signal["zscore"], state)
             if state in ("long", "short"):
                 upl, notional = self._pair_unrealized()
-                stop_reason = self.guardrails.position_stop_hit(upl, notional=notional, breaker_active=breaker_active)
+                stop_reason = self.guardrails.position_stop_hit(
+                    upl, notional=notional, breaker_active=breaker_active
+                )
                 if stop_reason:
                     print(f"  [GUARD] {stop_reason} -> closing position")
                     self._close_pair(qty_1, qty_2, dry_run, reason="stop-loss")
                     return
                 # News overlay: a fresh material catalyst on either leg means the
                 # spread may not revert — exit rather than ride a structural break.
-                if (self.use_news_overlay and self.news_exit_on_catalyst
-                        and _pair_break_gate is not None):
+                if (
+                    self.use_news_overlay
+                    and self.news_exit_on_catalyst
+                    and _pair_break_gate is not None
+                ):
                     ok, news_reason = _pair_break_gate(
-                        self.symbol1, self.symbol2, self.news_scores,
+                        self.symbol1,
+                        self.symbol2,
+                        self.news_scores,
                         min_intensity=self.news_min_intensity,
                     )
                     if not ok:
@@ -1249,8 +1416,10 @@ class AlpacaPairsPaperBot:
                     self._close_pair(qty_1, qty_2, dry_run, reason="trend-exit")
                     return
                 if breaker_active:
-                    print(f"  [GUARD] circuit breaker active ({self.guardrails.active_reference} "
-                          f"{market_move*100:+.2f}%) -> flattening")
+                    print(
+                        f"  [GUARD] circuit breaker active ({self.guardrails.active_reference} "
+                        f"{market_move * 100:+.2f}%) -> flattening"
+                    )
                     self._close_pair(qty_1, qty_2, dry_run, reason="circuit-breaker")
                     return
 
@@ -1260,13 +1429,17 @@ class AlpacaPairsPaperBot:
             # negative ratio the "hedge" doubles the bet, and the correct same-side legs would be
             # read as a "mismatch" by _pair_state and force-closed, so such pairs are not opened.
             if pair.hedge_ratio <= 0:
-                print(f"  [GUARD] entry blocked: hedge ratio {pair.hedge_ratio:+.3f} <= 0 "
-                      f"(the leg-2 order side assumes a positive hedge ratio)")
+                print(
+                    f"  [GUARD] entry blocked: hedge ratio {pair.hedge_ratio:+.3f} <= 0 "
+                    f"(the leg-2 order side assumes a positive hedge ratio)"
+                )
                 return False
             if target_qty_1 < 1 or target_qty_2 < 1:
-                print(f"  [SIZE] entry blocked: one {self.symbol1} share (${px_1:,.2f}) hedged with "
-                      f"{max(1, round(abs(pair.hedge_ratio)))} {self.symbol2} (${px_2:,.2f} each) "
-                      f"exceeds the ${self.max_leg_notional:,.0f} per-leg cap")
+                print(
+                    f"  [SIZE] entry blocked: one {self.symbol1} share (${px_1:,.2f}) hedged with "
+                    f"{max(1, round(abs(pair.hedge_ratio)))} {self.symbol2} (${px_2:,.2f} each) "
+                    f"exceeds the ${self.max_leg_notional:,.0f} per-leg cap"
+                )
                 return False
             if self.block_new_entries:
                 print("  [RISK] new entries blocked (overnight-risk window)")
@@ -1290,15 +1463,19 @@ class AlpacaPairsPaperBot:
             # either leg (earnings/guidance/M&A/legal) — cointegration may break.
             if self.use_news_overlay and _pair_break_gate is not None:
                 allowed, reason = _pair_break_gate(
-                    self.symbol1, self.symbol2, self.news_scores,
+                    self.symbol1,
+                    self.symbol2,
+                    self.news_scores,
                     min_intensity=self.news_min_intensity,
                 )
                 if not allowed:
                     print(f"  [NEWS] entry blocked: {reason}")
                     return False
             if (target_qty_1, target_qty_2) != tuple(sized_qty):
-                print(f"  [SIZE] legs capped at ${self.max_leg_notional:,.0f}: {self.symbol1} "
-                      f"{sized_qty[0]}->{target_qty_1}, {self.symbol2} {sized_qty[1]}->{target_qty_2}")
+                print(
+                    f"  [SIZE] legs capped at ${self.max_leg_notional:,.0f}: {self.symbol1} "
+                    f"{sized_qty[0]}->{target_qty_1}, {self.symbol2} {sized_qty[1]}->{target_qty_2}"
+                )
             return True
 
         if signal["signal"] == "close":
@@ -1324,13 +1501,21 @@ class AlpacaPairsPaperBot:
 
     def run_forever(self, dry_run: bool = False):
         print(f"Starting Alpaca pairs bot for {self.symbol1}/{self.symbol2}")
-        print(f"Lookback={self.lookback_bars} entry={self.entry_threshold} exit={self.exit_threshold} coint<={self.coint_pvalue_threshold}")
-        print(f"Target leg notional=${self.target_leg_notional:.2f} poll={self.poll_seconds}s dry_run={dry_run}")
+        print(
+            f"Lookback={self.lookback_bars} entry={self.entry_threshold} exit={self.exit_threshold} coint<={self.coint_pvalue_threshold}"
+        )
+        print(
+            f"Target leg notional=${self.target_leg_notional:.2f} poll={self.poll_seconds}s dry_run={dry_run}"
+        )
         order_kind = "LIMIT@mid (close=MKT)" if self.use_limit_orders else "MARKET"
-        sizing = f"dynamic (max {self.max_size_multiplier:.1f}x)" if self.dynamic_sizing else "fixed"
+        sizing = (
+            f"dynamic (max {self.max_size_multiplier:.1f}x)" if self.dynamic_sizing else "fixed"
+        )
         print(f"Order routing: {order_kind} | Sizing: {sizing}")
         if self.use_multi_timeframe:
-            print(f"Signal layering: MULTI-TIMEFRAME (daily direction + {self.intraday_timeframe} timing)")
+            print(
+                f"Signal layering: MULTI-TIMEFRAME (daily direction + {self.intraday_timeframe} timing)"
+            )
         if self.use_regime and self.regime_detector is not None:
             try:
                 rs = self.regime_detector.current()
@@ -1340,10 +1525,12 @@ class AlpacaPairsPaperBot:
         if self.use_guardrails:
             g = self.guardrails.config
             refs = "/".join([g.market_reference] + list(g.secondary_references))
-            print(f"Guardrails ON: breaker={refs} +/-{g.market_flatten_move*100:.1f}%, "
-                  f"stop=-${g.stop_loss_dollars:.0f} (breaker -${g.breaker_stop_dollars:.0f}), "
-                  f"leg-filter {g.max_leg_daily_move*100:.0f}%, daily-kill -${g.daily_loss_limit:.0f}, "
-                  f"trend-exit {g.trend_exit_cycles}cyc@|z|>{g.trend_exit_min_zscore:.1f}")
+            print(
+                f"Guardrails ON: breaker={refs} +/-{g.market_flatten_move * 100:.1f}%, "
+                f"stop=-${g.stop_loss_dollars:.0f} (breaker -${g.breaker_stop_dollars:.0f}), "
+                f"leg-filter {g.max_leg_daily_move * 100:.0f}%, daily-kill -${g.daily_loss_limit:.0f}, "
+                f"trend-exit {g.trend_exit_cycles}cyc@|z|>{g.trend_exit_min_zscore:.1f}"
+            )
         else:
             print("Guardrails OFF")
         while True:

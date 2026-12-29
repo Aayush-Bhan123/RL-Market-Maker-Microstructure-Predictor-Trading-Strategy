@@ -1,6 +1,7 @@
 """
 Gym-compatible RL environment for market making on a simulated order book
 """
+
 import gymnasium as gym
 from gymnasium import spaces
 import numpy as np
@@ -19,13 +20,14 @@ AGENT = "RL_AGENT"
 # observe() and quotes_from_action() are shared with RLMarketMaker, so that a trained
 # agent sees and does the same thing when it quotes as when it was trained.
 
+
 def observe(
     extractor: MicrostructureFeatureExtractor,
     bids: List[Tuple[float, int]],
     asks: List[Tuple[float, int]],
     inventory: int,
     tick_size: float,
-    predictor: Optional[PredictorWrapper] = None
+    predictor: Optional[PredictorWrapper] = None,
 ) -> np.ndarray:
     """
     The agent's view of the other participants' book, its inventory and, with a
@@ -55,7 +57,9 @@ def observe(
     return np.array(obs, dtype=np.float32)
 
 
-def quotes_from_action(action: np.ndarray, mid: float, tick_size: float) -> Tuple[float, float, int]:
+def quotes_from_action(
+    action: np.ndarray, mid: float, tick_size: float
+) -> Tuple[float, float, int]:
     """
     Map an action in [-1, 1]^3 to (bid price, ask price, size): each quote 0 to 10 ticks
     from mid, 1 to 10 shares. The ask stays above the bid, or the agent trades with itself.
@@ -86,7 +90,7 @@ class LOBMarketMakingEnv(gym.Env):
         use_predictor: bool = False,
         predictor: Optional[PredictorWrapper] = None,
         volatility_ticks: float = 1.0,
-        half_spread_ticks: int = 3
+        half_spread_ticks: int = 3,
     ):
         super().__init__()
 
@@ -102,10 +106,7 @@ class LOBMarketMakingEnv(gym.Env):
 
         obs_dim = OBS_SIZE + (1 if use_predictor else 0)
         self.observation_space = spaces.Box(
-            low=-np.inf,
-            high=np.inf,
-            shape=(obs_dim,),
-            dtype=np.float32
+            low=-np.inf, high=np.inf, shape=(obs_dim,), dtype=np.float32
         )
 
         # Action space: [bid_offset, ask_offset, quote_size], scaled by quotes_from_action
@@ -114,7 +115,9 @@ class LOBMarketMakingEnv(gym.Env):
         # Episode state
         self.reset()
 
-    def reset(self, seed: Optional[int] = None, options: Optional[Dict] = None) -> Tuple[np.ndarray, Dict]:
+    def reset(
+        self, seed: Optional[int] = None, options: Optional[Dict] = None
+    ) -> Tuple[np.ndarray, Dict]:
         """Reset environment"""
         super().reset(seed=seed)
 
@@ -124,7 +127,7 @@ class LOBMarketMakingEnv(gym.Env):
             self.np_random,
             fair_price=self.initial_mid,
             volatility_ticks=self.volatility_ticks,
-            half_spread_ticks=self.half_spread_ticks
+            half_spread_ticks=self.half_spread_ticks,
         )
         self.feature_extractor = MicrostructureFeatureExtractor()
 
@@ -157,7 +160,7 @@ class LOBMarketMakingEnv(gym.Env):
             side=side,
             type="limit",
             price=price,
-            size=size
+            size=size,
         )
         self._book(self.lob.add_order(order))
         return order.order_id
@@ -165,8 +168,14 @@ class LOBMarketMakingEnv(gym.Env):
     def _get_observation(self) -> np.ndarray:
         """What the agent sees between steps: the other participants' book"""
         book = self.lob.get_book_snapshot()
-        return observe(self.feature_extractor, book["bids"], book["asks"],
-                       self.inventory, self.tick_size, self.predictor)
+        return observe(
+            self.feature_extractor,
+            book["bids"],
+            book["asks"],
+            self.inventory,
+            self.tick_size,
+            self.predictor,
+        )
 
     def step(self, action: np.ndarray) -> Tuple[np.ndarray, float, bool, bool, Dict]:
         """Execute one step"""
@@ -186,9 +195,11 @@ class LOBMarketMakingEnv(gym.Env):
         """Change in P&L over the step, in ticks, less a quadratic inventory penalty"""
         previous = self.pnl
         self.pnl = self.cash + self.inventory * self.market.fair_price
-        return float((self.pnl - previous) / self.tick_size - INVENTORY_PENALTY * self.inventory ** 2)
+        return float((self.pnl - previous) / self.tick_size - INVENTORY_PENALTY * self.inventory**2)
 
     def render(self):
         """Render environment state"""
-        print(f"Step {self.t}: Mid={self.lob.mid_price():.2f}, "
-              f"Inventory={self.inventory}, PnL={self.pnl:.2f}")
+        print(
+            f"Step {self.t}: Mid={self.lob.mid_price():.2f}, "
+            f"Inventory={self.inventory}, PnL={self.pnl:.2f}"
+        )

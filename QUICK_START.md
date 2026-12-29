@@ -81,12 +81,14 @@ import websockets
 import asyncio
 import json
 
+
 async def listen_md():
     async with websockets.connect("ws://127.0.0.1:8000/ws/md") as ws:
         while True:
             msg = await ws.recv()
             data = json.loads(msg)
             print(f"Mid: {data['mid']}, Spread: {data['spread']}")
+
 
 asyncio.run(listen_md())
 ```
@@ -99,6 +101,7 @@ async def listen_fills():
             msg = await ws.recv()
             fill = json.loads(msg)
             print(f"Fill: {fill['side']} {fill['size']} @ {fill['price']}")
+
 
 asyncio.run(listen_fills())
 ```
