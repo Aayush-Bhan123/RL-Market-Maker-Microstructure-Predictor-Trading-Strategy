@@ -27,50 +27,17 @@ from statsmodels.tsa.stattools import coint
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
+from src.research.microstructure import FEATURE_COLS, FEATURE_CSV, annualized_sharpe, load_features
 from src.rl.pairs_statarb_env import PairsStatArbEnv
 
 OUT_DIR = REPO / "reports"
 os.makedirs(OUT_DIR, exist_ok=True)
 
-FEATURE_CSV = os.path.join(OUT_DIR, "microstructure_features_1min.csv")
-
-FEATURE_COLS = [
-    "ret_1m",
-    "mom_3",
-    "mom_10",
-    "vol_15",
-    "vol_60",
-    "volume_imbalance_20",
-    "ofi_1",
-    "ofi_20",
-    "spread_proxy",
-    "mid_change_1m",
-    "vwap_dist",
-]
 
 OUT_FOLDS = os.path.join(OUT_DIR, "pairs_statarb_rl_folds.csv")
 OUT_BY_PAIR = os.path.join(OUT_DIR, "pairs_statarb_rl_by_pair.csv")
 OUT_SUMMARY = os.path.join(OUT_DIR, "pairs_statarb_rl_summary.csv")
 OUT_CHART = os.path.join(OUT_DIR, "pairs_statarb_rl.png")
-
-
-def annualized_sharpe(ret: pd.Series, bars_per_year: int = 98_280) -> float:
-    ret = ret.dropna()
-    if len(ret) < 2:
-        return 0.0
-    s = ret.std(ddof=1)
-    if s == 0:
-        return 0.0
-    return float(np.sqrt(bars_per_year) * ret.mean() / s)
-
-
-def load_features() -> pd.DataFrame:
-    if not os.path.exists(FEATURE_CSV):
-        raise FileNotFoundError(f"Missing {FEATURE_CSV}")
-    df = pd.read_csv(FEATURE_CSV)
-    df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
-    return df
 
 
 def estimate_hedge_ratio(leg1_prices: np.ndarray, leg2_prices: np.ndarray) -> float:

@@ -27,31 +27,23 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
+from src.research.microstructure import (
+    FEATURE_COLS,
+    annualized_sharpe,
+    load_features,
+    run_symmetric_mm,
+    split_by_symbol,
+)
 from src.rl.microstructure_dataset_env import MicrostructureDatasetMMEnv
 
 OUT_DIR = REPO / "reports"
 os.makedirs(OUT_DIR, exist_ok=True)
 
-FEATURE_CSV = os.path.join(OUT_DIR, "microstructure_features_1min.csv")
 
 OUT_FOLDS = os.path.join(OUT_DIR, "microstructure_rl_profit_overlay_folds.csv")
 OUT_BY_SYMBOL = os.path.join(OUT_DIR, "microstructure_rl_profit_overlay_by_symbol.csv")
 OUT_SUMMARY = os.path.join(OUT_DIR, "microstructure_rl_profit_overlay_summary.csv")
 OUT_CHART = os.path.join(OUT_DIR, "microstructure_rl_profit_overlay.png")
-
-FEATURE_COLS = [
-    "ret_1m",
-    "mom_3",
-    "mom_10",
-    "vol_15",
-    "vol_60",
-    "volume_imbalance_20",
-    "ofi_1",
-    "ofi_20",
-    "spread_proxy",
-    "mid_change_1m",
-    "vwap_dist",
-]
 
 
 @dataclass
@@ -69,90 +61,6 @@ class RLConfig:
     toxic_ofi_threshold: float = 0.18
     toxic_vol_threshold: float = 0.0016
     toxic_width_mult: float = 2.2
-
-
-def annualized_sharpe(ret: pd.Series, bars_per_year: int = 98_280) -> float:
-    ret = ret.dropna()
-    if len(ret) < 2:
-        return 0.0
-    s = ret.std(ddof=1)
-    if s == 0:
-        return 0.0
-    return float(np.sqrt(bars_per_year) * ret.mean() / s)
-
-
-def load_features() -> pd.DataFrame:
-    if not os.path.exists(FEATURE_CSV):
-        raise FileNotFoundError(
-            f"Missing {FEATURE_CSV}; run scripts/research/run_microstructure_pivot.py first"
-        )
-    df = pd.read_csv(FEATURE_CSV)
-    df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
-    miss = [c for c in FEATURE_COLS if c not in df.columns]
-    if miss:
-        raise ValueError(f"Missing feature cols: {miss}")
-    return df
-
-
-def build_frames(df: pd.DataFrame, min_rows: int) -> Dict[str, pd.DataFrame]:
-    out = {}
-    for sym, g in df.groupby("symbol"):
-        gg = g.sort_values("date").reset_index(drop=True)
-        if len(gg) >= min_rows:
-            out[sym] = gg
-    return out
-
-
-def run_symmetric_mm(
-    df_test: pd.DataFrame,
-    transaction_cost_bps: float,
-    extra_slippage_bps: float,
-) -> pd.Series:
-    inv = 0.0
-    cash = 0.0
-    MM_INV_MAX = 8.0
-    MM_BASE_HALF_WIDTH_BPS = 3.0
-    MM_VOL_MULT = 0.60
-
-    pnl = []
-    for i in range(1, len(df_test)):
-        prev = df_test.iloc[i - 1]
-        cur = df_test.iloc[i]
-
-        mid_prev = float(prev["mid"])
-        mid_cur = float(cur["mid"])
-
-        base_half = mid_prev * (MM_BASE_HALF_WIDTH_BPS / 10000.0)
-        dyn_half = mid_prev * (
-            0.50 * float(prev["spread_proxy"]) + MM_VOL_MULT * float(prev["vol_15"])
-        )
-        half_width = max(base_half, dyn_half)
-
-        bid = mid_prev - half_width
-        ask = mid_prev + half_width
-        size = max(0.2, 1.0 - abs(inv) / MM_INV_MAX)
-
-        buy_fill = float(cur["low"]) <= bid
-        sell_fill = float(cur["high"]) >= ask
-
-        if buy_fill:
-            buy_px = bid * (1.0 + extra_slippage_bps / 10000.0)
-            fee = buy_px * size * (transaction_cost_bps / 10000.0)
-            inv += size
-            cash -= buy_px * size + fee
-        if sell_fill:
-            sell_px = ask * (1.0 - extra_slippage_bps / 10000.0)
-            fee = sell_px * size * (transaction_cost_bps / 10000.0)
-            inv -= size
-            cash += sell_px * size - fee
-
-        equity_prev = cash + inv * mid_prev
-        equity_cur = cash + inv * mid_cur
-        d = (equity_cur - equity_prev) / max(mid_prev, 1e-9)
-        pnl.append(d)
-
-    return pd.Series(pnl)
 
 
 def train_model(
@@ -327,8 +235,8 @@ def main():
         tr = df[df["date"].dt.to_period("M").isin(train_months)].copy()
         te = df[df["date"].dt.to_period("M") == test_month].copy()
 
-        train_frames = build_frames(tr, min_rows=128)
-        test_frames = build_frames(te, min_rows=64)
+        train_frames = split_by_symbol(tr, min_rows=128)
+        test_frames = split_by_symbol(te, min_rows=64)
         if not train_frames or not test_frames:
             continue
 
@@ -368,8 +276,8 @@ def main():
             p = run_symmetric_mm(
                 sdf.reset_index(drop=True),
                 transaction_cost_bps=args.transaction_cost_bps,
-                extra_slippage_bps=args.extra_slippage_bps,
-            )
+                slippage_bps=args.extra_slippage_bps,
+            )["pnl"]
             sym_rows.append(
                 {
                     "symbol": sym,

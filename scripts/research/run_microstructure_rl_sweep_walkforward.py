@@ -35,6 +35,15 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
+from src.research.microstructure import (
+    FEATURE_COLS,
+    aggregate_summary,
+    annualized_sharpe,
+    load_features,
+    max_drawdown,
+    run_baselines,
+    split_by_symbol,
+)
 from src.rl.microstructure_dataset_env import MicrostructureDatasetMMEnv
 
 OUT_DIR = REPO / "reports"
@@ -42,7 +51,6 @@ MODELS_DIR = REPO / "models"
 os.makedirs(OUT_DIR, exist_ok=True)
 os.makedirs(MODELS_DIR, exist_ok=True)
 
-FEATURE_CSV = os.path.join(OUT_DIR, "microstructure_features_1min.csv")
 
 SWEEP_CSV = os.path.join(OUT_DIR, "microstructure_rl_sweep_results.csv")
 HOLDOUT_RL_BY_SYMBOL_CSV = os.path.join(OUT_DIR, "microstructure_rl_holdout_by_symbol.csv")
@@ -54,20 +62,6 @@ HOLDOUT_VS_PNL_CSV = os.path.join(OUT_DIR, "microstructure_rl_holdout_vs_baselin
 WALKFORWARD_FOLDS_CSV = os.path.join(OUT_DIR, "microstructure_rl_walkforward_folds.csv")
 WALKFORWARD_SUMMARY_CSV = os.path.join(OUT_DIR, "microstructure_rl_walkforward_summary.csv")
 CHART_PATH = os.path.join(OUT_DIR, "microstructure_rl_holdout_walkforward.png")
-
-FEATURE_COLS = [
-    "ret_1m",
-    "mom_3",
-    "mom_10",
-    "vol_15",
-    "vol_60",
-    "volume_imbalance_20",
-    "ofi_1",
-    "ofi_20",
-    "spread_proxy",
-    "mid_change_1m",
-    "vwap_dist",
-]
 
 
 @dataclass
@@ -83,62 +77,6 @@ class RLConfig:
     size_max: float
 
 
-def annualized_sharpe(ret: pd.Series, bars_per_year: int = 98_280) -> float:
-    ret = ret.dropna()
-    if len(ret) < 2:
-        return 0.0
-    std = ret.std(ddof=1)
-    if std == 0:
-        return 0.0
-    return float(np.sqrt(bars_per_year) * ret.mean() / std)
-
-
-def max_drawdown(pnl: pd.Series) -> float:
-    eq = pnl.cumsum()
-    dd = eq - eq.cummax()
-    return float(dd.min()) if len(dd) else 0.0
-
-
-def aggregate_summary(summary_df: pd.DataFrame) -> pd.DataFrame:
-    return (
-        summary_df.groupby("baseline", as_index=False)
-        .agg(
-            symbols=("symbol", "nunique"),
-            mean_total_pnl=("total_pnl", "mean"),
-            median_total_pnl=("total_pnl", "median"),
-            mean_sharpe=("sharpe", "mean"),
-            median_sharpe=("sharpe", "median"),
-            mean_max_drawdown=("max_drawdown", "mean"),
-            mean_win_rate=("win_rate", "mean"),
-        )
-        .sort_values("mean_sharpe", ascending=False)
-    )
-
-
-def load_features() -> pd.DataFrame:
-    if not os.path.exists(FEATURE_CSV):
-        raise FileNotFoundError(
-            f"Missing {FEATURE_CSV}. Run /usr/bin/python3 scripts/research/run_microstructure_pivot.py first."
-        )
-    df = pd.read_csv(FEATURE_CSV)
-    df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
-
-    missing = [c for c in FEATURE_COLS if c not in df.columns]
-    if missing:
-        raise ValueError(f"Missing feature columns: {missing}")
-    return df
-
-
-def build_symbol_frames(df: pd.DataFrame, min_rows: int = 128) -> Dict[str, pd.DataFrame]:
-    out: Dict[str, pd.DataFrame] = {}
-    for sym, g in df.groupby("symbol"):
-        gg = g.sort_values("date").reset_index(drop=True)
-        if len(gg) >= min_rows:
-            out[sym] = gg
-    return out
-
-
 def parse_symbol_allowlist(arg: str) -> Optional[Set[str]]:
     if not arg or not arg.strip():
         return None
@@ -146,172 +84,14 @@ def parse_symbol_allowlist(arg: str) -> Optional[Set[str]]:
     return syms or None
 
 
-def run_always_flat(df_test: pd.DataFrame) -> pd.Series:
-    return pd.Series(0.0, index=df_test.index)
-
-
-def run_momentum_rule(
-    df_test: pd.DataFrame, mom_threshold: float = 0.0003, cost_bps: float = 1.0
-) -> pd.Series:
-    signal = np.where(
-        df_test["mom_3"] > mom_threshold,
-        1.0,
-        np.where(df_test["mom_3"] < -mom_threshold, -1.0, 0.0),
-    )
-    pos = pd.Series(signal, index=df_test.index).shift(1).fillna(0.0)
-    gross = pos * df_test["ret_1m"]
-    turns = pos.diff().abs().fillna(pos.abs())
-    cost = turns * (cost_bps / 10000.0)
-    return gross - cost
-
-
-def run_ofi_rule(
-    df_test: pd.DataFrame, ofi_threshold: float = 0.08, cost_bps: float = 1.0
-) -> pd.Series:
-    signal = np.where(
-        df_test["ofi_20"] > ofi_threshold,
-        1.0,
-        np.where(df_test["ofi_20"] < -ofi_threshold, -1.0, 0.0),
-    )
-    pos = pd.Series(signal, index=df_test.index).shift(1).fillna(0.0)
-    gross = pos * df_test["ret_1m"]
-    turns = pos.diff().abs().fillna(pos.abs())
-    cost = turns * (cost_bps / 10000.0)
-    return gross - cost
-
-
-def run_symmetric_mm(df_test: pd.DataFrame) -> pd.DataFrame:
-    inv = 0.0
-    cash = 0.0
-
-    MM_INV_MAX = 8.0
-    MM_BASE_HALF_WIDTH_BPS = 3.0
-    MM_VOL_MULT = 0.60
-    MM_INV_PENALTY = 0.00008
-    MM_ADVERSE_PENALTY = 0.70
-
-    records = []
-    for i in range(1, len(df_test)):
-        prev = df_test.iloc[i - 1]
-        cur = df_test.iloc[i]
-
-        mid_prev = float(prev["mid"])
-        mid_cur = float(cur["mid"])
-
-        base_half = mid_prev * (MM_BASE_HALF_WIDTH_BPS / 10000.0)
-        dyn_half = mid_prev * (
-            0.50 * float(prev["spread_proxy"]) + MM_VOL_MULT * float(prev["vol_15"])
-        )
-        half_width = max(base_half, dyn_half)
-
-        bid = mid_prev - half_width
-        ask = mid_prev + half_width
-
-        size = max(0.2, 1.0 - abs(inv) / MM_INV_MAX)
-        buy_fill = float(cur["low"]) <= bid
-        sell_fill = float(cur["high"]) >= ask
-
-        adverse = 0.0
-        if buy_fill:
-            inv += size
-            cash -= bid * size
-            adverse += max(0.0, bid - float(cur["close"])) * size
-        if sell_fill:
-            inv -= size
-            cash += ask * size
-            adverse += max(0.0, float(cur["close"]) - ask) * size
-
-        equity_prev = cash + inv * mid_prev
-        equity_cur = cash + inv * mid_cur
-        delta_equity = equity_cur - equity_prev
-
-        reward = delta_equity - MM_INV_PENALTY * (inv**2) - MM_ADVERSE_PENALTY * adverse
-        pnl_norm = delta_equity / max(mid_prev, 1e-9)
-
-        records.append(
-            {
-                "idx": int(cur.name),
-                "pnl": pnl_norm,
-                "reward": reward,
-                "inventory": inv,
-                "buy_fill": int(buy_fill),
-                "sell_fill": int(sell_fill),
-            }
-        )
-
-    rec = pd.DataFrame(records)
-    if rec.empty:
-        rec = pd.DataFrame(columns=["idx", "pnl", "reward", "inventory", "buy_fill", "sell_fill"])
-    return rec
-
-
-def summarize_baseline(pnl: pd.Series, name: str, symbol: str, extras: Dict = None) -> Dict:
-    extras = extras or {}
-    out = {
-        "symbol": symbol,
-        "baseline": name,
-        "n_bars": int(len(pnl)),
-        "total_pnl": float(pnl.sum()),
-        "sharpe": float(annualized_sharpe(pnl)),
-        "max_drawdown": float(max_drawdown(pnl)),
-        "win_rate": float((pnl > 0).mean()) if len(pnl) else 0.0,
-    }
-    out.update(extras)
-    return out
-
-
 def evaluate_rule_baselines(
     test_frames: Dict[str, pd.DataFrame],
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    rows = []
-    pnl_frames = []
-    for sym, df in sorted(test_frames.items()):
-        test = df.reset_index(drop=True)
-        pnl_flat = run_always_flat(test)
-        pnl_mom = run_momentum_rule(test)
-        pnl_ofi = run_ofi_rule(test)
-        mm_df = run_symmetric_mm(test)
-        pnl_mm = mm_df["pnl"] if not mm_df.empty else pd.Series(dtype=float)
-
-        rows.extend(
-            [
-                summarize_baseline(pnl_flat, "always_flat", sym),
-                summarize_baseline(pnl_mom, "momentum_rule", sym),
-                summarize_baseline(pnl_ofi, "ofi_threshold_rule", sym),
-                summarize_baseline(
-                    pnl_mm,
-                    "symmetric_market_maker",
-                    sym,
-                    extras={
-                        "avg_abs_inventory": float(mm_df["inventory"].abs().mean())
-                        if not mm_df.empty
-                        else 0.0,
-                        "mean_reward": float(mm_df["reward"].mean()) if not mm_df.empty else 0.0,
-                        "fill_rate": float((mm_df["buy_fill"] + mm_df["sell_fill"]).mean())
-                        if not mm_df.empty
-                        else 0.0,
-                    },
-                ),
-            ]
-        )
-
-        for name, pnl in [
-            ("always_flat", pnl_flat),
-            ("momentum_rule", pnl_mom),
-            ("ofi_threshold_rule", pnl_ofi),
-            ("symmetric_market_maker", pnl_mm),
-        ]:
-            pnl_frames.append(
-                pd.DataFrame(
-                    {
-                        "symbol": sym,
-                        "baseline": name,
-                        "idx": np.arange(len(pnl)),
-                        "pnl": pnl.values,
-                    }
-                )
-            )
-
+    rows, pnl_frames = [], []
+    for symbol, frame in sorted(test_frames.items()):
+        symbol_rows, pnl = run_baselines(frame, symbol)
+        rows.extend(symbol_rows)
+        pnl_frames.append(pnl)
     return pd.DataFrame(rows), pd.concat(pnl_frames, ignore_index=True)
 
 
@@ -539,8 +319,8 @@ def main():
         holdout_df = holdout_df[holdout_df["symbol"].str.upper().isin(allowlist)].copy()
         print(f"Using symbol allowlist: {sorted(allowlist)}")
 
-    train_frames = build_symbol_frames(train_df, min_rows=128)
-    holdout_frames = build_symbol_frames(holdout_df, min_rows=64)
+    train_frames = split_by_symbol(train_df, min_rows=128)
+    holdout_frames = split_by_symbol(holdout_df, min_rows=64)
 
     if not train_frames or not holdout_frames:
         raise RuntimeError("Insufficient train/holdout data after month split")
@@ -709,8 +489,8 @@ def main():
         wf_train_df = df[df["date"].dt.to_period("M").isin(train_months)].copy()
         wf_test_df = df[df["date"].dt.to_period("M") == test_month].copy()
 
-        wf_train_frames = build_symbol_frames(wf_train_df, min_rows=128)
-        wf_test_frames = build_symbol_frames(wf_test_df, min_rows=64)
+        wf_train_frames = split_by_symbol(wf_train_df, min_rows=128)
+        wf_test_frames = split_by_symbol(wf_test_df, min_rows=64)
 
         wf_train_frames = {k: v for k, v in wf_train_frames.items() if k in tradable}
         wf_test_frames = {k: v for k, v in wf_test_frames.items() if k in tradable}

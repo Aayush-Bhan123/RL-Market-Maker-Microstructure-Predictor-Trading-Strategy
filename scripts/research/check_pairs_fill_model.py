@@ -24,7 +24,7 @@ import numpy as np
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
-from scripts.research.run_microstructure_pivot import build_features, load_1min
+from src.research.microstructure import build_features, load_1min
 from src.rl.pairs_statarb_env import PairsStatArbEnv
 
 PAIRS = [("SPY", "IVV"), ("XOM", "CVX"), ("QQQ", "SPY"), ("JPM", "BAC")]

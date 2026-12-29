@@ -14,6 +14,7 @@ SPY/IVV is run as benchmark only (not included in tradeable portfolio).
 """
 
 import os
+import sys
 import warnings
 from pathlib import Path
 
@@ -32,6 +33,9 @@ REPO = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO / "data"
 OUT_DIR = REPO / "reports"
 os.makedirs(OUT_DIR, exist_ok=True)
+sys.path.insert(0, str(REPO))
+
+from scripts.research.run_pairs_backtest import ann_sharpe
 
 # ── Tradeable universe (same-sector only, quality-filtered) ──────────────────
 # Keep only the best structural pairs based on universe filter output.
@@ -59,14 +63,6 @@ ROLL_SHARPE_MIN = -0.5
 
 INTRADAY_SESSION_START = "09:30"
 INTRADAY_SESSION_END = "15:55"  # avoid MOC noise
-
-
-def ann_sharpe(s: pd.Series, n: int) -> float:
-    s = s.dropna()
-    if len(s) < 2:
-        return 0.0
-    std = s.std(ddof=1)
-    return float((s.mean() / std) * np.sqrt(n)) if std > 0 else 0.0
 
 
 def load_intraday(sym: str, freq: str = "1min") -> pd.Series:

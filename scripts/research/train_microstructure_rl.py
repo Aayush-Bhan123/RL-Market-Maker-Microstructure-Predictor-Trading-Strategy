@@ -14,7 +14,7 @@ import argparse
 import os
 import sys
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict
 
 import matplotlib
 
@@ -27,6 +27,14 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
+from src.research.microstructure import (
+    FEATURE_COLS,
+    aggregate_summary,
+    annualized_sharpe,
+    load_features,
+    max_drawdown,
+    split_by_symbol,
+)
 from src.rl.microstructure_dataset_env import MicrostructureDatasetMMEnv
 
 OUT_DIR = REPO / "reports"
@@ -34,7 +42,6 @@ MODELS_DIR = REPO / "models"
 os.makedirs(OUT_DIR, exist_ok=True)
 os.makedirs(MODELS_DIR, exist_ok=True)
 
-FEATURE_CSV = os.path.join(OUT_DIR, "microstructure_features_1min.csv")
 BASELINE_BY_SYMBOL_CSV = os.path.join(OUT_DIR, "microstructure_baselines_1min_by_symbol.csv")
 BASELINE_PNL_CSV = os.path.join(OUT_DIR, "microstructure_baselines_1min_pnl.csv")
 
@@ -47,68 +54,15 @@ RL_VS_CHART = os.path.join(OUT_DIR, "microstructure_rl_vs_baselines.png")
 MODEL_PATH = os.path.join(MODELS_DIR, "ppo_microstructure_mm")
 
 
-def annualized_sharpe(ret: pd.Series, bars_per_year: int = 98_280) -> float:
-    ret = ret.dropna()
-    if len(ret) < 2:
-        return 0.0
-    std = ret.std(ddof=1)
-    if std == 0:
-        return 0.0
-    return float(np.sqrt(bars_per_year) * ret.mean() / std)
-
-
-def max_drawdown(pnl: pd.Series) -> float:
-    eq = pnl.cumsum()
-    dd = eq - eq.cummax()
-    return float(dd.min()) if len(dd) else 0.0
-
-
-def aggregate_summary(summary_df: pd.DataFrame) -> pd.DataFrame:
-    return (
-        summary_df.groupby("baseline", as_index=False)
-        .agg(
-            symbols=("symbol", "nunique"),
-            mean_total_pnl=("total_pnl", "mean"),
-            median_total_pnl=("total_pnl", "median"),
-            mean_sharpe=("sharpe", "mean"),
-            median_sharpe=("sharpe", "median"),
-            mean_max_drawdown=("max_drawdown", "mean"),
-            mean_win_rate=("win_rate", "mean"),
-        )
-        .sort_values("mean_sharpe", ascending=False)
-    )
-
-
-def load_feature_dataset() -> pd.DataFrame:
-    if not os.path.exists(FEATURE_CSV):
-        raise FileNotFoundError(
-            f"Missing {FEATURE_CSV}. Run /usr/bin/python3 scripts/research/run_microstructure_pivot.py first."
-        )
-    df = pd.read_csv(FEATURE_CSV)
-    df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
-    return df
-
-
-def build_frames_by_symbol(df: pd.DataFrame, split: str) -> Dict[str, pd.DataFrame]:
-    out: Dict[str, pd.DataFrame] = {}
-    for sym, g in df[df["split"] == split].groupby("symbol"):
-        g = g.sort_values("date").reset_index(drop=True)
-        if len(g) >= 128:
-            out[sym] = g
-    return out
-
-
 def evaluate_symbol(
     model: PPO,
     symbol: str,
     df: pd.DataFrame,
-    feature_cols: List[str],
     path_len: int,
 ) -> (Dict, pd.DataFrame):
     env = MicrostructureDatasetMMEnv(
         symbol_frames={symbol: df},
-        feature_cols=feature_cols,
+        feature_cols=FEATURE_COLS,
         path_len=path_len,
         episode_length=max(50, len(df) - 2),
         train_mode=False,
@@ -200,28 +154,10 @@ def main():
     args = parser.parse_args()
 
     print("Loading feature dataset...")
-    feat = load_feature_dataset()
+    feat = load_features()
 
-    feature_cols = [
-        "ret_1m",
-        "mom_3",
-        "mom_10",
-        "vol_15",
-        "vol_60",
-        "volume_imbalance_20",
-        "ofi_1",
-        "ofi_20",
-        "spread_proxy",
-        "mid_change_1m",
-        "vwap_dist",
-    ]
-
-    missing = [c for c in feature_cols if c not in feat.columns]
-    if missing:
-        raise ValueError(f"Missing required feature columns: {missing}")
-
-    train_frames = build_frames_by_symbol(feat, "train")
-    test_frames = build_frames_by_symbol(feat, "test")
+    train_frames = split_by_symbol(feat[feat["split"] == "train"])
+    test_frames = split_by_symbol(feat[feat["split"] == "test"])
     if not train_frames or not test_frames:
         raise RuntimeError("No train/test symbol frames found in microstructure_features_1min.csv")
 
@@ -231,7 +167,7 @@ def main():
     def make_env():
         return MicrostructureDatasetMMEnv(
             symbol_frames=train_frames,
-            feature_cols=feature_cols,
+            feature_cols=FEATURE_COLS,
             path_len=args.path_len,
             episode_length=args.episode_length,
             train_mode=True,
@@ -267,7 +203,7 @@ def main():
     rl_rows = []
     rl_pnl_rows = []
     for sym in sorted(test_frames.keys()):
-        row, pnl_df = evaluate_symbol(model, sym, test_frames[sym], feature_cols, args.path_len)
+        row, pnl_df = evaluate_symbol(model, sym, test_frames[sym], args.path_len)
         rl_rows.append(row)
         rl_pnl_rows.append(pnl_df)
         print(
