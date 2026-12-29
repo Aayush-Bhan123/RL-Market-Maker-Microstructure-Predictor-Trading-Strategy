@@ -121,8 +121,12 @@ Ubuntu 24.04 server with 2 GB of memory and 20 GB of disk will do.
 
    ```bash
    #!/bin/bash
-   # Google runs this at every start; the setup is needed only once.
-   [ -e /usr/local/bin/bot ] || curl -fsSL https://raw.githubusercontent.com/Aayush-Bhan123/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/main/deploy/server/setup.sh | bash
+   # Google runs this at every start: the first time to set the bot up, then to get its latest version.
+   if [ -e /usr/local/bin/bot ]; then
+       /usr/local/bin/bot update
+   else
+       curl -fsSL https://raw.githubusercontent.com/Aayush-Bhan123/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/main/deploy/server/setup.sh | bash
+   fi
    ```
 
 2. Create it and give it 15 minutes; a new server can be slow. Then press **SSH** next to it in the
@@ -140,13 +144,14 @@ does not know when the Mac opened a pair, so it would count its seven days from 
 |---|---|
 | `bot status` | Is it on, when does it run next, and how is today going |
 | `bot log` | Watch the latest log |
-| `bot update` | Get the latest code now |
+| `bot update` | Get the latest version now. It runs the tests first, which takes about six minutes. |
 | `bot off`, `bot on` | Stop trading, and start again. `off` leaves open positions open. |
 
 The server differs from the Mac in three ways:
 
-- It starts at 08:30, because training takes longer on a small server.
-- At 08:15 it gets the latest code from GitHub, and keeps it only if its tests pass.
+- It starts at 07:30, because the tests and the training take about an hour on a small server.
+- At 07:15 it gets the latest code from GitHub, and keeps it only if its tests pass. A change to these
+  times arrives with `bot update`, or when you restart the server.
 - It does not run the futures job, which needs TWS or IB Gateway with a login.
 
 The setup is in `deploy/server/`. If `bot` is not found, the setup is still running or stopped on an

@@ -29,6 +29,7 @@ if [ "$old" = "$new" ]; then
     exit 0
 fi
 
+echo "Testing the new code. This takes about six minutes on a small server."
 mkdir -p data/live_sessions
 if switch_to "$new" && .venv/bin/python -m pytest -q --disable-warnings > data/live_sessions/update.log 2>&1; then
     echo "Updated to: $(git log -1 --format='%h %s')"

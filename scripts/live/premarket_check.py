@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pre-market check (agent phase 1, docs/agent_automation_plan.md).
 
-The daily autorun runs it at 09:15, before anything trades. It only reads: the Alpaca account,
+The daily autorun runs it first, before anything trades. It only reads: the Alpaca account,
 calendar and positions, git, the battery and disk, the test suite, and yesterday's log. A
 problem sends an alert (src/live/notify.py); it never stops the autorun or changes anything.
 
@@ -32,6 +32,7 @@ LOG_DIR = REPO / "data" / "live_sessions"
 PAIRS_FILE = REPO / "config" / "selected_pairs.json"
 OUT_DIR = REPO / "reports" / "agent"
 MIN_FREE_GB = 2.0
+TEST_LIMIT_SECONDS = 600  # a small shared server needs six minutes, a Mac less than one
 
 
 def _result(name, ok, detail=""):
@@ -121,11 +122,12 @@ def machine_checks(
     out.append(_result("Disk space", free >= MIN_FREE_GB, f"{free:.0f} GB free"))
     if tests:
         # A clean environment: the tests use fakes and must never see real credentials.
-        env = {
-            k: os.environ[k] for k in ("HOME", "USER", "PATH", "TMPDIR", "LANG") if k in os.environ
-        }
+        keep = ("HOME", "USER", "PATH", "TMPDIR", "LANG", "OMP_NUM_THREADS")
+        env = {k: os.environ[k] for k in keep if k in os.environ}
         try:
-            proc = output([sys.executable, "-m", "pytest", "-q", "tests"], env=env, timeout=300)
+            proc = output(
+                [sys.executable, "-m", "pytest", "-q", "tests"], env=env, timeout=TEST_LIMIT_SECONDS
+            )
             last = (proc.stdout.strip().splitlines() or ["no output"])[-1]
             out.append(_result("Tests pass", proc.returncode == 0, last[:120]))
         except Exception as exc:
