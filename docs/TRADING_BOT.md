@@ -115,8 +115,9 @@ Ubuntu 24.04 server with 2 GB of memory will do.
    curl -fsSL https://raw.githubusercontent.com/Aayush-Bhan123/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/main/deploy/server/setup.sh | bash
    ```
 
-2. Create it and give it ten minutes. Then open it with **Connect using SSH** and type `bot keys`.
-   It asks for the key and secret of your paper account, checks them, and turns the bot on.
+2. Create it and give it 15 minutes; a new server can be slow. Then open it with **Connect using
+   SSH** and type `bot keys`. It asks for the key and secret of your paper account, checks them, and
+   turns the bot on.
 3. Type `bot alerts` to get the pre-market check and the daily review on your phone.
 4. Turn the bot off everywhere else. Two machines on one account would both trade. On the Mac,
    delete `com.aayush.pairs-trading-bot.plist` and `com.aayush.pairs-universe-scan.plist` from
