@@ -107,18 +107,21 @@ class LimitOrderBook:
     def add_order(self, order: Order) -> List[Fill]:
         """
         Add order to book and match if possible
-        Returns list of fills
+
+        Returns the fills of BOTH sides of every trade (the incoming order's, then the
+        resting order's, sharing a trade_id). Callers pick out their own by client_id;
+        without the resting side, a market maker never hears about its own fills.
         """
         self.orders[order.order_id] = order
         order.remaining_size = order.size
         
         if order.type == "market":
-            return self._match_market_order(order)
+            return self._match(order)
         else:
             return self._add_limit_order(order)
     
-    def _match_market_order(self, order: Order) -> List[Fill]:
-        """Match market order immediately against opposite side"""
+    def _match(self, order: Order, limit_price: Optional[float] = None) -> List[Fill]:
+        """Match against the opposite side, best price first, never beyond limit_price"""
         fills = []
         opposite_book = self.asks if order.side == "buy" else self.bids
         
@@ -132,6 +135,10 @@ class LimitOrderBook:
         for price in prices:
             if order.remaining_size <= 0:
                 break
+            if limit_price is not None:
+                too_far = price > limit_price if order.side == "buy" else price < limit_price
+                if too_far:
+                    break
             
             queue = opposite_book[price]
             while queue and order.remaining_size > 0:
@@ -145,13 +152,15 @@ class LimitOrderBook:
                 fill_size = min(order.remaining_size, other_order.remaining_size)
                 
                 # Create fills for both orders
+                trade_id = str(uuid.uuid4())
                 fill1 = Fill(
                     order_id=order.order_id,
                     client_id=order.client_id,
                     side=order.side,
                     price=price,
                     size=fill_size,
-                    timestamp=time.time()
+                    timestamp=time.time(),
+                    trade_id=trade_id
                 )
                 fill2 = Fill(
                     order_id=other_order_id,
@@ -159,12 +168,12 @@ class LimitOrderBook:
                     side=other_order.side,
                     price=price,
                     size=fill_size,
-                    timestamp=time.time()
+                    timestamp=time.time(),
+                    trade_id=trade_id
                 )
                 
-                fills.append(fill1)
-                self.fills.append(fill1)
-                self.fills.append(fill2)
+                fills.extend((fill1, fill2))
+                self.fills.extend((fill1, fill2))
                 
                 # Update sizes
                 order.remaining_size -= fill_size
@@ -209,12 +218,12 @@ class LimitOrderBook:
                 # Buy order: match if price >= best ask
                 best_opposite = min(opposite_book.keys())
                 if price >= best_opposite:
-                    fills.extend(self._match_market_order(order))
+                    fills.extend(self._match(order, limit_price=price))
             else:
                 # Sell order: match if price <= best bid
                 best_opposite = max(opposite_book.keys())
                 if price <= best_opposite:
-                    fills.extend(self._match_market_order(order))
+                    fills.extend(self._match(order, limit_price=price))
         
         # If still has remaining size, add to book
         if order.remaining_size > 0:

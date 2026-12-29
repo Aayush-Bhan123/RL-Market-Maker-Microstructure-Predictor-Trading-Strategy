@@ -1,12 +1,24 @@
 # C++ Matching Engine
 
-High-performance C++ implementation of the limit order book and matching engine with Python bindings via pybind11.
+C++ implementation of the limit order book and matching engine, with Python bindings via pybind11.
+It follows the same rules as the Python book in `src/lob/order_book.py`, and `tests/test_order_book.py`
+checks that both do the same thing on random order flow.
 
 ## Performance
 
-- **Latency**: <10 microseconds per order (vs ~100-1000μs in Python)
-- **Throughput**: >1M orders/second (vs ~10K-100K in Python)
-- **Memory**: Lower overhead, better cache locality
+| Operation | Python book | C++ through the wrapper | C++ called directly |
+|---|---|---|---|
+| Add an order that rests | 1.7 µs | 4.5 µs | 0.8 µs |
+| Add an order that trades | 7.3 µs | 13.7 µs | 1.9 µs |
+| Cancel an order | 1.2 µs | 0.7 µs | 0.4 µs |
+| Snapshot, 10 levels a side | 14.0 µs | 2.4 µs | 0.8 µs |
+
+Median times from `python3 core/cpp/benchmark.py` on a 2-core cloud Linux machine (Python 3.12,
+g++ 13); run it on yours.
+
+Through the Python wrapper, the C++ book is slower than the Python one at adding orders: converting
+each order and fill costs more than the matching saves. It pays off for snapshots and cancels, or
+when called directly.
 
 ## Building
 
@@ -40,8 +52,8 @@ This will create `matching_engine_core.so` (or `.dylib` on macOS) in the current
 ```bash
 cd core/cpp
 mkdir build && cd build
-cmake ..
-make
+cmake .. -DCMAKE_BUILD_TYPE=Release -Dpybind11_DIR=$(python3 -m pybind11 --cmakedir)
+make && cp matching_engine_core*.so ..
 ```
 
 #### Option 3: Using build script
@@ -55,8 +67,8 @@ chmod +x build.sh
 ## Testing
 
 ```bash
-cd core/cpp
-python3 test_cpp_engine.py
+python3 core/cpp/test_cpp_engine.py       # did it build?
+python3 -m pytest tests/test_order_book.py  # does it match the Python book?
 ```
 
 ## Usage from Python
@@ -78,7 +90,7 @@ order.type = "limit"
 order.price = 100.0
 order.size = 10
 
-# Add order
+# Add order: returns the fills of both sides of each trade, so check client_id
 fills = lob.add_order(order)
 
 # Get book snapshot
@@ -95,7 +107,7 @@ The Python wrapper (`src/lob/order_book_cpp.py`) provides a drop-in replacement:
 from src.lob.order_book_cpp import LimitOrderBook
 
 lob = LimitOrderBook()
-# Same interface as Python version, but much faster!
+# Same interface as the Python version
 ```
 
 ## Integration with Trading Interface
@@ -122,17 +134,8 @@ Python Wrapper (order_book_cpp.py)
     ↓ pybind11
 C++ Core (matching_engine.cpp)
     ↓
-Optimized Matching Logic
+Matching logic (std::map of price levels, std::deque per level)
 ```
-
-## Performance Comparison
-
-| Operation | Python | C++ | Speedup |
-|-----------|--------|-----|---------|
-| Add order | ~150μs | ~5μs | 30x |
-| Cancel order | ~50μs | ~2μs | 25x |
-| Book snapshot | ~100μs | ~3μs | 33x |
-| Throughput | ~50K/sec | ~1M+/sec | 20x |
 
 ## Development
 
@@ -146,7 +149,8 @@ core/cpp/
 ├── CMakeLists.txt         # CMake build config
 ├── setup.py               # setuptools build
 ├── build.sh               # Build script
-├── test_cpp_engine.py      # Test suite
+├── test_cpp_engine.py     # Build check
+├── benchmark.py           # C++ against Python
 └── README.md              # This file
 ```
 
@@ -170,13 +174,8 @@ If you get `ImportError: No module named 'matching_engine_core'`:
    python3 setup.py build_ext --inplace
    ```
 
-2. Check that the `.so` or `.dylib` file exists in `core/cpp/`
-
-3. Add to Python path:
-   ```python
-   import sys
-   sys.path.insert(0, 'core/cpp')
-   ```
+2. Check that the `.so` file exists in `core/cpp/`. `src/lob/order_book_cpp.py` finds it there; to
+   import `matching_engine_core` directly, add `core/cpp` to `sys.path`.
 
 ### Build Errors
 
@@ -184,9 +183,7 @@ If you get `ImportError: No module named 'matching_engine_core'`:
 - **Missing compiler**: Install Xcode (macOS) or build-essential (Linux)
 - **C++17 not supported**: Update your compiler (GCC 7+, Clang 5+)
 
-## Next Steps
+## Possible next steps
 
-1. Build and test the C++ engine
-2. Integrate with trading interface
-3. Benchmark performance improvements
-4. Optimize further (SIMD, lock-free structures)
+1. Use it in the trading interface (see above); it is not used by default
+2. Pass orders to C++ without building Python objects, which is where most of the time goes

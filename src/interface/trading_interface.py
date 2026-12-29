@@ -13,7 +13,10 @@ import uuid
 import json
 from collections import defaultdict
 
+import numpy as np
+
 from ..lob.order_book import LimitOrderBook, Order, Fill
+from ..lob.simulated_market import SimulatedMarket
 from ..risk.risk_manager import RiskManager, RiskLimits
 from ..data.market_data_source import create_data_source
 from .real_market_data import RealMarketDataFeed
@@ -105,7 +108,8 @@ class TradingInterface:
                     data_source=data_source,
                     symbol=self.symbol,
                     update_interval=1.0,  # 1 second for real data (rate limits)
-                    lob=self.lob
+                    lob=self.lob,
+                    on_fills=self._handle_fills
                 )
                 self.md_task = asyncio.create_task(
                     self.real_data_feed.generate_market_data(self.md_subscribers)
@@ -213,15 +217,7 @@ class TradingInterface:
             # Submit to LOB
             fills = self.lob.add_order(order)
             
-            # Process fills
-            for fill in fills:
-                # Update risk manager
-                self.risk_manager.update_position(
-                    fill.client_id, fill.side, fill.size, fill.price
-                )
-                
-                # Push fill to client
-                await self._push_fill(fill)
+            await self._handle_fills(fills)
             
             return OrderResponse(
                 order_id=order.order_id,
@@ -286,6 +282,7 @@ class TradingInterface:
             state = self.risk_manager.get_client_state(client_id)
             if not state:
                 return {"client_id": client_id, "position": 0, "pnl": 0.0}
+            state.mark(self.lob.mid_price())
             
             return {
                 "client_id": client_id,
@@ -340,6 +337,21 @@ class TradingInterface:
                 if client_id in self.fill_subscribers:
                     self.fill_subscribers[client_id].remove(websocket)
     
+    async def _handle_fills(self, fills: List[Fill]):
+        """
+        Book fills for both sides of each trade, then notify the clients.
+
+        Every order that reaches the book must come through here, including simulated market
+        flow: that is what fills a market maker's resting quotes, and its position and loss
+        limits only see fills that are booked.
+        """
+        for fill in fills:
+            self.risk_manager.update_position(
+                fill.client_id, fill.side, fill.size, fill.price
+            )
+        for fill in fills:
+            await self._push_fill(fill)
+
     async def _push_fill(self, fill: Fill):
         """Push fill notification to client's WebSocket"""
         if fill.client_id in self.fill_subscribers:
@@ -366,32 +378,17 @@ class TradingInterface:
     
     async def _market_data_generator(self):
         """Background task to generate synthetic market data"""
-        import random
-        
-        base_price = 100.0
+        # A strategy re-quotes about every 5 updates. Over those 5, the price should move and
+        # orders should arrive as much as in one step of the RL agent's training.
+        market = SimulatedMarket(
+            self.lob,
+            np.random.default_rng(),
+            volatility_ticks=5 ** -0.5,
+            order_probability=0.3 / 5
+        )
         
         while self.md_running:
-            # Generate synthetic mid price (random walk)
-            mid = self.lob.mid_price() or base_price
-            mid += random.gauss(0, 0.05)
-            
-            # Generate synthetic orders to create realistic book
-            if random.random() < 0.3:  # 30% chance of new order
-                side = "buy" if random.random() < 0.5 else "sell"
-                price_offset = random.uniform(0.01, 0.10)
-                price = mid - price_offset if side == "buy" else mid + price_offset
-                size = random.randint(1, 10)
-                
-                # Create synthetic order (from "market")
-                synthetic_order = Order(
-                    order_id=f"synthetic_{uuid.uuid4()}",
-                    client_id="SYNTHETIC",
-                    side=side,
-                    type="limit",
-                    price=round(price, 2),
-                    size=size
-                )
-                self.lob.add_order(synthetic_order)
+            await self._handle_fills(market.step())
             
             # Push market data to subscribers
             snapshot = self.lob.get_book_snapshot()

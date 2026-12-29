@@ -1,35 +1,5 @@
-# Rust Low-Latency Core
+# Rust matching engine: not implemented
 
-This directory contains the Rust implementation of the matching engine.
-
-## Building
-
-```bash
-# Install PyO3 dependencies
-pip3 install maturin
-
-# Build and install
-maturin develop --release
-```
-
-## Structure
-
-- `src/lib.rs`: Main library
-- `src/matching_engine.rs`: Matching engine
-- `src/order_book.rs`: Order book
-- `Cargo.toml`: Rust dependencies
-
-## Usage
-
-```python
-from matching_engine_rust import MatchingEngine
-
-engine = MatchingEngine()
-# Same interface as Python version, but much faster
-```
-
-## Performance Targets
-
-- Matching latency: <10 microseconds
-- Throughput: >1M orders/second
-- Memory safety guaranteed by Rust
+There is no Rust code here. This folder is a placeholder from the low-latency plan
+([docs/MIGRATION_PLAN.md](../../docs/MIGRATION_PLAN.md)). The C++ engine in [core/cpp](../cpp) is
+the one that exists.

@@ -43,23 +43,25 @@ from ..lob.order_book_cpp import LimitOrderBook
 ```
 
 The wrapper automatically:
-- Uses C++ engine if available (much faster)
+- Uses C++ engine if available
 - Falls back to Python if C++ not built
 - Maintains same interface (drop-in replacement)
 
-## Performance Benefits
+## Performance
 
-### Before (Python)
-```
-Matching latency: ~150 microseconds
-Throughput: ~50K orders/second
-```
+| Operation | Python book | C++ through the wrapper | C++ called directly |
+|---|---|---|---|
+| Add an order that rests | 1.7 µs | 4.5 µs | 0.8 µs |
+| Add an order that trades | 7.3 µs | 13.7 µs | 1.9 µs |
+| Cancel an order | 1.2 µs | 0.7 µs | 0.4 µs |
+| Snapshot, 10 levels a side | 14.0 µs | 2.4 µs | 0.8 µs |
 
-### After (C++)
-```
-Matching latency: ~5 microseconds (30x faster)
-Throughput: ~1M+ orders/second (20x faster)
-```
+Median times from `python3 core/cpp/benchmark.py` on a 2-core cloud Linux machine (Python 3.12,
+g++ 13); run it on yours.
+
+Through the Python wrapper, the C++ book is slower than the Python one at adding orders: converting
+each order and fill costs more than the matching saves. It pays off for snapshots and cancels, or
+when called directly.
 
 ## Architecture
 
@@ -81,16 +83,15 @@ Throughput: ~1M+ orders/second (20x faster)
 ┌─────────────────────────────────┐
 │  C++ Matching Engine            │
 │  (matching_engine.cpp)          │
-│  - Optimized matching logic     │
-│  - Lock-free data structures    │
+│  - Price levels in a sorted map │
+│  - One queue of orders per level│
 └─────────────────────────────────┘
 ```
 
 ## When to Use C++
 
 **Use C++ when:**
-- ✅ You need <10μs latency
-- ✅ Throughput >100K orders/sec
+- ✅ Profiling shows the order book is the bottleneck
 - ✅ Strategy is validated and stable
 - ✅ Ready for production deployment
 
@@ -122,21 +123,8 @@ python3 scripts/run_interface.py
 ```
 
 ### Step 4: Benchmark
-Compare performance:
-```python
-import time
-from src.lob.order_book_cpp import LimitOrderBook
-
-lob = LimitOrderBook()
-n = 10000
-
-start = time.time()
-for i in range(n):
-    # Add orders...
-    pass
-elapsed = time.time() - start
-
-print(f"Throughput: {n/elapsed:,.0f} orders/sec")
+```bash
+python3 core/cpp/benchmark.py
 ```
 
 ## Troubleshooting

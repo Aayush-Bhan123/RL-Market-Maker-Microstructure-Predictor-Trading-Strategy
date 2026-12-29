@@ -297,18 +297,13 @@ def get_rl_signal(model, prices1: np.ndarray, prices2: np.ndarray, hedge_ratio: 
     )
     obs, _ = env.reset()
     done = False
-    last_action = 0
 
-    # Step through all history to get the model's current decision
+    # Step through all history, so the position in the observation is the model's own
     while not done:
         action, _ = model.predict(obs, deterministic=True)
-        last_action = int(action)
         obs, _, done, _, _ = env.step(action)
 
-    # Map action -> signal
-    if last_action == 1:
-        return "long"
-    elif last_action == 2:
-        return "short"
-    else:
-        return "hold"
+    # The loop ends on reaching the newest bar, before the model has acted on it. That bar
+    # is the current decision: today's live price in the daily model.
+    action, _ = model.predict(obs, deterministic=True)
+    return {1: "long", 2: "short"}.get(int(action), "hold")

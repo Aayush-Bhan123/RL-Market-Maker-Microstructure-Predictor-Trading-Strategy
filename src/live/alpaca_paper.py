@@ -1001,8 +1001,8 @@ class AlpacaPairsPaperBot:
 
         # Z-score override: when the spread is extremely stretched (|z| >= override
         # threshold), enter on z-score direction alone regardless of RL opinion.
-        # A 2+ sigma dislocation in a cointegrated pair has strong mean-reversion
-        # probability and should not be ignored because the RL is indecisive.
+        # A design choice, not a measured edge: replayed on daily bars, entries at
+        # |z| >= 2 lost $16 over 8 trades (2022-2024) and made $14 over 5 (2025-Apr 2026).
         if abs(z) >= self.zscore_override_threshold:
             if z <= -self.zscore_override_threshold:
                 final = "long"

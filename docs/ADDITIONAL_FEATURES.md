@@ -160,19 +160,6 @@ order_id = executor.create_pov_order("AAPL", "buy", 1000, target_pov=0.10)  # 10
 
 ---
 
-## 🎯 Feature Impact Summary
-
-| Feature | Interview Value | Production Value | Uniqueness |
-|---------|----------------|------------------|------------|
-| TCA | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ | High |
-| Database Persistence | ⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ | Medium |
-| Volatility Surface | ⭐⭐⭐⭐ | ⭐⭐⭐⭐ | High |
-| Risk Attribution | ⭐⭐⭐⭐ | ⭐⭐⭐⭐ | High |
-| Regime Detection | ⭐⭐⭐⭐ | ⭐⭐⭐ | High |
-| POV Execution | ⭐⭐⭐ | ⭐⭐⭐⭐ | Medium |
-
----
-
 ## 🚀 Total Features Implemented
 
 **13 Major Features** across:
@@ -195,15 +182,4 @@ order_id = executor.create_pov_order("AAPL", "buy", 1000, target_pov=0.10)  # 10
 
 ---
 
-## 🏆 Resume Impact
-
-Your platform now demonstrates:
-
-1. **Execution Quality** (TCA, TWAP, VWAP, IS, POV)
-2. **Derivatives Expertise** (Options, Greeks, Volatility Surface)
-3. **Risk Management** (VaR, CVaR, Risk Attribution)
-4. **Statistical Modeling** (Pairs Trading, Regime Detection)
-5. **Production Systems** (Database, Persistence)
-6. **Research Methodology** (Notebooks, Analysis)
-
-**This is now a comprehensive, production-ready quantitative trading platform!** 🚀
+None of these modules has been tested against real trading.

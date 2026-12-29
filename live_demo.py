@@ -31,7 +31,7 @@ async def main():
     # Create strategy
     strategy = SymmetricMarketMaker(
         client_id="demo_mm",
-        half_spread=0.05,
+        half_spread=0.02,
         quote_size=1
     )
     

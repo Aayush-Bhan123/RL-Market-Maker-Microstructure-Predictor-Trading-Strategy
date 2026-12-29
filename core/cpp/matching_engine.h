@@ -5,6 +5,7 @@
 #include <vector>
 #include <map>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -22,7 +23,7 @@ enum class Side { BUY, SELL };
 enum class OrderType { LIMIT, MARKET };
 
 // Order status
-enum class OrderStatus { PENDING, ACTIVE, FILLED, PARTIALLY_FILLED, CANCELED };
+enum class OrderStatus { PENDING, ACTIVE, FILLED, PARTIALLY_FILLED, CANCELED, REJECTED };
 
 // Order structure
 struct Order {
@@ -72,6 +73,8 @@ public:
     LimitOrderBook(double tick_size = 0.01, int max_levels = 20);
     
     // Order operations
+    // Returns the fills of both sides of every trade: the incoming order's, then the
+    // resting order's, sharing a trade_id.
     std::vector<Fill> add_order(const Order& order);
     bool cancel_order(const std::string& order_id);
     std::optional<Order> get_order(const std::string& order_id) const;
@@ -99,6 +102,7 @@ private:
     
     // Fill history
     std::vector<Fill> fills_;
+    long next_trade_id_ = 1;
     
     // Market data cache
     std::optional<double> last_trade_price_;
@@ -106,8 +110,15 @@ private:
     
     // Helper methods
     double round_price(double price) const;
-    std::vector<Fill> match_market_order(Order& order);
+    std::vector<Fill> match(Order& order, std::optional<double> limit_price = std::nullopt);
     std::vector<Fill> add_limit_order(Order& order);
+
+    // bids_ and asks_ sort in opposite directions, so they are different types and
+    // code that works on either one has to be a template.
+    template <typename Book>
+    std::vector<Fill> match_against(Book& opposite_book, Order& order, std::optional<double> limit_price);
+    template <typename Book>
+    static void remove_from(Book& book, double price, const std::string& order_id);
     void update_last_trade(double price, int size);
 };
 

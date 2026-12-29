@@ -1,249 +1,194 @@
 """
-Gym-compatible RL environment for market making
+Gym-compatible RL environment for market making on a simulated order book
 """
 import gymnasium as gym
 from gymnasium import spaces
 import numpy as np
-from typing import Dict, Tuple, Optional
-import time
+from typing import Dict, List, Tuple, Optional
 
-from ..lob.order_book import LimitOrderBook, Order
+from ..lob.order_book import Fill, LimitOrderBook, Order
+from ..lob.simulated_market import SimulatedMarket
 from ..features.microstructure import MicrostructureFeatureExtractor
 from ..predictor.short_term_predictor import PredictorWrapper
+
+OBS_SIZE = 12  # 11 market features and the inventory
+INVENTORY_PENALTY = 0.01  # ticks per step, times inventory squared
+AGENT = "RL_AGENT"
+
+
+# observe() and quotes_from_action() are shared with RLMarketMaker, so that a trained
+# agent sees and does the same thing when it quotes as when it was trained.
+
+def observe(
+    extractor: MicrostructureFeatureExtractor,
+    bids: List[Tuple[float, int]],
+    asks: List[Tuple[float, int]],
+    inventory: int,
+    tick_size: float,
+    predictor: Optional[PredictorWrapper] = None
+) -> np.ndarray:
+    """
+    The agent's view of the other participants' book, its inventory and, with a
+    predictor, the forecast of the next mid move.
+
+    In ticks and fractions, all of order one: PPO learns nothing from the raw values,
+    where a mid of 100 sits next to returns of 0.0001.
+    """
+    f = extractor.extract_features(bids, asks)
+    price_to_ticks = f["mid"] / tick_size
+    obs = [
+        f["spread"] / tick_size / 10,
+        f["relative_spread"] * 1000,
+        f["bid_depth"] / 50,
+        f["ask_depth"] / 50,
+        f["depth_imbalance"],
+        f["order_flow_imbalance"],
+        f["return_1s"] * price_to_ticks,
+        f["return_5s"] * price_to_ticks,
+        f["realized_vol"] / tick_size,
+        f["avg_volume"] / 10,
+        f["mid_skew"] / tick_size,
+        inventory / 10,
+    ]
+    if predictor is not None:
+        obs.append(predictor.predict(extractor.get_feature_vector(f)))
+    return np.array(obs, dtype=np.float32)
+
+
+def quotes_from_action(action: np.ndarray, mid: float, tick_size: float) -> Tuple[float, float, int]:
+    """
+    Map an action in [-1, 1]^3 to (bid price, ask price, size): each quote 0 to 10 ticks
+    from mid, 1 to 10 shares. The ask stays above the bid, or the agent trades with itself.
+    """
+    bid_offset, ask_offset, size = (np.clip(action, -1.0, 1.0) + 1.0) / 2.0
+    bid = mid - 10 * bid_offset * tick_size
+    ask = max(mid + 10 * ask_offset * tick_size, bid + tick_size)
+    return float(bid), float(ask), int(round(1 + 9 * size))
 
 
 class LOBMarketMakingEnv(gym.Env):
     """
     Gym environment for RL-based market making
+
+    The agent sees and quotes around the other participants' book (SimulatedMarket), never
+    its own orders, and its inventory is valued at the fair price: when the agent could set
+    the mid it was valued at, it could mark itself up. That price is a random walk with no
+    signal in it, so this tests quoting and inventory control, not price prediction.
     """
-    
+
     metadata = {"render_modes": ["human"], "render_fps": 4}
-    
+
     def __init__(
         self,
         episode_length: int = 1000,
         initial_mid: float = 100.0,
         tick_size: float = 0.01,
         use_predictor: bool = False,
-        predictor: Optional[PredictorWrapper] = None
+        predictor: Optional[PredictorWrapper] = None,
+        volatility_ticks: float = 1.0,
+        half_spread_ticks: int = 3
     ):
         super().__init__()
-        
+
+        if use_predictor and predictor is None:
+            raise ValueError("use_predictor=True needs a trained predictor")
+
         self.episode_length = episode_length
         self.initial_mid = initial_mid
         self.tick_size = tick_size
-        self.use_predictor = use_predictor
-        self.predictor = predictor
-        
-        # Initialize components
-        self.lob = LimitOrderBook(tick_size=tick_size)
-        self.feature_extractor = MicrostructureFeatureExtractor()
-        
-        # State: [mid, inventory, spread, depth_imbalance, ofi, predictor_score, ...]
-        # Observation space
-        obs_dim = 12 + (1 if use_predictor else 0)  # features + optional predictor
+        self.predictor = predictor if use_predictor else None
+        self.volatility_ticks = volatility_ticks
+        self.half_spread_ticks = half_spread_ticks
+
+        obs_dim = OBS_SIZE + (1 if use_predictor else 0)
         self.observation_space = spaces.Box(
             low=-np.inf,
             high=np.inf,
             shape=(obs_dim,),
             dtype=np.float32
         )
-        
-        # Action space: [bid_offset, ask_offset, quote_size]
-        # Offsets are in ticks (multiples of tick_size)
-        self.action_space = spaces.Box(
-            low=np.array([0.0, 0.0, 1.0], dtype=np.float32),
-            high=np.array([10.0, 10.0, 10.0], dtype=np.float32),
-            dtype=np.float32
-        )
-        
+
+        # Action space: [bid_offset, ask_offset, quote_size], scaled by quotes_from_action
+        self.action_space = spaces.Box(low=-1.0, high=1.0, shape=(3,), dtype=np.float32)
+
         # Episode state
         self.reset()
-    
+
     def reset(self, seed: Optional[int] = None, options: Optional[Dict] = None) -> Tuple[np.ndarray, Dict]:
         """Reset environment"""
         super().reset(seed=seed)
-        
-        # Reset LOB
+
         self.lob = LimitOrderBook(tick_size=self.tick_size)
-        
-        # Initialize with some synthetic orders
-        mid = self.initial_mid
-        for i in range(5):
-            bid_price = round(mid - (i + 1) * self.tick_size, 2)
-            ask_price = round(mid + (i + 1) * self.tick_size, 2)
-            
-            # Add synthetic orders
-            bid_order = Order(
-                order_id=f"init_bid_{i}",
-                client_id="SYNTHETIC",
-                side="buy",
-                type="limit",
-                price=bid_price,
-                size=10
-            )
-            ask_order = Order(
-                order_id=f"init_ask_{i}",
-                client_id="SYNTHETIC",
-                side="sell",
-                type="limit",
-                price=ask_price,
-                size=10
-            )
-            self.lob.add_order(bid_order)
-            self.lob.add_order(ask_order)
-        
+        self.market = SimulatedMarket(
+            self.lob,
+            self.np_random,
+            fair_price=self.initial_mid,
+            volatility_ticks=self.volatility_ticks,
+            half_spread_ticks=self.half_spread_ticks
+        )
+        self.feature_extractor = MicrostructureFeatureExtractor()
+
         # Agent state
         self.inventory = 0
         self.cash = 0.0
-        self.realized_pnl = 0.0
-        self.active_orders = {}
+        self.pnl = 0.0  # cash plus inventory at the fair price
         self.t = 0
-        
-        # Get initial observation
-        obs = self._get_observation()
-        info = {"inventory": self.inventory, "pnl": self.realized_pnl}
-        
-        return obs, info
-    
+        self._orders_sent = 0
+
+        return self._get_observation(), self._info()
+
+    def _info(self) -> Dict:
+        return {"inventory": self.inventory, "pnl": self.pnl, "cash": self.cash, "t": self.t}
+
+    def _book(self, fills: List[Fill]):
+        """Add the agent's side of every trade to its inventory and cash, resting or not"""
+        for fill in fills:
+            if fill.client_id == AGENT:
+                signed_size = fill.size if fill.side == "buy" else -fill.size
+                self.inventory += signed_size
+                self.cash -= signed_size * fill.price
+
+    def _post_quote(self, side: str, size: int, price: float) -> str:
+        """Submit one of the agent's quotes"""
+        self._orders_sent += 1
+        order = Order(
+            order_id=f"{AGENT}_{self._orders_sent}",
+            client_id=AGENT,
+            side=side,
+            type="limit",
+            price=price,
+            size=size
+        )
+        self._book(self.lob.add_order(order))
+        return order.order_id
+
     def _get_observation(self) -> np.ndarray:
-        """Get current observation"""
-        # Get book snapshot
-        snapshot = self.lob.get_book_snapshot()
-        bids = snapshot["bids"]
-        asks = snapshot["asks"]
-        
-        # Extract features
-        features = self.feature_extractor.extract_features(bids, asks)
-        feature_vec = self.feature_extractor.get_feature_vector(features)
-        
-        # Add inventory (normalized)
-        inventory_norm = self.inventory / 50.0  # Normalize by max inventory
-        
-        # Combine features
-        obs_list = list(feature_vec) + [inventory_norm]
-        
-        # Add predictor score if available
-        if self.use_predictor and self.predictor is not None:
-            predictor_score = self.predictor.predict(feature_vec.reshape(1, -1))
-            obs_list.append(predictor_score)
-        
-        return np.array(obs_list, dtype=np.float32)
-    
+        """What the agent sees between steps: the other participants' book"""
+        book = self.lob.get_book_snapshot()
+        return observe(self.feature_extractor, book["bids"], book["asks"],
+                       self.inventory, self.tick_size, self.predictor)
+
     def step(self, action: np.ndarray) -> Tuple[np.ndarray, float, bool, bool, Dict]:
         """Execute one step"""
-        bid_offset, ask_offset, quote_size = action
-        
-        # Convert offsets to prices
-        mid = self.lob.mid_price() or self.initial_mid
-        bid_price = round(mid - bid_offset * self.tick_size, 2)
-        ask_price = round(mid + ask_offset * self.tick_size, 2)
-        quote_size = int(max(1, min(10, quote_size)))
-        
-        # Cancel old orders
-        for order_id in list(self.active_orders.keys()):
+        # Quote for one step
+        bid, ask, size = quotes_from_action(action, self.lob.mid_price(), self.tick_size)
+        quotes = [self._post_quote("buy", size, bid), self._post_quote("sell", size, ask)]
+        self._book(self.market.step())
+        for order_id in quotes:
             self.lob.cancel_order(order_id)
-        self.active_orders.clear()
-        
-        # Place new quotes
-        bid_order = Order(
-            order_id=f"rl_bid_{self.t}",
-            client_id="RL_AGENT",
-            side="buy",
-            type="limit",
-            price=bid_price,
-            size=quote_size
-        )
-        
-        ask_order = Order(
-            order_id=f"rl_ask_{self.t}",
-            client_id="RL_AGENT",
-            side="sell",
-            type="limit",
-            price=ask_price,
-            size=quote_size
-        )
-        
-        fills_bid = self.lob.add_order(bid_order)
-        fills_ask = self.lob.add_order(ask_order)
-        
-        # Track active orders
-        if bid_order.status == "active":
-            self.active_orders[bid_order.order_id] = bid_order
-        if ask_order.status == "active":
-            self.active_orders[ask_order.order_id] = ask_order
-        
-        # Process fills and update inventory/P&L
-        for fill in fills_bid + fills_ask:
-            if fill.client_id == "RL_AGENT":
-                if fill.side == "buy":
-                    self.inventory += fill.size
-                    self.cash -= fill.price * fill.size
-                else:
-                    self.inventory -= fill.size
-                    self.cash += fill.price * fill.size
-        
-        # Generate market event (synthetic order flow)
-        self._generate_market_event()
-        
-        # Compute reward
-        reward = self._compute_reward()
-        
-        # Update time
+
         self.t += 1
-        done = self.t >= self.episode_length
-        
-        # Get next observation
-        obs = self._get_observation()
-        info = {
-            "inventory": self.inventory,
-            "pnl": self.realized_pnl,
-            "cash": self.cash,
-            "t": self.t
-        }
-        
-        return obs, reward, done, False, info
-    
-    def _generate_market_event(self):
-        """Generate synthetic market order to create realistic flow"""
-        import random
-        
-        if random.random() < 0.3:  # 30% chance
-            mid = self.lob.mid_price() or self.initial_mid
-            side = "buy" if random.random() < 0.5 else "sell"
-            size = random.randint(1, 5)
-            
-            market_order = Order(
-                order_id=f"market_{self.t}_{random.randint(0, 1000)}",
-                client_id="MARKET",
-                side=side,
-                type="market",
-                size=size
-            )
-            self.lob.add_order(market_order)
-    
+        reward = self._compute_reward()
+        out_of_time = self.t >= self.episode_length
+        return self._get_observation(), reward, False, out_of_time, self._info()
+
     def _compute_reward(self) -> float:
-        """
-        Reward function for RL
-        Combines spread capture, inventory penalty, and P&L
-        """
-        # Spread capture (simplified - would need to track actual fills)
-        spread_reward = 0.0
-        
-        # Inventory penalty (quadratic)
-        inventory_penalty = -0.01 * (self.inventory ** 2)
-        
-        # P&L component (mark-to-market)
-        mid = self.lob.mid_price() or self.initial_mid
-        unrealized_pnl = self.inventory * (mid - self.initial_mid)
-        pnl_reward = 0.001 * unrealized_pnl
-        
-        total_reward = spread_reward + inventory_penalty + pnl_reward
-        
-        return float(total_reward)
-    
+        """Change in P&L over the step, in ticks, less a quadratic inventory penalty"""
+        previous = self.pnl
+        self.pnl = self.cash + self.inventory * self.market.fair_price
+        return float((self.pnl - previous) / self.tick_size - INVENTORY_PENALTY * self.inventory ** 2)
+
     def render(self):
         """Render environment state"""
-        snapshot = self.lob.get_book_snapshot()
-        print(f"Step {self.t}: Mid={snapshot['mid']:.2f}, "
-              f"Inventory={self.inventory}, PnL={self.realized_pnl:.2f}")
+        print(f"Step {self.t}: Mid={self.lob.mid_price():.2f}, "
+              f"Inventory={self.inventory}, PnL={self.pnl:.2f}")

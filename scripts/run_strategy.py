@@ -25,8 +25,9 @@ async def main():
                        help="Path to RL model (required for 'rl' strategy)")
     parser.add_argument("--client-id", type=str, default="mm_1",
                        help="Client ID")
-    parser.add_argument("--half-spread", type=float, default=0.05,
-                       help="Half spread for symmetric strategy")
+    parser.add_argument("--half-spread", type=float, default=0.02,
+                       help="Half spread in dollars (the simulated market quotes about 0.03 from mid, "
+                            "so wider quotes rarely trade)")
     parser.add_argument("--quote-size", type=int, default=1,
                        help="Quote size")
     parser.add_argument("--quote-interval", type=float, default=0.5,
@@ -54,6 +55,7 @@ async def main():
             quote_size=args.quote_size
         )
     elif args.strategy == "rl":
+        from src.predictor.short_term_predictor import predictor_path
         from src.strategies.rl_mm import RLMarketMaker
         from src.strategies.rl_strategy_client import RLStrategyClient
         
@@ -70,7 +72,7 @@ async def main():
             client_id=args.client_id,
             model_path=args.model_path,
             tick_size=0.01,
-            initial_mid=100.0
+            use_predictor=os.path.exists(predictor_path(args.model_path))
         )
         client = RLStrategyClient(strategy)
         print(f"Starting RL strategy (client_id: {args.client_id}, model: {args.model_path})")

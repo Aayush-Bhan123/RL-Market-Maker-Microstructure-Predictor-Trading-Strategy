@@ -526,7 +526,7 @@ elif page == "🎯 Market-Making Strategies":
                ```
                Note: The `.zip` extension is added automatically by stable-baselines3
             
-            2. **With microstructure predictor** (better performance):
+            2. **With microstructure predictor** (adds its forecast to what the agent sees):
                ```bash
                python scripts/train_rl.py --episodes 100 --save-path models/rl_mm_agent --use-predictor
                ```
@@ -537,9 +537,9 @@ elif page == "🎯 Market-Making Strategies":
             
             ### Training Tips
             - Start with 100 episodes for quick testing (~1-2 minutes)
-            - Use 1000+ episodes for better performance (~10-20 minutes)
+            - Use 1000 episodes for a full run (~10-20 minutes)
             - Training time scales roughly linearly with episodes
-            - Models are saved automatically during training
+            - The model is saved when training ends, then compared with two untrained quoting rules
             - The model path in training command should NOT include `.zip` (it's added automatically)
             """)
 

@@ -9,6 +9,7 @@ from datetime import datetime
 import time
 
 from ..lob.order_book import LimitOrderBook, Order
+from ..risk.risk_manager import ClientRiskState
 
 
 class TickReplay:
@@ -81,9 +82,7 @@ class BacktestEngine:
         self.replay.reset()
         
         initial_mid = self.lob.mid_price() or 100.0
-        position = 0
-        cash = 0.0
-        realized_pnl = 0.0
+        account = ClientRiskState()
         
         tick_count = 0
         
@@ -113,15 +112,7 @@ class BacktestEngine:
             # Track fills for strategy client
             for fill in fills:
                 if fill.client_id == strategy_client_id:
-                    if fill.side == "buy":
-                        position += fill.size
-                        cash -= fill.price * fill.size
-                    else:
-                        position -= fill.size
-                        cash += fill.price * fill.size
-                    
-                    # Update realized P&L (simplified)
-                    realized_pnl = cash + position * (self.lob.mid_price() or initial_mid)
+                    account.apply_fill(fill.side, fill.size, fill.price)
                     
                     self.metrics["fills"].append({
                         "timestamp": fill.timestamp,
@@ -133,15 +124,16 @@ class BacktestEngine:
             # Record metrics
             mid = self.lob.mid_price() or initial_mid
             spread = self.lob.spread() or 0.0
+            account.mark(mid)
             
             self.metrics["pnl"].append({
                 "timestamp": tick["timestamp"],
-                "realized": realized_pnl,
-                "unrealized": position * (mid - initial_mid)
+                "realized": account.realized_pnl,
+                "unrealized": account.unrealized_pnl
             })
             self.metrics["inventory"].append({
                 "timestamp": tick["timestamp"],
-                "position": position
+                "position": account.position
             })
             self.metrics["spreads"].append({
                 "timestamp": tick["timestamp"],
@@ -150,16 +142,12 @@ class BacktestEngine:
             
             tick_count += 1
         
-        # Compute final metrics
-        final_mid = self.lob.mid_price() or initial_mid
-        final_pnl = cash + position * (final_mid - initial_mid)
-        
         return {
             "total_ticks": tick_count,
             "total_fills": len(self.metrics["fills"]),
-            "final_position": position,
-            "final_pnl": final_pnl,
-            "realized_pnl": realized_pnl,
+            "final_position": account.position,
+            "final_pnl": account.realized_pnl + account.unrealized_pnl,
+            "realized_pnl": account.realized_pnl,
             "metrics": self.metrics
         }
 

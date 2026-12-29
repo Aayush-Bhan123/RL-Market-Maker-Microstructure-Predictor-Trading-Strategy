@@ -80,6 +80,38 @@ class StrategyClient:
         except Exception as e:
             print(f"Error in fills handler: {e}")
     
+    @staticmethod
+    async def _newest(ws):
+        """
+        Yield the newest message, skipping those that arrived while the strategy was busy.
+
+        The feed sends ten updates a second and a strategy quotes about twice a second. Read
+        in order, the book it quoted on was 36 seconds old after 45 seconds.
+        """
+        newest, arrived = None, asyncio.Event()
+
+        async def read():
+            nonlocal newest
+            async for message in ws:
+                newest = message
+                arrived.set()
+
+        reader = asyncio.create_task(read())
+        reader.add_done_callback(lambda _: arrived.set())
+        try:
+            while True:
+                await arrived.wait()
+                arrived.clear()
+                if reader.done():
+                    reader.result()  # raises if the connection was lost
+                    return
+                yield newest
+        finally:
+            reader.cancel()
+
+    def on_market_data(self, md: dict):
+        """Called with every update the strategy is about to quote on"""
+
     async def run(self, quote_interval: float = 0.5):
         """
         Main strategy loop: subscribe to market data, compute quotes, submit orders
@@ -97,12 +129,13 @@ class StrategyClient:
                     async with websockets.connect(self.ws_md_url) as md_ws:
                         print(f"Strategy {self.strategy.client_id} connected")
                         
-                        async for message in md_ws:
+                        async for message in self._newest(md_ws):
                             if not self.running:
                                 break
                             
                             try:
                                 md = json.loads(message)
+                                self.on_market_data(md)
                                 
                                 # Build market state
                                 market_state = MarketState(

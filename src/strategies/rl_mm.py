@@ -1,14 +1,13 @@
 """
 RL-based Market Maker: Uses trained RL agent to make quoting decisions
 """
-import numpy as np
-from typing import Optional
+from typing import List, Optional, Tuple
 from stable_baselines3 import PPO
-from stable_baselines3.common.vec_env import DummyVecEnv
 
 from .base_strategy import BaseStrategy, Quote, MarketState
-from ..rl.lob_env import LOBMarketMakingEnv
+from ..rl.lob_env import OBS_SIZE, observe, quotes_from_action
 from ..features.microstructure import MicrostructureFeatureExtractor
+from ..predictor.short_term_predictor import PredictorWrapper, predictor_path
 
 
 class RLMarketMaker(BaseStrategy):
@@ -21,13 +20,10 @@ class RLMarketMaker(BaseStrategy):
         client_id: str,
         model_path: str,
         tick_size: float = 0.01,
-        initial_mid: float = 100.0,
         use_predictor: bool = False
     ):
         super().__init__(client_id)
         self.tick_size = tick_size
-        self.initial_mid = initial_mid
-        self.use_predictor = use_predictor
         
         # Load trained RL model
         try:
@@ -36,13 +32,13 @@ class RLMarketMaker(BaseStrategy):
         except Exception as e:
             raise ValueError(f"Failed to load RL model from {model_path}: {e}")
         
-        # Create environment for feature extraction
-        self.env = LOBMarketMakingEnv(
-            episode_length=1000,
-            initial_mid=initial_mid,
-            tick_size=tick_size,
-            use_predictor=use_predictor
-        )
+        trained_with_predictor = self.model.observation_space.shape[0] == OBS_SIZE + 1
+        if trained_with_predictor != use_predictor:
+            raise ValueError(f"This model was trained {'with' if trained_with_predictor else 'without'} "
+                             f"a predictor: set use_predictor={trained_with_predictor}")
+        self.predictor: Optional[PredictorWrapper] = None
+        if use_predictor:
+            self.predictor = PredictorWrapper.load(predictor_path(model_path))
         
         # Feature extractor
         self.feature_extractor = MicrostructureFeatureExtractor()
@@ -50,59 +46,39 @@ class RLMarketMaker(BaseStrategy):
         # Track last market state for feature extraction
         self.last_bids = []
         self.last_asks = []
+        self._resting: Optional[Quote] = None  # this strategy's own quotes in that snapshot
     
-    def _get_observation(self, market_state: MarketState) -> np.ndarray:
-        """Extract observation from market state"""
-        # Use last book snapshot if available, otherwise create synthetic
-        if self.last_bids and self.last_asks:
-            bids = self.last_bids
-            asks = self.last_asks
-        else:
-            # Create synthetic book snapshot
-            mid = market_state.mid
-            bids = [(mid - 0.01 * i, 10) for i in range(1, 6)]
-            asks = [(mid + 0.01 * i, 10) for i in range(1, 6)]
-        
-        # Extract features
-        features = self.feature_extractor.extract_features(bids, asks)
-        feature_vec = self.feature_extractor.get_feature_vector(features)
-        
-        # Add inventory (normalized)
-        inventory_norm = market_state.inventory / 50.0
-        
-        # Combine features
-        obs_list = list(feature_vec) + [inventory_norm]
-        
-        # Add predictor score if available
-        if self.use_predictor and hasattr(self.env, 'predictor') and self.env.predictor:
-            predictor_score = self.env.predictor.predict(feature_vec.reshape(1, -1))
-            obs_list.append(predictor_score)
-        
-        return np.array(obs_list, dtype=np.float32)
+    def _without_own(self, levels: list, price: float, size: int) -> List[Tuple[float, int]]:
+        """One side of the book as the agent was trained to see it: other participants only"""
+        others = [(p, s - size if abs(p - price) < self.tick_size / 2 else s) for p, s in levels]
+        return [(p, s) for p, s in others if s > 0]
     
     def compute_quotes(self, market_state: MarketState) -> Quote:
         """Compute quotes using RL agent"""
-        # Get observation
-        obs = self._get_observation(market_state)
+        bids, asks = self.last_bids, self.last_asks
+        if self._resting:
+            bids = self._without_own(bids, self._resting.bid_price, self._resting.bid_size)
+            asks = self._without_own(asks, self._resting.ask_price, self._resting.ask_size)
+        if bids and asks:
+            mid = (bids[0][0] + asks[0][0]) / 2.0
+        else:
+            # No book yet, or nobody else in it: assume a thin one around mid
+            mid = market_state.mid
+            bids = [(mid - self.tick_size * i, 10) for i in range(1, 6)]
+            asks = [(mid + self.tick_size * i, 10) for i in range(1, 6)]
         
-        # Get action from RL agent
+        obs = observe(self.feature_extractor, bids, asks, market_state.inventory,
+                      self.tick_size, self.predictor)
         action, _ = self.model.predict(obs, deterministic=True)
+        bid, ask, size = quotes_from_action(action, mid, self.tick_size)
         
-        # Action: [bid_offset, ask_offset, quote_size]
-        bid_offset, ask_offset, quote_size = action
-        
-        # Convert offsets to prices
-        mid = market_state.mid
-        bid_price = round(mid - bid_offset * self.tick_size, 2)
-        ask_price = round(mid + ask_offset * self.tick_size, 2)
-        quote_size = int(max(1, min(10, quote_size)))
-        
-        return Quote(
-            bid_price=bid_price,
-            ask_price=ask_price,
-            bid_size=quote_size,
-            ask_size=quote_size
+        self._resting = Quote(
+            bid_price=round(bid, 2),
+            ask_price=round(ask, 2),
+            bid_size=size,
+            ask_size=size
         )
+        return self._resting
     
     def update_book_snapshot(self, bids: list, asks: list):
         """Update book snapshot for feature extraction"""

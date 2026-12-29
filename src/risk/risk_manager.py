@@ -20,12 +20,34 @@ class RiskLimits:
 class ClientRiskState:
     """Per-client risk state"""
     position: int = 0
+    avg_price: float = 0.0  # average entry price of the open position
     realized_pnl: float = 0.0
     unrealized_pnl: float = 0.0
     daily_pnl: float = 0.0
     order_count: int = 0
-    last_order_time: float = 0.0
+    window_start: float = 0.0
     is_blocked: bool = False
+
+    def apply_fill(self, side: str, size: int, price: float):
+        """Update position, average entry price and realized P&L"""
+        delta = size if side == "buy" else -size
+        closing = min(size, abs(self.position)) if self.position * delta < 0 else 0
+        if closing:
+            direction = 1 if self.position > 0 else -1
+            self.realized_pnl += closing * direction * (price - self.avg_price)
+        self.position += delta
+        opening = size - closing
+        if opening:
+            held = abs(self.position) - opening
+            self.avg_price = (held * self.avg_price + opening * price) / abs(self.position)
+        elif self.position == 0:
+            self.avg_price = 0.0
+
+    def mark(self, mid_price: Optional[float]):
+        """Value the open position at mid_price"""
+        if mid_price is not None:
+            self.unrealized_pnl = self.position * (mid_price - self.avg_price)
+        self.daily_pnl = self.realized_pnl + self.unrealized_pnl
 
 
 class RiskManager:
@@ -49,19 +71,20 @@ class RiskManager:
         state = self.get_or_create_state(client_id)
         now = time.time()
         
-        # Reset counter if more than 1 second has passed
-        if now - state.last_order_time >= 1.0:
+        # Start a new one-second window. Timed from the last order, the count never reset for
+        # a client that kept quoting, and 4 orders a second hit a limit of 100.
+        if now - state.window_start >= 1.0:
+            state.window_start = now
             state.order_count = 0
         
         if state.order_count >= self.limits.max_order_rate:
             return False, "Order rate limit exceeded"
         
         state.order_count += 1
-        state.last_order_time = now
         return True, None
     
     def check_position_limit(self, client_id: str, side: str, size: int) -> Tuple[bool, Optional[str]]:
-        """Check if order would exceed position limit"""
+        """Check if order would exceed position limit (filled position only: resting orders are not counted)"""
         state = self.get_or_create_state(client_id)
         
         # Calculate new position
@@ -143,6 +166,7 @@ class RiskManager:
                 return False, msg
         
         # Check daily loss
+        state.mark(mid_price)
         valid, msg = self.check_daily_loss(client_id)
         if not valid:
             return False, msg
@@ -150,17 +174,8 @@ class RiskManager:
         return True, None
     
     def update_position(self, client_id: str, side: str, size: int, price: float):
-        """Update position after fill"""
-        state = self.get_or_create_state(client_id)
-        position_delta = size if side == "buy" else -size
-        state.position += position_delta
-    
-    def update_pnl(self, client_id: str, realized_pnl: float, unrealized_pnl: float = 0.0):
-        """Update P&L for client"""
-        state = self.get_or_create_state(client_id)
-        state.realized_pnl += realized_pnl
-        state.unrealized_pnl = unrealized_pnl
-        state.daily_pnl = state.realized_pnl + state.unrealized_pnl
+        """Update position and P&L after fill"""
+        self.get_or_create_state(client_id).apply_fill(side, size, price)
     
     def get_client_state(self, client_id: str) -> Optional[ClientRiskState]:
         """Get risk state for client"""
@@ -169,6 +184,7 @@ class RiskManager:
     def reset_daily(self):
         """Reset daily counters (call at start of trading day)"""
         for state in self.client_states.values():
+            state.realized_pnl = 0.0
             state.daily_pnl = 0.0
             state.order_count = 0
             state.is_blocked = False

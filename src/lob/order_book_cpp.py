@@ -2,12 +2,31 @@
 Python wrapper for C++ matching engine
 Provides drop-in replacement for Python LimitOrderBook
 """
-import sys
+import importlib.machinery
+import importlib.util
+import os
 from typing import Optional, List, Dict
-import time
+
+# `python3 setup.py build_ext --inplace` leaves the module here, which is not on sys.path
+_BUILD_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "core", "cpp"))
+
+
+def _load_core():
+    """The compiled module, from the import path or from core/cpp"""
+    try:
+        import matching_engine_core
+        return matching_engine_core
+    except ImportError:
+        spec = importlib.machinery.PathFinder.find_spec("matching_engine_core", [_BUILD_DIR])
+        if spec is None:
+            raise
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
 
 try:
-    import matching_engine_core as mec
+    mec = _load_core()
     CPP_AVAILABLE = True
 except ImportError:
     CPP_AVAILABLE = False
@@ -18,7 +37,7 @@ if CPP_AVAILABLE:
     class LimitOrderBook:
         """
         Python wrapper for C++ matching engine
-        Drop-in replacement for Python LimitOrderBook with better performance
+        Drop-in replacement for Python LimitOrderBook
         """
         
         def __init__(self, tick_size: float = 0.01, max_levels: int = 20):
@@ -92,10 +111,13 @@ if CPP_AVAILABLE:
                     "active": "active",
                     "filled": "filled",
                     "partially_filled": "partially_filled",
-                    "canceled": "canceled"
+                    "canceled": "canceled",
+                    "rejected": "rejected"
                 }
                 order.status = status_map.get(cpp_order_result.status, "pending")
                 order.remaining_size = cpp_order_result.remaining_size
+                if order.type != "market":
+                    order.price = cpp_order_result.price  # rounded to the tick
             
             return fills
         
@@ -114,7 +136,7 @@ if CPP_AVAILABLE:
                 client_id=cpp_order.client_id,
                 side=cpp_order.side,
                 type=cpp_order.type,
-                price=cpp_order.price,
+                price=None if cpp_order.type == "market" else cpp_order.price,
                 size=cpp_order.size
             )
             order.remaining_size = cpp_order.remaining_size

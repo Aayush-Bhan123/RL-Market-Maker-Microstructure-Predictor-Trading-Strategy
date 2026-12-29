@@ -1,21 +1,14 @@
-# Complete Project Overview: Proprietary Trading Platform
+# Order Book Simulator: Components
 
-## 🎯 What We Built
+A simulated exchange with market-making strategies that trade on it, from February 2026. It is a
+test bed: prices are synthetic, or real quotes with synthetic depth around them, and nothing here
+reaches a real market.
 
-A **complete, production-style proprietary trading platform** for market making that combines:
-- **Systems Engineering**: Low-latency trading interfaces, order lifecycle management
-- **Quantitative Trading**: Market microstructure, inventory management, spread capture
-- **Machine Learning & AI**: Short-term prediction, reinforcement learning for optimal execution
-
-This is a **portfolio-ready project** that demonstrates expertise in:
-- Proprietary trading system architecture
-- Market-making strategies (heuristic + AI-driven)
-- Real-time order execution and risk management
-- Backtesting and performance analytics
+For the strategy research and the paper-trading bot, see [README.md](README.md).
 
 ---
 
-## 📦 Complete System Architecture
+## 📦 Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -23,7 +16,7 @@ This is a **portfolio-ready project** that demonstrates expertise in:
 │  • Symmetric Market Maker                                    │
 │  • Inventory-Skew Market Maker                               │
 │  • Adaptive Spread Market Maker                              │
-│  • RL-Based Market Maker (AI)                                │
+│  • RL-Based Market Maker                                     │
 └──────────────────────┬──────────────────────────────────────┘
                        │ REST + WebSocket
 ┌──────────────────────▼──────────────────────────────────────┐
@@ -51,7 +44,7 @@ This is a **portfolio-ready project** that demonstrates expertise in:
 
 ---
 
-## 🏗️ Core Components Built
+## 🏗️ Components
 
 ### 1. **Limit Order Book (LOB) & Matching Engine**
 **Location**: `src/lob/order_book.py`
@@ -64,9 +57,7 @@ This is a **portfolio-ready project** that demonstrates expertise in:
 - Order cancellation
 - Fill history tracking
 
-**Performance**:
-- Python: ~100-1000μs latency
-- C++ (optional): <10μs latency, >1M orders/sec
+**Performance**: measured in [core/cpp/README.md](core/cpp/README.md)
 
 ### 2. **Trading Interface (REST + WebSocket)**
 **Location**: `src/interface/trading_interface.py`
@@ -93,11 +84,10 @@ This is a **portfolio-ready project** that demonstrates expertise in:
 **Location**: `src/risk/risk_manager.py`
 
 **Controls**:
-- Position limits (max net position per symbol)
-- Daily loss limits (kill switch)
-- Order rate limits (prevent spam)
-- Price bounds (circuit breakers)
-- Per-client risk tracking
+- Position limit per client (filled position; resting orders are not counted)
+- Daily loss limit, from realized and unrealized P&L; blocks the client
+- Order rate and order size limits
+- Price bounds: orders must be within 5% of mid
 
 ### 4. **Market-Making Strategies**
 **Location**: `src/strategies/`
@@ -109,9 +99,7 @@ This is a **portfolio-ready project** that demonstrates expertise in:
    - Simple baseline strategy
 
 2. **Inventory-Skew Market Maker** (`inventory_skew_mm.py`)
-   - Skews quotes based on inventory
-   - Manages inventory risk
-   - Quadratic inventory penalty
+   - Moves both quotes away from its inventory
 
 3. **Adaptive Spread Market Maker** (`adaptive_spread_mm.py`)
    - Adjusts spread based on volatility
@@ -119,9 +107,8 @@ This is a **portfolio-ready project** that demonstrates expertise in:
    - Tighter spreads in low vol, wider in high vol
 
 4. **RL-Based Market Maker** (`rl_mm.py`)
-   - Uses trained reinforcement learning agent
-   - Optimal quoting policy
-   - Combines microstructure features + inventory
+   - Quotes with an agent trained by `scripts/train_rl.py`
+   - Observes microstructure features and its inventory
 
 ### 5. **Microstructure Feature Extraction**
 **Location**: `src/features/microstructure.py`
@@ -142,26 +129,22 @@ This is a **portfolio-ready project** that demonstrates expertise in:
 
 **Capabilities**:
 - Neural network (PyTorch) or Random Forest
-- Predicts next-period signed return
-- Can predict adverse selection probability
+- Predicts the next move of the mid, in ticks
 - Trained on microstructure features
 
-**Integration**: Optional input to RL agent
+**Integration**: Optional input to the RL agent (`train_rl.py --use-predictor`). On the simulated
+market it has nothing to find, because the price is a random walk.
 
 ### 7. **Reinforcement Learning Environment**
 **Location**: `src/rl/lob_env.py`
 
 **Gym-Compatible Environment**:
-- **Observation**: Microstructure features + inventory (13-14 features)
+- **Observation**: 11 microstructure features + inventory, and the predictor's forecast if used
 - **Action**: Bid/ask offsets + quote size (3D continuous)
-- **Reward**: Spread capture - inventory penalty + P&L
+- **Reward**: Change in P&L, in ticks, less a quadratic inventory penalty
 - **Training**: PPO algorithm (stable-baselines3)
 
-**Features**:
-- Realistic LOB simulation
-- Synthetic order flow
-- Inventory tracking
-- P&L computation
+Details and results: [docs/RL_AGENT_GUIDE.md](docs/RL_AGENT_GUIDE.md)
 
 ### 8. **Backtest/Replay System**
 **Location**: `src/backtest/replay.py`
@@ -208,192 +191,8 @@ This is a **portfolio-ready project** that demonstrates expertise in:
 **Implementation**:
 - C++ matching engine
 - Python bindings (pybind11)
-- Drop-in replacement for Python LOB
-- 30x faster than Python version
-
-**Performance**:
-- Latency: <10μs (vs ~150μs Python)
-- Throughput: >1M orders/sec (vs ~50K Python)
-
----
-
-## 📊 Project Scope
-
-### What This Project Demonstrates
-
-#### 1. **Systems Engineering**
-✅ **Proprietary Trading Interface**
-- Internal REST + WebSocket APIs
-- Order lifecycle management
-- Real-time data distribution
-- Multi-client architecture
-
-✅ **Matching Engine**
-- Price-time priority
-- Partial fills
-- Order book management
-- High-performance (Python + C++)
-
-✅ **Risk Infrastructure**
-- Position limits
-- P&L stops
-- Rate limiting
-- Audit logging
-
-#### 2. **Quantitative Trading**
-✅ **Market Microstructure**
-- Order flow analysis
-- Depth imbalance
-- Spread dynamics
-- Volatility estimation
-
-✅ **Market-Making Strategies**
-- Symmetric quoting
-- Inventory management
-- Adaptive spreads
-- Risk-adjusted quoting
-
-✅ **Execution**
-- Limit order placement
-- Fill tracking
-- Inventory reconciliation
-- P&L attribution
-
-#### 3. **Machine Learning & AI**
-✅ **Supervised Learning**
-- Short-term return prediction
-- Microstructure feature engineering
-- Model training pipeline
-
-✅ **Reinforcement Learning**
-- Gym-compatible environment
-- PPO agent training
-- Policy optimization
-- RL-based market making
-
-#### 4. **Research & Development Tools**
-✅ **Backtesting**
-- Deterministic replay
-- Historical analysis
-- Strategy comparison
-
-✅ **Analytics**
-- Performance metrics
-- Visualization tools
-- Notebook integration
-
----
-
-## 🎓 Interview & Resume Value
-
-### What This Shows
-
-**For Quant Trading Roles**:
-- Understanding of market microstructure
-- Experience with order-driven markets
-- Knowledge of market-making strategies
-- Risk management expertise
-
-**For Systems Engineering Roles**:
-- Low-latency system design
-- Real-time data processing
-- Order lifecycle management
-- API design (REST + WebSocket)
-
-**For ML/AI Roles**:
-- RL in trading applications
-- Feature engineering
-- Model integration
-- End-to-end ML systems
-
-### Resume Bullets (Ready to Use)
-
-**Strong Version**:
-> Built a proprietary trading interface (REST + WebSocket) and implemented adaptive market-making strategies using microstructure features and reinforcement learning, validated through replay-based backtesting with real market data integration.
-
-**Technical Version**:
-> Designed and implemented a proprietary trading platform: in-memory limit order book with price-time priority matching, real-time market data feeds (Yahoo Finance/Alpha Vantage), risk management system, and multiple market-making strategies (symmetric, inventory-skew, adaptive spread, RL-based). Integrated C++ matching engine for 30x performance improvement and deployed RL agent trained via PPO for optimal quoting.
-
-**Impact Version**:
-> Developed a complete proprietary trading system with internal APIs, matching engine, and AI-driven market-making strategies. Integrated real market data sources, implemented risk controls, and achieved <10μs matching latency with C++ core. System supports backtesting, live trading, and RL policy training.
-
----
-
-## 📈 Project Statistics
-
-### Codebase Size
-- **Python**: ~3,000+ lines
-- **C++**: ~500+ lines
-- **Total Files**: 50+ files
-- **Components**: 11 major modules
-
-### Features
-- **Strategies**: 4 implemented
-- **Data Sources**: 3 (synthetic, Yahoo, Alpha Vantage)
-- **API Endpoints**: 6 REST + 2 WebSocket
-- **Metrics**: 10+ performance metrics
-- **Risk Controls**: 5 types
-
-### Performance
-- **Python LOB**: ~100-1000μs latency
-- **C++ LOB**: <10μs latency (30x faster)
-- **Throughput**: 50K-1M+ orders/sec (depending on implementation)
-- **Update Rate**: 10 Hz (synthetic) or 1 Hz (real data)
-
----
-
-## 🚀 What You Can Do With This
-
-### 1. **Research & Development**
-- Test new market-making strategies
-- Experiment with RL algorithms
-- Analyze microstructure patterns
-- Develop execution algorithms
-
-### 2. **Portfolio Demonstration**
-- Show complete trading system
-- Demonstrate AI/ML integration
-- Exhibit systems engineering skills
-- Present quant trading knowledge
-
-### 3. **Interview Preparation**
-- Discuss order-driven markets
-- Explain market-making strategies
-- Walk through system architecture
-- Demonstrate ML/AI applications
-
-### 4. **Production Foundation**
-- Extend with real exchange APIs
-- Add more sophisticated strategies
-- Integrate with broker APIs
-- Scale to multiple instruments
-
----
-
-## 🎯 Project Completeness
-
-### ✅ Fully Implemented
-- [x] Limit Order Book & Matching Engine
-- [x] Trading Interface (REST + WebSocket)
-- [x] Risk Management System
-- [x] 4 Market-Making Strategies
-- [x] Microstructure Feature Extraction
-- [x] Short-Term Predictor
-- [x] RL Environment & Training
-- [x] Backtest/Replay System
-- [x] Performance Metrics
-- [x] Real Market Data Integration
-- [x] C++ Low-Latency Core
-- [x] Documentation & Examples
-
-### 🔄 Extensible (Easy to Add)
-- [ ] More data sources (Bloomberg, exchange APIs)
-- [ ] More strategies (TWAP, VWAP, etc.)
-- [ ] Options market-making
-- [ ] Multi-symbol support
-- [ ] Advanced risk models
-- [ ] Database persistence
-- [ ] Web dashboard
+- Drop-in replacement for Python LOB (`tests/test_order_book.py` holds both to the same behaviour)
+- Not used by default; build it first ([core/cpp/README.md](core/cpp/README.md))
 
 ---
 
@@ -401,7 +200,7 @@ This is a **portfolio-ready project** that demonstrates expertise in:
 
 ### Complete Documentation Set
 1. **README.md** - Main project documentation
-2. **PROJECT_OVERVIEW.md** - This file (complete scope)
+2. **PROJECT_OVERVIEW.md** - This file
 3. **docs/RL_AGENT_GUIDE.md** - RL training guide
 4. **docs/REAL_DATA_INTEGRATION.md** - Real data setup
 5. **docs/DATA_SOURCES.md** - Data source details
@@ -416,117 +215,3 @@ This is a **portfolio-ready project** that demonstrates expertise in:
 - `scripts/run_interface.py` - Start interface
 - `scripts/run_strategy.py` - Run strategies
 - `scripts/train_rl.py` - Train RL agent
-- `notebooks/example_analysis.ipynb` - Analysis notebook
-
----
-
-## 🎖️ Project Highlights
-
-### What Makes This Special
-
-1. **Complete End-to-End System**
-   - Not just a strategy - full trading platform
-   - From market data → execution → analytics
-
-2. **Production-Style Architecture**
-   - Real APIs, real protocols
-   - Risk controls, audit logs
-   - Multi-client support
-
-3. **AI/ML Integration**
-   - Not just heuristics - RL agent
-   - Microstructure prediction
-   - Feature engineering pipeline
-
-4. **Performance Options**
-   - Python for development
-   - C++ for production
-   - Easy migration path
-
-5. **Real Data Ready**
-   - Works with synthetic (dev)
-   - Integrates real APIs (production)
-   - Flexible data sources
-
----
-
-## 💼 Use Cases
-
-### For Interviews
-- **Quant Trading**: Discuss market-making, microstructure, strategies
-- **Systems Engineering**: Explain architecture, APIs, performance
-- **ML/AI**: Walk through RL training, feature engineering
-- **Risk Management**: Discuss controls, position limits, P&L stops
-
-### For Portfolio
-- **GitHub**: Complete, well-documented project
-- **LinkedIn**: Professional project description
-- **Resume**: Strong technical bullet points
-- **Demo**: Live trading interface + strategies
-
-### For Learning
-- **Market Microstructure**: Learn order-driven markets
-- **Trading Systems**: Understand execution infrastructure
-- **RL in Finance**: Apply ML to trading
-- **System Design**: Build production-style platforms
-
----
-
-## 🏆 Project Achievements
-
-### Technical Achievements
-✅ Built complete proprietary trading platform  
-✅ Implemented 4 different market-making strategies  
-✅ Integrated RL agent for AI-driven trading  
-✅ Created C++ low-latency core (30x faster)  
-✅ Integrated real market data (Yahoo Finance, Alpha Vantage)  
-✅ Built comprehensive backtesting system  
-✅ Implemented full risk management  
-✅ Created production-style APIs  
-
-### Learning Outcomes
-✅ Understand market microstructure  
-✅ Master order-driven market mechanics  
-✅ Apply RL to trading problems  
-✅ Design low-latency systems  
-✅ Build proprietary trading infrastructure  
-
----
-
-## 📊 Project Metrics
-
-| Category | Count |
-|---------|-------|
-| **Strategies** | 4 |
-| **Data Sources** | 3 |
-| **API Endpoints** | 8 |
-| **Risk Controls** | 5 |
-| **Performance Metrics** | 10+ |
-| **Documentation Files** | 9 |
-| **Example Scripts** | 6 |
-| **Code Files** | 50+ |
-| **Lines of Code** | 3,500+ |
-
----
-
-## 🎯 Summary
-
-**What We Built**: A complete, production-style proprietary trading platform for market making
-
-**Scope**: End-to-end system from market data → execution → analytics
-
-**Key Features**:
-- Proprietary trading interface (REST + WebSocket)
-- Multiple market-making strategies (heuristic + AI)
-- Real market data integration
-- C++ low-latency core
-- Comprehensive risk management
-- Full backtesting system
-
-**Value**: Portfolio-ready project demonstrating expertise in quant trading, systems engineering, and ML/AI
-
-**Status**: ✅ **Complete and Production-Ready**
-
----
-
-**This is a complete, interview-ready proprietary trading platform that you can use to demonstrate expertise in quantitative trading, systems engineering, and machine learning.**

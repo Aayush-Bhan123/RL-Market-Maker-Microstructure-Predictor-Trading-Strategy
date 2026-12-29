@@ -15,29 +15,23 @@ The platform currently uses **synthetic (simulated) market data** for developmen
 
 #### 1. **Live Market Data** (Trading Interface)
 
-**Location**: `src/interface/trading_interface.py` → `_market_data_generator()`
+**Location**: `src/lob/simulated_market.py`, run by `_market_data_generator()` in
+`src/interface/trading_interface.py`. The RL agent trains in the same market.
 
-**What it generates**:
-- **Price movements**: Random walk with Gaussian noise
-  - Base price: 100.0
-  - Volatility: ~0.05 per update
-  - Updates: 10 times per second (0.1s interval)
-
-- **Synthetic orders**: Random limit orders
-  - 30% chance per update
-  - Random side (buy/sell)
-  - Price offset: 0.01 to 0.10 from mid
-  - Size: 1-10 shares
+**What it generates**, 10 times per second:
+- **Fair price**: a random walk from 100.0, moving about 0.01 every half second
+- **Quotes**: 5 price levels a side, 10 shares each, starting 0.03 from the fair price
+- **Market orders**: 1-5 shares on a random side, about one every 1.7 seconds
 
 **Data structure**:
 ```python
 {
     "mid": 100.33,
-    "best_bid": 100.32,
-    "best_ask": 100.34,
-    "spread": 0.02,
-    "bids": [[100.32, 3], [100.30, 3], ...],
-    "asks": [[100.34, 7], [100.35, 6], ...],
+    "best_bid": 100.30,
+    "best_ask": 100.36,
+    "spread": 0.06,
+    "bids": [[100.30, 10], [100.29, 10], ...],
+    "asks": [[100.36, 10], [100.37, 10], ...],
     "timestamp": 1234567890.123
 }
 ```
@@ -186,10 +180,9 @@ for idx, row in data.iterrows():
 | **Type** | Synthetic (simulated) |
 | **Update Rate** | 10 Hz (10 updates/second) |
 | **Price Range** | ~100.0 ± volatility |
-| **Volatility** | 2% (configurable) |
-| **Order Arrival** | Poisson-like (30% chance) |
-| **Order Sizes** | 1-10 shares (random) |
-| **Spread** | Dynamic (based on book) |
+| **Volatility** | About 0.01 per half second |
+| **Market Orders** | 1-5 shares, about one every 1.7 seconds |
+| **Spread** | 0.06, less where a strategy quotes inside it |
 
 ## Why This Works for Development
 

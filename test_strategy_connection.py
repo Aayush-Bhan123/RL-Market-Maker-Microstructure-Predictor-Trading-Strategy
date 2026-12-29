@@ -35,7 +35,7 @@ async def test_connection():
     print("Creating symmetric market maker...")
     strategy = SymmetricMarketMaker(
         client_id="test_mm",
-        half_spread=0.05,
+        half_spread=0.02,
         quote_size=1
     )
     print("✓ Strategy created")

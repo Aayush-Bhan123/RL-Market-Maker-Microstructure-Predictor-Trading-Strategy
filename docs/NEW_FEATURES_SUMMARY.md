@@ -135,41 +135,11 @@ metrics = analyzer.analyze_order_flow(bids, asks, trades)
 
 ---
 
-### 7. **Research Notebook** ⭐⭐⭐
-**Location**: `notebooks/quant_features_research.ipynb`
-
-**What it does**:
-- Demonstrates all new features
-- Visualizations and examples
-- Ready for portfolio/resume
-
-**Why it's valuable**: Shows research methodology, results communication
-
----
-
-## 📊 Feature Impact Matrix
-
-| Feature | Interview Value | Implementation | Uniqueness |
-|---------|----------------|----------------|------------|
-| Options MM + Greeks | ⭐⭐⭐⭐⭐ | ✅ Complete | High |
-| Statistical Arbitrage | ⭐⭐⭐⭐⭐ | ✅ Complete | High |
-| TWAP/VWAP Execution | ⭐⭐⭐⭐ | ✅ Complete | Medium |
-| Advanced Risk (VaR) | ⭐⭐⭐⭐ | ✅ Complete | Medium |
-| Order Flow Analysis | ⭐⭐⭐⭐ | ✅ Complete | High |
-| Portfolio Optimization | ⭐⭐⭐ | ✅ Complete | Medium |
-
----
-
 ## 🚀 Quick Start
 
 ### Test All Features
 ```bash
 python examples/test_new_features.py
-```
-
-### Run Research Notebook
-```bash
-jupyter notebook notebooks/quant_features_research.ipynb
 ```
 
 ### Install Dependencies
@@ -198,22 +168,9 @@ src/
 └── portfolio/
     └── optimizer.py            # Portfolio optimization
 
-notebooks/
-└── quant_features_research.ipynb  # Research notebook
-
 examples/
 └── test_new_features.py        # Test script
 ```
-
----
-
-## 🎯 Resume Bullets (Updated)
-
-**Before**:
-> Built a proprietary trading interface and implemented adaptive market-making strategies using microstructure features and reinforcement learning.
-
-**After** (Much Stronger):
-> Built a proprietary trading platform with options market-making (Black-Scholes, Greeks, delta hedging), statistical arbitrage (cointegration-based pairs trading), advanced execution algorithms (TWAP/VWAP/Implementation Shortfall), and comprehensive risk models (VaR/CVaR/stress testing), validated through backtesting and research notebooks.
 
 ---
 
@@ -221,21 +178,7 @@ examples/
 
 1. **Install dependencies**: `pip install scipy statsmodels`
 2. **Run test script**: `python examples/test_new_features.py`
-3. **Explore notebook**: `jupyter notebook notebooks/quant_features_research.ipynb`
-4. **Integrate into strategies**: Use new features in your market-making strategies
-5. **Add to resume**: Update resume with new capabilities
+3. **Integrate into strategies**: Use new features in your market-making strategies
 
----
 
-## 🏆 What This Achieves
-
-Your platform now demonstrates expertise in:
-
-1. **Derivatives Trading** (Options, Greeks, Hedging)
-2. **Execution Quality** (TWAP, VWAP, IS)
-3. **Risk Management** (VaR, CVaR, Stress Testing)
-4. **Statistical Modeling** (Cointegration, Pairs Trading)
-5. **Portfolio Theory** (Optimization, Risk Parity)
-6. **Market Microstructure** (Advanced Order Flow)
-
-**This makes your project significantly more competitive for quant trading/research roles!** 🚀
+None of these modules has been tested against real trading.

@@ -22,12 +22,10 @@ async def main():
                        help="Client ID")
     parser.add_argument("--tick-size", type=float, default=0.01,
                        help="Tick size")
-    parser.add_argument("--initial-mid", type=float, default=100.0,
-                       help="Initial mid price")
     parser.add_argument("--quote-interval", type=float, default=0.5,
                        help="Quote update interval (seconds)")
     parser.add_argument("--use-predictor", action="store_true",
-                       help="Use microstructure predictor")
+                       help="For a model trained with --use-predictor")
     
     args = parser.parse_args()
     
@@ -45,7 +43,6 @@ async def main():
             client_id=args.client_id,
             model_path=args.model_path,
             tick_size=args.tick_size,
-            initial_mid=args.initial_mid,
             use_predictor=args.use_predictor
         )
     except Exception as e:

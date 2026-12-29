@@ -1,209 +1,85 @@
-# RL Agent Implementation Guide
+# RL market-making agent
 
-## Overview
+A PPO agent that quotes on a simulated order book, and the path from training it to running it
+against the trading interface.
 
-The platform includes a complete RL (Reinforcement Learning) agent implementation for market making:
+| Piece | File |
+|---|---|
+| Simulated market | `src/lob/simulated_market.py` |
+| Training environment | `src/rl/lob_env.py` |
+| Training | `scripts/train_rl.py` |
+| Optional predictor | `src/predictor/short_term_predictor.py` |
+| Strategy that quotes with a trained agent | `src/strategies/rl_mm.py` |
 
-1. **RL Environment** (`src/rl/lob_env.py`) - Gym-compatible environment
-2. **Training Script** (`scripts/train_rl.py`) - Train PPO agent
-3. **RL Strategy** (`src/strategies/rl_mm.py`) - Use trained agent for trading
-4. **RL Client** (`src/strategies/rl_strategy_client.py`) - Connect to trading interface
+## How good is it?
 
-## Quick Start
+About as good as a one-line rule. After 1,000 training episodes, on 20 episodes it had not seen:
 
-### 1. Train the RL Agent
+| Per episode | P&L | Average inventory | Reward |
+|---|---|---|---|
+| Trained agent | $11.04 | 2.6 shares | 997 |
+| Trained agent, with the predictor | $9.50 | 2.2 shares | 875 |
+| Rule: quote 2.5 ticks out, lean 0.2 ticks per share held | $12.54 | 4.3 shares | 969 |
+| Rule: quote 2 ticks out, ignore inventory | $18.13 | 33.4 shares | -17,415 |
 
-```bash
-# Basic training
-python3 scripts/train_rl.py --episodes 1000 --save-path models/rl_mm_agent
+These are single training runs, and they vary. Over 200 episodes the agent's reward was 52 points above
+the leaning rule's (standard error 10), and its P&L $1.40 below.
 
-# With microstructure predictor
-python3 scripts/train_rl.py --episodes 1000 --use-predictor --save-path models/rl_mm_agent
-```
-
-### 2. Run RL Strategy
-
-```bash
-# Terminal 1: Start trading interface
-python3 scripts/run_interface.py
-
-# Terminal 2: Run RL strategy
-python3 scripts/run_rl_strategy.py --model-path models/rl_mm_agent.zip
-
-# Or use the unified script
-python3 scripts/run_strategy.py --strategy rl --model-path models/rl_mm_agent.zip
-```
-
-## RL Environment Details
-
-### Observation Space
-
-The agent observes:
-- **Microstructure features** (12 features):
-  - Mid price, spread, relative spread
-  - Bid/ask depth, depth imbalance
-  - Order flow imbalance (OFI)
-  - Returns (1s, 5s)
-  - Realized volatility
-  - Average volume, mid skew
-- **Inventory** (normalized)
-- **Predictor score** (optional, if `--use-predictor`)
-
-**Total**: 13-14 features (depending on predictor)
-
-### Action Space
-
-The agent controls:
-- **Bid offset** (0-10 ticks from mid)
-- **Ask offset** (0-10 ticks from mid)
-- **Quote size** (1-10 shares)
-
-### Reward Function
-
-The agent is rewarded for:
-- **Spread capture**: Earning the bid-ask spread
-- **Inventory management**: Penalty for large inventory (quadratic)
-- **P&L**: Mark-to-market unrealized P&L
-
-```
-reward = spread_capture - 0.01 * inventory² + 0.001 * unrealized_pnl
-```
-
-## Training Process
-
-### Training Configuration
-
-The default PPO configuration:
-- **Algorithm**: PPO (Proximal Policy Optimization)
-- **Learning rate**: 3e-4
-- **Batch size**: 64
-- **Gamma**: 0.99 (discount factor)
-- **GAE lambda**: 0.95
-- **Clip range**: 0.2
-- **Entropy coefficient**: 0.01
-
-### Training Tips
-
-1. **Start small**: Train for 100-500 episodes first to verify it works
-2. **Monitor rewards**: Watch for increasing rewards over time
-3. **Adjust hyperparameters**: If not learning, try different learning rates
-4. **Use predictor**: `--use-predictor` can help if you have a trained predictor
-
-### Example Training Session
+## Train it
 
 ```bash
-# Train for 1000 episodes
-python3 scripts/train_rl.py --episodes 1000 --save-path models/rl_mm_agent
-
-# Output:
-# Creating RL environment...
-# Initializing PPO agent...
-# Training for 1000 episodes...
-# | 1000/1000000 | ...
-# Model saved to models/rl_mm_agent.zip
+python scripts/train_rl.py --episodes 1000 --save-path models/rl_mm_agent
 ```
 
-## Using Trained Agent
+On a 2-core cloud machine, 1,000 episodes took about 12 minutes, or 20 with the predictor. The script
+ends by comparing the agent with rules that need no training, on episodes it has not seen. That
+comparison is the number to look at, not the reward during training.
 
-### Basic Usage
+`--use-predictor` first trains a small network to forecast the next move of the mid, saves it as
+`models/rl_mm_agent.predictor.pt`, and adds its forecast to what the agent sees. On this market the
+forecast is worthless by construction, because the price is a random walk: its R-squared on unseen
+steps is about zero. It needs real order book data to be useful.
 
-```python
-from src.strategies.rl_mm import RLMarketMaker
-from src.strategies.rl_strategy_client import RLStrategyClient
-import asyncio
-
-# Load trained agent
-strategy = RLMarketMaker(
-    client_id="rl_mm_1",
-    model_path="models/rl_mm_agent.zip"
-)
-
-# Connect to trading interface
-client = RLStrategyClient(strategy)
-await client.run()
-```
-
-### Integration with Trading Interface
-
-The RL strategy automatically:
-1. Connects to market data WebSocket
-2. Extracts microstructure features
-3. Gets action from RL agent
-4. Submits quotes via REST API
-5. Updates inventory from fills
-
-## Performance Evaluation
-
-### Compare Strategies
-
-```python
-# Compare RL vs heuristic strategies
-from src.strategies.symmetric_mm import SymmetricMarketMaker
-from src.strategies.rl_mm import RLMarketMaker
-
-# Run backtest with both
-# Compare: P&L, Sharpe ratio, inventory management
-```
-
-### Metrics to Track
-
-- **Realized spread**: Actual spread captured
-- **Fill rate**: Percentage of quotes filled
-- **Inventory management**: Time-weighted average inventory
-- **P&L**: Total profit/loss
-- **Sharpe ratio**: Risk-adjusted returns
-
-## Advanced: Custom Reward Functions
-
-You can customize the reward function in `src/rl/lob_env.py`:
-
-```python
-def _compute_reward(self) -> float:
-    # Your custom reward logic
-    spread_reward = ...  # Track actual spread capture
-    inventory_penalty = ...  # Custom inventory penalty
-    pnl_reward = ...  # P&L component
-    
-    return spread_reward + inventory_penalty + pnl_reward
-```
-
-## Troubleshooting
-
-### Agent Not Learning
-
-1. **Check reward scale**: Rewards might be too small/large
-2. **Adjust learning rate**: Try 1e-4 or 1e-3
-3. **Increase training**: Train for more episodes
-4. **Feature normalization**: Ensure features are normalized
-
-### Model Not Loading
+## Run it
 
 ```bash
-# Check model file exists
-ls -lh models/rl_mm_agent.zip
-
-# Verify it's a valid model
-python3 -c "from stable_baselines3 import PPO; PPO.load('models/rl_mm_agent.zip')"
+python scripts/run_interface.py                                            # terminal 1
+python scripts/run_rl_strategy.py --model-path models/rl_mm_agent.zip      # terminal 2
 ```
 
-### Poor Performance
+Add `--use-predictor` if the agent was trained with it; the strategy refuses a mismatch.
 
-1. **Train longer**: RL needs many episodes
-2. **Tune hyperparameters**: Learning rate, batch size, etc.
-3. **Add predictor**: Use `--use-predictor` if available
-4. **Adjust reward function**: Make rewards more informative
+By default the interface runs the market the agent was trained in. In 200 seconds there, one agent
+quoted 392 times, got 62 fills and made about $3.
 
-## Next Steps
+## The simulated market
 
-1. **Train on real data**: Use historical tick data for training
-2. **Hyperparameter tuning**: Optimize PPO parameters
-3. **Multi-agent**: Train multiple agents for different market conditions
-4. **Transfer learning**: Fine-tune pre-trained models
-5. **Ensemble**: Combine multiple RL agents
+Each step:
 
-## References
+1. The agent posts a bid and an ask around the other participants' mid.
+2. The fair price takes a random step (standard deviation: 1 tick), and the others move their quotes
+   to it: five levels a side, starting 3 ticks away. If the price has run through one of the agent's
+   quotes, that quote is filled at its old price.
+3. With 30% probability, a market order for 1 to 5 shares arrives on a random side.
+4. What is left of the agent's quotes is cancelled.
 
-- **Stable-Baselines3**: https://stable-baselines3.readthedocs.io/
-- **PPO Paper**: "Proximal Policy Optimization Algorithms" (Schulman et al., 2017)
-- **RL Environment**: `src/rl/lob_env.py`
-- **Training Script**: `scripts/train_rl.py`
+The agent cannot move the fair price. In an earlier version it could: the book never refilled, so
+after about 100 steps the agent was alone in it and set the price its own inventory was valued at.
+
+**Observation** (12 numbers, 13 with the predictor): spread, depth, depth imbalance, recent returns,
+volatility and similar, in ticks and fractions, plus the inventory. Two of them, order flow imbalance
+and average volume, are always zero here, because neither the simulator nor the interface passes on
+who initiated a trade.
+
+**Action:** three numbers from -1 to 1, scaled to a bid 0 to 10 ticks below mid, an ask 0 to 10 ticks
+above it, and a size of 1 to 10 shares.
+
+**Reward:** the change in P&L over the step, in ticks, minus 0.01 times the inventory squared.
+
+## Limits
+
+- The price has no trend, no signal and no news, and the other participants never react to the agent.
+  A good score here says nothing about a real market.
+- There are no fees.
+- The agent was trained on this market only. With real quotes (`--data-source yahoo`) or other
+  strategies in the book, it is outside what it has seen.

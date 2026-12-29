@@ -110,8 +110,6 @@ def main():
     print(f"     - Total Fills: {metrics.get('total_fills', 0)}")
     print(f"     - Final PnL: {metrics.get('final_pnl', 0):.2f}")
     print(f"     - Max Drawdown: {metrics.get('max_drawdown', 0):.2f}")
-    if 'sharpe_ratio' in metrics:
-        print(f"     - Sharpe Ratio: {metrics['sharpe_ratio']:.2f}")
     print()
     
     print("=" * 60)
@@ -122,7 +120,6 @@ def main():
     print("  1. Start the trading interface: python scripts/run_interface.py")
     print("  2. Run a strategy: python scripts/run_strategy.py --strategy symmetric")
     print("  3. Train RL agent: python scripts/train_rl.py")
-    print("  4. Explore notebooks/example_analysis.ipynb for detailed analysis")
     print()
 
 

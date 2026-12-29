@@ -149,28 +149,24 @@ PYBIND11_MODULE(matching_engine_core, m) {
 }
 ```
 
-## Performance Targets
+## Measured Performance
 
-### Python (Current)
-- Matching latency: ~100-1000 microseconds
-- Throughput: ~10K-100K orders/second
-
-### C++/Rust Core (Target)
-- Matching latency: ~1-10 microseconds
-- Throughput: ~1M+ orders/second
+Measured per call, the C++ book is 2 to 17 times faster than the Python one when called directly, but
+slower at adding orders through its Python wrapper, where converting each order costs more than the
+matching. Table and benchmark: [core/cpp/README.md](../core/cpp/README.md#performance).
 
 ## When to Port
 
 **Port when:**
 - You've validated the strategy works
 - Latency is becoming a bottleneck
-- You need >100K orders/second
+- The order book, not Python around it, is what limits throughput
 - You're targeting sub-millisecond latency
 
 **Don't port when:**
 - Still prototyping strategies
 - Latency requirements are relaxed
-- Throughput is low (<10K orders/sec)
+- The Python book already keeps up
 - Code changes frequently
 
 ## Hybrid Architecture Example

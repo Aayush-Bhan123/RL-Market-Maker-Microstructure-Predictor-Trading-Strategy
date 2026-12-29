@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Generate a comprehensive shareable PDF progress report for the microstructure RL project."""
+"""Generate the PDF progress report for the microstructure RL project (corrected edition).
+
+Every sentence about a result is computed from the result files by findings(); none is
+typed in. The April 26 edition typed its conclusions, and they outlived the run behind them.
+"""
 import os
 from datetime import datetime
 
@@ -9,12 +13,12 @@ from reportlab.lib.pagesizes import LETTER
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.lib.utils import ImageReader
-from reportlab.platypus import Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import CondPageBreak, Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPORTS_DIR = os.path.join(ROOT, "reports")
-OUTPUT_PDF = os.path.join(REPORTS_DIR, "Danveer_Microstructure_RL_Progress_Report_2026-04-26.pdf")
+OUTPUT_PDF = os.path.join(REPORTS_DIR, "Danveer_Microstructure_RL_Progress_Report_2026-04-26_corrected.pdf")
 
 CHART_FILES = [
     ("Universe quality and data diagnostics", "universe_quality_filter.png"),
@@ -42,7 +46,6 @@ CHART_EXPLANATIONS = {
     ],
     "intraday_backtest_charts.png": [
         "This chart bridges the project from broad strategy experimentation into intraday execution-focused analysis. It shows that the meaningful action in this repository is happening at short horizons where quoting, flow, and inventory matter.",
-        "The key interpretation is that intraday behavior is a more promising research surface than long-horizon spread convergence for this dataset and universe.",
     ],
     "microstructure_baselines_1min.png": [
         "This figure compares the transparent 1-minute baseline strategies built after the pivot: always-flat, momentum, volume-weighted flow threshold, and symmetric market maker. It is the first honest benchmark for the new problem framing.",
@@ -50,26 +53,110 @@ CHART_EXPLANATIONS = {
     ],
     "microstructure_rl_vs_baselines.png": [
         "This graphic compares the first trained RL market maker against the rule-based baselines on the common 1-minute dataset. It answers whether the RL setup is learning anything useful beyond simple heuristics.",
-        "The result is mixed. RL shows competitive or better relative behavior than some simple rules, but it still does not solve profitability by itself. This is why the project later moved into sweep, holdout, and risk-gated deployment analysis instead of stopping here.",
     ],
     "microstructure_rl_holdout_walkforward.png": [
-        "This chart summarizes the stronger validation phase: holdout month performance plus walk-forward folds. It is the main visual check against overfitting.",
-        "The best tested configuration improved relative Sharpe versus the symmetric market maker across folds, with mean RL minus symmetric Sharpe around 1.7130 and a fold win rate of 1.0. However, the mean RL total PnL remained negative, which is why the project focus shifted from relative performance to actual profitability.",
+        "This chart summarizes the validation phase: holdout month performance plus walk-forward folds.",
     ],
     "microstructure_rl_profit_overlay.png": [
-        "This figure shows the final profitability-control layer: monthly retraining, risk-off gating, and cold-start paper trading before going live. It represents the most deployment-oriented stage of the work so far.",
-        "The key story in this chart is that profitability improved only after adding conservative deployment logic. In the current sample, March was held flat as warmup and April traded live with positive gated PnL, producing a positive mean gated portfolio PnL of about 1.6522. The lesson is that the policy should not be run continuously without regime-aware controls.",
+        "This figure shows the profitability-control layer: monthly retraining, risk-off gating, and cold-start paper trading before going live.",
     ],
 }
 
 
-def _safe_read_csv(path: str) -> pd.DataFrame:
-    if not os.path.exists(path):
-        return pd.DataFrame()
-    try:
-        return pd.read_csv(path)
-    except Exception:
-        return pd.DataFrame()
+RESULT_FILES = {
+    "baselines": "microstructure_baselines_1min_summary.csv",
+    "first_run": "microstructure_rl_vs_baselines_summary.csv",
+    "holdout": "microstructure_rl_holdout_vs_baselines_summary.csv",
+    "holdout_by_symbol": "microstructure_rl_holdout_by_symbol.csv",
+    "walkforward": "microstructure_rl_walkforward_summary.csv",
+    "walkforward_folds": "microstructure_rl_walkforward_folds.csv",
+    "overlay": "microstructure_rl_profit_overlay_summary.csv",
+    "overlay_folds": "microstructure_rl_profit_overlay_folds.csv",
+    "overlay_by_symbol": "microstructure_rl_profit_overlay_by_symbol.csv",
+}
+
+
+def load_results(reports_dir: str) -> dict:
+    """All result files, or stop: a report without its data can only repeat old conclusions"""
+    missing = [name for name in RESULT_FILES.values() if not os.path.exists(os.path.join(reports_dir, name))]
+    if missing:
+        raise SystemExit(
+            f"Missing in {reports_dir}: {', '.join(missing)}\n"
+            "Rebuild them with run_microstructure_pivot.py, train_microstructure_rl.py, "
+            "run_microstructure_rl_sweep_walkforward.py and run_rl_profit_overlay.py, or restore the "
+            "committed ones, e.g. git show e355178:reports/<file> > reports/<file>"
+        )
+    return {key: pd.read_csv(os.path.join(reports_dir, name)) for key, name in RESULT_FILES.items()}
+
+
+def findings(r: dict) -> dict:
+    """What the result files say, in sentences. P&L is in units of one share's price."""
+    by_name = r["first_run"].set_index("baseline")
+    rl, sym = by_name.loc["rl_market_maker"], by_name.loc["symmetric_market_maker"]
+    worst = rl["mean_total_pnl"] <= by_name["mean_total_pnl"].min()
+    first_run = (
+        f"In the first run the RL agent's mean P&amp;L per symbol was {rl['mean_total_pnl']:+.2f} and its mean Sharpe "
+        f"{rl['mean_sharpe']:+.2f}, against {sym['mean_total_pnl']:+.2f} and {sym['mean_sharpe']:+.2f} for the "
+        f"symmetric market maker." + (" It lost more than every baseline." if worst else "")
+    )
+
+    folds = r["walkforward_folds"]
+    wins = int((folds["rl_mean_sharpe"] > folds["sym_mean_sharpe"]).sum())
+    months = "; ".join(f"{m.test_month}: {m.rl_mean_sharpe:+.1f} against {m.sym_mean_sharpe:+.1f}" for m in folds.itertuples())
+    walk_forward = (
+        f"In walk-forward testing the chosen configuration ({folds['config'].iloc[0]}) had a higher Sharpe than the "
+        f"symmetric market maker in {wins} of {len(folds)} months ({months}) and a mean P&amp;L of "
+        f"{folds['rl_mean_total_pnl'].mean():+.3f} against {folds['sym_mean_total_pnl'].mean():+.3f}."
+    )
+    stopped = r["holdout_by_symbol"]
+    if stopped["kill_triggered"].all():
+        walk_forward += (
+            f" Its loss is small because it hardly traded: in the holdout month its kill switch stopped it after "
+            f"{int(stopped['n_bars'].max())} one-minute bars at most, on every symbol."
+        )
+
+    gate = r["overlay_folds"]
+    traded = int((gate["n_active"] > 0).sum())
+    overlay = (
+        f"The gate let the strategy trade in {traded} of {len(gate)} months, and the gated portfolio's mean P&amp;L was "
+        f"{gate['gated_rl_mean_total_pnl'].mean():+.2f}."
+        + ("" if traded else " It stayed flat throughout, so it avoided losses and made nothing.")
+    )
+
+    per_symbol = r["overlay_by_symbol"]
+    symbols = (
+        f"By symbol, the RL agent made money in {int((per_symbol['total_pnl'] > 0).sum())} of "
+        f"{len(per_symbol)} symbol-months of the overlay test."
+    )
+
+    beats = wins == len(folds) and rl["mean_sharpe"] > sym["mean_sharpe"]
+    earns = folds["rl_mean_total_pnl"].mean() > 0
+    verdict = (
+        f"The RL agent {'beat' if beats else 'did not beat'} the symmetric market maker consistently and "
+        f"{'made' if earns else 'did not make'} money out of sample."
+        + ("" if beats and earns else " These results do not support trading it.")
+    )
+    return {"first_run": first_run, "walk_forward": walk_forward, "overlay": overlay,
+            "symbols": symbols, "verdict": verdict}
+
+
+CORRECTION = [
+    "The April 26 edition said the RL agent beat the symmetric market maker in both walk-forward months, by 1.71 "
+    "Sharpe on average, and that risk gating turned the portfolio profitable at +1.65. Those figures came from an "
+    "earlier run, with a configuration that was never committed (cfg_03_tight_quotes_60k), and they do not hold up.",
+    "The Sharpe gap was between two losing strategies, and the RL agent lost more money (-0.79 against -0.62). The "
+    "+1.65 averaged a flat March with an April in which the gate was not yet active and all 11 symbols traded. A "
+    "later run with larger training budgets, whose files this edition reads, reproduced neither.",
+]
+
+KNOWN_PROBLEMS = [
+    "A quote counted as filled in full whenever the next bar touched it. Stricter fill rules turn a profitable "
+    "symmetric quoter into a losing one (docs/paper/self_improving_loop.tex, market making).",
+    "The configuration was chosen on the April holdout, and April is also a walk-forward month, so there is no "
+    "untouched test data here.",
+    "The two symbols in the later run, CVX and XOM, were picked for their results in the first run's test period, "
+    "which includes April.",
+]
 
 
 def _fmt(x, digits: int = 4) -> str:
@@ -115,7 +202,7 @@ def _add_table_from_df(
         elems.append(Spacer(1, 6))
         return
 
-    rows = [list(cols)]
+    rows = [[Paragraph(c.replace("_", " "), styles["TableHeader"]) for c in cols]]
     for _, r in df.head(max_rows).iterrows():
         out = []
         for c in cols:
@@ -134,7 +221,7 @@ def _add_table_from_df(
     elems.append(Spacer(1, 8))
 
 
-def _add_chart(elems, styles, caption: str, path: str):
+def _add_chart(elems, styles, caption: str, path: str, result: str = ""):
     if not os.path.exists(path):
         return
 
@@ -152,7 +239,7 @@ def _add_chart(elems, styles, caption: str, path: str):
     elems.append(Spacer(1, 8))
 
     filename = os.path.basename(path)
-    for paragraph in CHART_EXPLANATIONS.get(filename, []):
+    for paragraph in CHART_EXPLANATIONS.get(filename, []) + ([result] if result else []):
         elems.append(Paragraph(paragraph, styles["Small"]))
         elems.append(Spacer(1, 4))
     elems.append(Spacer(1, 6))
@@ -176,15 +263,18 @@ def _add_paragraph_section(elems, styles, title: str, paragraphs):
 def build_report() -> str:
     os.makedirs(REPORTS_DIR, exist_ok=True)
 
-    baselines = _safe_read_csv(os.path.join(REPORTS_DIR, "microstructure_baselines_1min_summary.csv"))
-    holdout = _safe_read_csv(os.path.join(REPORTS_DIR, "microstructure_rl_holdout_vs_baselines_summary.csv"))
-    walkforward = _safe_read_csv(os.path.join(REPORTS_DIR, "microstructure_rl_walkforward_summary.csv"))
-    overlay_summary = _safe_read_csv(os.path.join(REPORTS_DIR, "microstructure_rl_profit_overlay_summary.csv"))
-    overlay_folds = _safe_read_csv(os.path.join(REPORTS_DIR, "microstructure_rl_profit_overlay_folds.csv"))
+    results = load_results(REPORTS_DIR)
+    found = findings(results)
+    baselines, holdout = results["baselines"], results["holdout"]
+    walkforward = results["walkforward"]
+    overlay_summary, overlay_folds = results["overlay"], results["overlay_folds"]
 
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle(name="Small", parent=styles["BodyText"], fontSize=9, leading=12))
     styles.add(ParagraphStyle(name="Tiny", parent=styles["BodyText"], fontSize=8, leading=10))
+    styles.add(ParagraphStyle(name="TableHeader", parent=styles["Tiny"], fontName="Helvetica-Bold",
+                              textColor=colors.white))
+    styles["Heading3"].keepWithNext = 1
 
     doc = SimpleDocTemplate(
         OUTPUT_PDF,
@@ -197,10 +287,14 @@ def build_report() -> str:
     elems = []
 
     title = "Microstructure RL Market-Making Progress Report"
-    subtitle = "Prepared for Danveer | Date: 2026-04-26"
+    subtitle = f"Prepared for Danveer | Corrected edition, {datetime.now():%Y-%m-%d} (first edition: 2026-04-26)"
     elems.append(Paragraph(title, styles["Title"]))
     elems.append(Paragraph(subtitle, styles["Small"]))
     elems.append(Spacer(1, 10))
+    _add_paragraph_section(elems, styles, "Correction", CORRECTION)
+    _add_paragraph_section(elems, styles, "What The Results Show", [
+        found["verdict"], found["first_run"], found["walk_forward"], found["overlay"]])
+    _add_bullet_section(elems, styles, "Known Problems With These Tests", KNOWN_PROBLEMS)
 
     overview = (
         "<b>Project Objective</b><br/>"
@@ -213,7 +307,6 @@ def build_report() -> str:
     executive_context = [
         "This project started as a quantitative trading research effort around mean-reverting pairs and then evolved into a broader microstructure-driven market-making system after the original signal family failed to hold up economically.",
         "The current work is not just model training. It includes hypothesis revision, feature engineering, simulator design, baseline construction, RL training, validation design, and deployment-style profit controls.",
-        "The most important practical constraint has been that improving Sharpe relative to weak baselines is not enough. The work had to be pushed toward actual profitability, even if that meant trading less and staying flat during weak regimes.",
     ]
     _add_paragraph_section(elems, styles, "Project Context", executive_context)
 
@@ -265,29 +358,27 @@ def build_report() -> str:
 
     training_detail = [
         "The first PPO training pipeline was then implemented and run using the dataset-driven environment. Training and evaluation were done by symbol, with comparisons merged back against the baseline outputs so the RL results could be judged in the same reporting format.",
-        "The initial outcome was mixed. RL improved on some weak baselines and demonstrated that the state/action formulation contained usable structure, but it still did not clearly beat the symmetric market maker on the metric that mattered most: consistent net profitability.",
-        "That result pushed the project into a more rigorous validation phase instead of celebrating relative improvements that were not economically convincing.",
+        found["first_run"],
     ]
     _add_paragraph_section(elems, styles, "Phase 6: First RL Training Cycle", training_detail)
 
     validation_detail = [
         "To reduce the risk of overfitting, a sweep and walk-forward runner was added. Multiple RL configurations were tested across hyperparameters such as reward settings, entropy, and training timesteps, with a dedicated holdout month and rolling monthly walk-forward folds.",
-        "This stage produced a stronger presentation-ready validation story. One configuration improved relative Sharpe compared with the symmetric market maker in holdout and in both walk-forward folds.",
-        "However, the profitability story still failed. Even when the RL setup won on relative Sharpe, aggregate PnL remained negative in the important evaluation slices. This was the key turning point where the project focus shifted fully from optimization to economics.",
+        found["walk_forward"],
     ]
     _add_paragraph_section(elems, styles, "Phase 7: Hyperparameter Sweep, Holdout, And Walk-Forward", validation_detail)
 
     diagnosis_detail = [
-        "After the user pushed on the obvious issue, namely that the system was still not profitable, the work moved into diagnostics. The by-symbol holdout and overlay outputs showed severe month-to-month instability. Symbols that were strong winners in one month could flip sharply negative in the next month.",
-        "That made naive winner-rotation unreliable. A prior-month top-k gating overlay was implemented, but it did not solve the problem because the symbol leadership regime itself was not stable enough.",
-        "This was an important finding: the challenge was no longer just policy quality. It was deployment stability under nonstationary symbol-level regimes.",
+        "The strategy was still not profitable, so the work moved into by-symbol diagnostics and a gate that only trades symbols that did well in the prior month.",
+        found["symbols"],
     ]
     _add_paragraph_section(elems, styles, "Phase 8: Profitability Diagnostics", diagnosis_detail)
 
     overlay_detail = [
         "The next step was to treat the system more like a live deployment problem than a pure backtest problem. The profit overlay script retrains monthly, evaluates out of sample, and decides whether to trade based on recent realized quality.",
         "Strict risk-off gating was added, along with transaction-cost and slippage stress. If the previous out-of-sample month failed minimum quality thresholds, the strategy could stay flat instead of forcing trades.",
-        "Cold-start risk-off was then added to avoid going live immediately in the first fold before there was any deployment evidence. In the current Jan-Apr sample, that conservative policy changed the gated portfolio from loss-making to positive mean total PnL, because March was treated as a paper-trade warmup and April was the first live month.",
+        "Cold-start risk-off was then added to avoid going live immediately in the first fold before there was any deployment evidence.",
+        found["overlay"],
     ]
     _add_paragraph_section(elems, styles, "Phase 9: Profit-First Deployment Controls", overlay_detail)
 
@@ -341,7 +432,8 @@ def build_report() -> str:
         best = walkforward.sort_values("mean_rl_minus_sym_sharpe", ascending=False).head(1)
         if not best.empty:
             metrics_rows.append(["Walk-Forward", "Best config", str(best.iloc[0]["config"])])
-            metrics_rows.append(["Walk-Forward", "Mean RL minus Sym Sharpe", _fmt(best.iloc[0]["mean_rl_minus_sym_sharpe"])])
+            metrics_rows.append(["Walk-Forward", "Mean RL Sharpe", _fmt(best.iloc[0]["mean_rl_sharpe"])])
+            metrics_rows.append(["Walk-Forward", "Mean symmetric MM Sharpe", _fmt(best.iloc[0]["mean_sym_sharpe"])])
             metrics_rows.append(["Walk-Forward", "Mean RL total PnL", _fmt(best.iloc[0]["mean_rl_total_pnl"])])
 
     if not overlay_summary.empty:
@@ -373,27 +465,11 @@ def build_report() -> str:
         elems.append(fold_table)
         elems.append(Spacer(1, 10))
 
-    interpretation = (
-        "<b>Current Interpretation</b><br/>"
-        "The always-on RL policy improves relative risk-adjusted metrics in multiple folds, but standalone profitability is unstable. "
-        "Profitability improved after adding strict risk-off deployment and a cold-start paper-trading month: the gated portfolio now shows "
-        "positive mean PnL on the current Jan-Apr sample."
-    )
-    elems.append(Paragraph(interpretation, styles["BodyText"]))
-    elems.append(Spacer(1, 8))
-
-    interpretation_detail = [
-        "The strongest conclusion from the work so far is that the project did find a more credible direction after abandoning the weak daily pairs framing. The microstructure RL setup is much better aligned with the available platform and with the behavior seen in the data.",
-        "The second conclusion is that there is a large difference between model promise and deployable profitability. The project only became economically positive in the current sample after adding explicit deployment logic that can stay flat during weak or unproven conditions.",
-        "The third conclusion is that symbol-level and month-level instability are the main remaining risks. The next iteration should therefore focus less on making the policy more complex and more on making the deployment filter more conservative and robust under stress.",
-    ]
-    _add_paragraph_section(elems, styles, "Detailed Interpretation Of Results", interpretation_detail)
+    _add_paragraph_section(elems, styles, "Interpretation", [found["verdict"]])
 
     challenges = [
         "Daily cointegration relationships were too weak to justify continued investment in that strategy family.",
-        "Baseline microstructure rules and early RL runs often improved relative metrics without solving net profitability.",
-        "Symbol winners rotated across months, so naive prior-winner gating was unreliable.",
-        "The sample history currently used for walk-forward is still limited, which means conclusions should be treated as promising rather than production-final.",
+        "The walk-forward history is two months, too short to support a conclusion either way.",
         "Execution realism matters materially. Once slippage and transaction-cost stress are introduced, fragile apparent edge disappears quickly.",
     ]
     _add_bullet_section(elems, styles, "Key Challenges Encountered", challenges)
@@ -417,7 +493,7 @@ def build_report() -> str:
     for item in next_steps:
         elems.append(Paragraph(f"- {item}", styles["Small"]))
 
-    elems.append(PageBreak())
+    elems.append(CondPageBreak(4 * inch))
     elems.append(Paragraph("<b>Detailed Result Tables</b>", styles["Heading2"]))
     elems.append(Spacer(1, 4))
 
@@ -511,16 +587,21 @@ def build_report() -> str:
         header_color="#4b5563",
     )
 
-    elems.append(PageBreak())
+    elems.append(CondPageBreak(4 * inch))
     elems.append(Paragraph("<b>All Available Charts</b>", styles["Heading2"]))
     elems.append(Paragraph("This section includes every generated chart artifact found in reports for visual context.", styles["Small"]))
     elems.append(Spacer(1, 6))
 
+    chart_results = {
+        "microstructure_rl_vs_baselines.png": found["first_run"],
+        "microstructure_rl_holdout_walkforward.png": found["walk_forward"],
+        "microstructure_rl_profit_overlay.png": found["overlay"],
+    }
     chart_count = 0
     for caption, filename in CHART_FILES:
         chart_path = os.path.join(REPORTS_DIR, filename)
         if os.path.exists(chart_path):
-            _add_chart(elems, styles, caption, chart_path)
+            _add_chart(elems, styles, caption, chart_path, chart_results.get(filename, ""))
             chart_count += 1
 
     if chart_count == 0:
@@ -529,17 +610,13 @@ def build_report() -> str:
     artifact_lines = [
         "<b>Artifact Inventory Used in This Report</b>",
         "CSV artifacts:",
-        "- microstructure_baselines_1min_summary.csv",
-        "- microstructure_rl_holdout_vs_baselines_summary.csv",
-        "- microstructure_rl_walkforward_summary.csv",
-        "- microstructure_rl_profit_overlay_summary.csv",
-        "- microstructure_rl_profit_overlay_folds.csv",
+        *[f"- {name}" for name in RESULT_FILES.values()],
         "Chart artifacts:",
     ]
     for _, filename in CHART_FILES:
         artifact_lines.append(f"- {filename}")
 
-    elems.append(PageBreak())
+    elems.append(CondPageBreak(4 * inch))
     elems.append(Paragraph("<b>Appendix: Data Sources</b>", styles["Heading2"]))
     for line in artifact_lines:
         elems.append(Paragraph(line, styles["Tiny"]))

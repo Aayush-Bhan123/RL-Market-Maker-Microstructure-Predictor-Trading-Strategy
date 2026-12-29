@@ -1,19 +1,21 @@
 #include "matching_engine.h"
 #include <algorithm>
-#include <cmath>
-#include <ctime>
-#include <random>
-#include <sstream>
-#include <iomanip>
 #include <chrono>
+#include <cmath>
 
 namespace trading {
+
+static double now_seconds() {
+    return std::chrono::duration<double>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+}
 
 LimitOrderBook::LimitOrderBook(double tick_size, int max_levels)
     : tick_size_(tick_size), max_levels_(max_levels), last_trade_size_(0) {}
 
 double LimitOrderBook::round_price(double price) const {
-    return std::round(price / tick_size_) * tick_size_;
+    // nearbyint rounds halves to even, as Python's round() does
+    return std::nearbyint(price / tick_size_) * tick_size_;
 }
 
 std::optional<double> LimitOrderBook::best_bid() const {
@@ -49,13 +51,18 @@ void LimitOrderBook::update_last_trade(double price, int size) {
     last_trade_size_ = size;
 }
 
-std::vector<Fill> LimitOrderBook::match_market_order(Order& order) {
+std::vector<Fill> LimitOrderBook::match(Order& order, std::optional<double> limit_price) {
+    return (order.side == Side::BUY) ? match_against(asks_, order, limit_price)
+                                     : match_against(bids_, order, limit_price);
+}
+
+template <typename Book>
+std::vector<Fill> LimitOrderBook::match_against(
+        Book& opposite_book, Order& order, std::optional<double> limit_price) {
     std::vector<Fill> fills;
     
-    auto& opposite_book = (order.side == Side::BUY) ? asks_ : bids_;
-    
     if (opposite_book.empty()) {
-        order.status = OrderStatus::PENDING;
+        order.status = OrderStatus::REJECTED;
         return fills;
     }
     
@@ -65,6 +72,8 @@ std::vector<Fill> LimitOrderBook::match_market_order(Order& order) {
     
     while (it != opposite_book.end() && order.remaining_size > 0) {
         double price = it->first;
+        // Never trade beyond the limit: stop at the first level that sorts after it
+        if (limit_price && opposite_book.key_comp()(*limit_price, price)) break;
         auto& queue = it->second;
         
         while (!queue.empty() && order.remaining_size > 0) {
@@ -78,11 +87,7 @@ std::vector<Fill> LimitOrderBook::match_market_order(Order& order) {
             Order& other_order = orders_[other_order_id];
             int fill_size = std::min(order.remaining_size, other_order.remaining_size);
             
-            // Generate trade ID
-            static std::random_device rd;
-            static std::mt19937 gen(rd());
-            static std::uniform_int_distribution<> dis(1000000, 9999999);
-            std::string trade_id = "T" + std::to_string(dis(gen));
+            std::string trade_id = "T" + std::to_string(next_trade_id_++);
             
             // Create fills
             Fill fill1;
@@ -91,10 +96,7 @@ std::vector<Fill> LimitOrderBook::match_market_order(Order& order) {
             fill1.side = order.side;
             fill1.price = price;
             fill1.size = fill_size;
-            auto now = std::chrono::system_clock::now();
-            auto timestamp = std::chrono::duration_cast<std::chrono::seconds>(
-                now.time_since_epoch()).count();
-            fill1.timestamp = static_cast<double>(timestamp);
+            fill1.timestamp = now_seconds();
             fill1.trade_id = trade_id;
             
             Fill fill2;
@@ -107,6 +109,7 @@ std::vector<Fill> LimitOrderBook::match_market_order(Order& order) {
             fill2.trade_id = trade_id;
             
             fills.push_back(fill1);
+            fills.push_back(fill2);
             fills_.push_back(fill1);
             fills_.push_back(fill2);
             
@@ -150,29 +153,18 @@ std::vector<Fill> LimitOrderBook::add_limit_order(Order& order) {
     double price = round_price(order.price);
     order.price = price;
     
-    // Try to match against opposite side
-    auto& opposite_book = (order.side == Side::BUY) ? asks_ : bids_;
-    
-    if (!opposite_book.empty()) {
-        if (order.side == Side::BUY) {
-            // Buy order: match if price >= best ask
-            auto best_opposite = asks_.begin()->first;
-            if (price >= best_opposite) {
-                fills = match_market_order(order);
-            }
-        } else {
-            // Sell order: match if price <= best bid
-            auto best_opposite = bids_.begin()->first;
-            if (price <= best_opposite) {
-                fills = match_market_order(order);
-            }
-        }
+    // Match if the order crosses the best opposite price
+    bool crosses = (order.side == Side::BUY)
+        ? (!asks_.empty() && price >= asks_.begin()->first)
+        : (!bids_.empty() && price <= bids_.begin()->first);
+    if (crosses) {
+        fills = match(order, price);
     }
     
     // If still has remaining size, add to book
     if (order.remaining_size > 0) {
-        auto& book = (order.side == Side::BUY) ? bids_ : asks_;
-        book[price].push_back({order.order_id, order.remaining_size});
+        auto& queue = (order.side == Side::BUY) ? bids_[price] : asks_[price];
+        queue.push_back({order.order_id, order.remaining_size});
         if (order.status == OrderStatus::PENDING) {
             order.status = OrderStatus::ACTIVE;
         }
@@ -187,9 +179,25 @@ std::vector<Fill> LimitOrderBook::add_order(const Order& order_in) {
     orders_[order.order_id] = order;
     
     if (order.type == OrderType::MARKET) {
-        return match_market_order(orders_[order.order_id]);
+        return match(orders_[order.order_id]);
     } else {
         return add_limit_order(orders_[order.order_id]);
+    }
+}
+
+template <typename Book>
+void LimitOrderBook::remove_from(Book& book, double price, const std::string& order_id) {
+    auto price_it = book.find(price);
+    if (price_it == book.end()) return;
+
+    auto& queue = price_it->second;
+    queue.erase(
+        std::remove_if(queue.begin(), queue.end(),
+            [&order_id](const auto& item) { return item.first == order_id; }),
+        queue.end()
+    );
+    if (queue.empty()) {
+        book.erase(price_it);
     }
 }
 
@@ -204,22 +212,10 @@ bool LimitOrderBook::cancel_order(const std::string& order_id) {
         return false;
     }
     
-    // Remove from book
-    auto& book = (order.side == Side::BUY) ? bids_ : asks_;
-    double price = order.price;
-    
-    auto price_it = book.find(price);
-    if (price_it != book.end()) {
-        auto& queue = price_it->second;
-        queue.erase(
-            std::remove_if(queue.begin(), queue.end(),
-                [&order_id](const auto& item) { return item.first == order_id; }),
-            queue.end()
-        );
-        
-        if (queue.empty()) {
-            book.erase(price_it);
-        }
+    if (order.side == Side::BUY) {
+        remove_from(bids_, order.price, order_id);
+    } else {
+        remove_from(asks_, order.price, order_id);
     }
     
     order.status = OrderStatus::CANCELED;
@@ -236,10 +232,7 @@ std::optional<Order> LimitOrderBook::get_order(const std::string& order_id) cons
 
 BookSnapshot LimitOrderBook::get_book_snapshot(int levels) const {
     BookSnapshot snapshot;
-    auto now = std::chrono::system_clock::now();
-    auto timestamp = std::chrono::duration_cast<std::chrono::seconds>(
-        now.time_since_epoch()).count();
-    snapshot.timestamp = static_cast<double>(timestamp);
+    snapshot.timestamp = now_seconds();
     snapshot.best_bid = best_bid();
     snapshot.best_ask = best_ask();
     snapshot.mid = mid_price();

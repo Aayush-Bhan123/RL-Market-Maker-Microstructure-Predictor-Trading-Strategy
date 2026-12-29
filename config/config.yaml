@@ -39,14 +39,13 @@ backtest:
 # IBM Consulting Advantage integration
 # Placeholders for IBM Consulting Advantage (watsonx) plugin configuration.
 # These values should be set via environment variables in production or
-# stored securely in a secrets manager. The two plugin IDs provided can be
-# kept here as defaults for local testing.
+# stored securely in a secrets manager.
 ibm_consulting:
   enabled: false  # set to true to enable calls to IBM Consulting Advantage
-  # The 'cline' and 'roo' entries below are plugin identifiers (provided)
-  # or API keys depending on your Advantage setup.
-  cline_plugin_id: "7:xxx:96ca8495-9263-4979-8c45-959b782f687e:93884a6f-5a12-41bf-bf80-add62f7cdf09:56018549-6321-4e2e-b574-28c3287571ff"
-  roo_plugin_id:   "7:xxx:96ca8495-9263-4979-8c45-959b782f687e:93884a6f-5a12-41bf-bf80-add62f7cdf09:a8a643b2-e285-49fa-bd97-f13592f734fd"
+  # Keep the real plugin identifiers out of this public repository: set
+  # IBM_ADVANTAGE_CLINE_PLUGIN_ID and IBM_ADVANTAGE_ROO_PLUGIN_ID instead.
+  cline_plugin_id: ""
+  roo_plugin_id: ""
   # Optional endpoint config if using a proxy or custom Advantage deployment
   api_endpoint: "https://api.ibm-advantage.example.com"
   # Auth: prefer reading from env vars `IBM_ADVANTAGE_KEY` and `IBM_ADVANTAGE_SECRET`

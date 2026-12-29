@@ -4,9 +4,9 @@ Replaces synthetic data generator with real API feeds
 """
 import asyncio
 import time
-from typing import Optional
+from typing import Awaitable, Callable, List, Optional
 from ..data.market_data_source import create_data_source, MarketDataSource
-from ..lob.order_book import Order
+from ..lob.order_book import Fill, Order
 import uuid
 
 
@@ -20,12 +20,14 @@ class RealMarketDataFeed:
         data_source: MarketDataSource,
         symbol: str = "AAPL",
         update_interval: float = 1.0,
-        lob=None
+        lob=None,
+        on_fills: Optional[Callable[[List[Fill]], Awaitable[None]]] = None
     ):
         self.data_source = data_source
         self.symbol = symbol
         self.update_interval = update_interval
         self.lob = lob
+        self.on_fills = on_fills  # called with the fills these orders cause
         self.running = False
         self.last_quote = None
     
@@ -43,6 +45,7 @@ class RealMarketDataFeed:
                 if self.lob:
                     # Add some synthetic orders to create depth
                     mid = quote["mid"]
+                    fills = []
                     for i in range(3):
                         # Add bid
                         bid_order = Order(
@@ -53,7 +56,7 @@ class RealMarketDataFeed:
                             price=round(mid - 0.01 * (i + 1), 2),
                             size=10
                         )
-                        self.lob.add_order(bid_order)
+                        fills += self.lob.add_order(bid_order)
                         
                         # Add ask
                         ask_order = Order(
@@ -64,7 +67,9 @@ class RealMarketDataFeed:
                             price=round(mid + 0.01 * (i + 1), 2),
                             size=10
                         )
-                        self.lob.add_order(ask_order)
+                        fills += self.lob.add_order(ask_order)
+                    if self.on_fills:
+                        await self.on_fills(fills)
                 
                 # Get book snapshot
                 if self.lob:

@@ -1,319 +1,168 @@
-# Statistical Arbitrage & Reinforcement Learning Trading System
+# Trading strategy research and paper trading
 
-A live automated pairs-trading system that combines **statistical arbitrage**, **reinforcement learning**, and **multi-layer risk management** to trade equity pairs on Alpaca. The system runs autonomously Monday–Friday during US market hours.
+This repo has two main parts: a research loop that tests short-horizon trading strategies, and a
+bot that paper-trades a few of them.
 
----
+In the research loop, every change to a strategy is written down with a predicted result before it
+runs. A fixed evaluator scores it, and the failures stay on the record.
 
-## Trading Strategies
+**No strategy has passed yet.** The best one made money on data it had never seen, but not
+convincingly enough to meet the bar set for it in advance. The paper account has lost 17%.
 
-### 1. Statistical Arbitrage — Cointegration-Based Pairs Trading
+## Held-out results
 
-The core strategy exploits **mean reversion** in cointegrated equity pairs.
+For each strategy, the search used older data only. The best version was then run once on a later
+period.
 
-**How it works:**
-- Two stocks with a long-run equilibrium relationship (e.g., GS/MS, NVDA/AMD) temporarily diverge.
-- The system detects this divergence via the **spread z-score** (how many standard deviations the spread is from its historical mean).
-- When the spread is stretched, the system enters a **market-neutral** position (long the cheap leg, short the expensive leg), profiting when the spread reverts.
+| Strategy | Held-out period | Sharpe (95% interval) | Net P&L | Outcome |
+|---|---|---|---|---|
+| Micro Nasdaq-100 futures policy, one contract | Jan 2025 to Jul 2026, 382 days | +0.88 (−0.91 to +2.61) | +$10,244 | Not promoted: deflated Sharpe 0.87, needed 0.95 |
+| Market maker on 11 US stocks and ETFs | Apr 2026, 15 days | −3.08 (−9.94 to +2.00) | −$3,275 | Loses money |
+| The bot's pairs rule, replayed on daily prices | Jan 2025 to Apr 2026, 328 days | +0.67 (−0.88 to +1.78) | +$14 | Five trades, too few to judge |
 
-**Statistical foundation:**
-- **Engle-Granger cointegration test** (p-value < 0.20) — confirms the pair has a stable long-run relationship before trading it.
-- **Hedge ratio** (β from OLS regression) — determines the ratio of shares in each leg to be dollar-neutral.
-- **Z-score** = (spread − μ) / σ — measures how far the spread has drifted from equilibrium.
+The futures policy takes the state of a simple opening-range breakout as an input, and beat that
+rule on the same days (+0.34). But its profit came from 2025 (Sharpe +1.79). The first seven
+months of 2026 lost money (−0.60).
 
-**Current pair universe (10 pairs):**
+The deflated Sharpe ratio is the probability that the true Sharpe ratio beats what luck alone would
+produce after that many tries.
 
-| Pair | Sector | Relationship |
-|------|--------|-------------|
-| JPM / BAC | Banking | Large-cap bank peers |
-| GS / MS | Investment Banking | Bulge bracket peers |
-| NVDA / AMD | Semiconductors | GPU/chip competitors |
-| AMZN / MSFT | Tech Mega-cap | Cloud infrastructure peers |
-| XLE / XOP | Energy | Sector ETF vs. E&P ETF |
-| JNJ / PFE | Pharma | Large-cap pharma peers |
-| TLT / IEF | Fixed Income | Long-duration vs. intermediate Treasury ETFs |
-| KO / PEP | Consumer Staples | Beverage competitors |
-| WMT / TGT | Retail | Big-box retail peers |
-| XOM / CVX | Oil Majors | Integrated oil peers |
+Read more: the [paper draft](docs/paper/self_improving_loop.tex), and every attempt for
+[futures](reports/drl_mnq/MEMORY.md), [market making](reports/alpaca/mm/MEMORY.md) and
+[pairs](reports/alpaca/pairs/MEMORY.md).
 
----
+## How the research loop works
 
-### 2. Reinforcement Learning Signal (PPO Policy)
+1. **Predict.** Each attempt names the weakness it targets, the change, and the Sharpe ratio it
+   should reach. That goes into an append-only ledger before anything runs.
+2. **Run.** The strategy is refit on a trailing window and trades the next block of days, on the
+   search period only.
+3. **Score.** The evaluator charges costs and slippage, puts an interval around the Sharpe ratio,
+   and raises the bar with every trial.
+4. **Keep.** The next proposal starts from the whole record, including what failed.
 
-A **Proximal Policy Optimization (PPO)** agent trained on historical spread dynamics provides directional timing signals.
+A held-out period is opened once, for one strategy, when a person decides to. The futures loop has
+a second one that is still closed.
 
-**Architecture:**
-- **Observation space:** Normalized spread, z-score, rolling volatility, regime indicator, position state.
-- **Action space:** Long / Short / Hold (discrete).
-- **Reward function:** Realized P&L of the spread position per timestep, penalized for holding through adverse moves.
-- **Training data:** 252 daily bars per pair (≈1 year lookback).
+A language model (Claude) proposed the changes and also wrote the evaluators, so the two can share
+blind spots. People decide what gets promoted.
 
-**Multi-Timeframe RL (active in production):**
-- **Daily model** (trained on 1-Day bars, 252-bar window): Picks the directional bias for the day — "go long the spread", "go short", or "stay flat".
-- **Intraday model** (trained on 15-Min bars, ~780-bar window): Times the entry within the day — confirms the daily direction or signals to wait.
-- **Layering logic:** Final entry only fires when **both** models agree. If the daily model says "hold", no entries are taken regardless of intraday.
+Some things it has caught:
 
----
-
-### 3. Hybrid Signal — Cointegration + Z-Score + RL
-
-The production signal combines all three components:
-
-```
-Entry requires ALL of:
-  ✓ Pair passes cointegration test (p < 0.20)
-  ✓ Spread z-score exceeds regime-adjusted threshold
-  ✓ RL model agrees with the z-score direction
-  
-  OR (override rule):
-  ✓ |z-score| ≥ 2.0 → enter on z-score alone (RL overridden)
-```
-
-**Why the override?** A 2+ sigma dislocation in a verified cointegrated pair has >95% probability of mean reversion. The RL model, trained on limited data, can be overly conservative. When statistics are overwhelming, the system trusts the math over the model.
-
----
-
-### 4. Volatility-Regime Adaptive Thresholds
-
-A real-time **regime detector** adjusts entry aggressiveness based on current market stress:
-
-| Regime | Stress Score | Entry Gate |z|| Behavior |
-|--------|-------------|-----------|----------|
-| **Calm** | < 0.34 | > 0.8 | Trade more frequently (markets are mean-reverting) |
-| **Normal** | 0.34 – 0.67 | > 1.0 | Standard selectivity |
-| **High Stress** | > 0.67 | > 1.5 | Only extreme setups (trending markets hurt pairs) |
-
-**Stress score** blends:
-1. **Realized volatility** of SPY (20-day rolling, annualized) — percentile vs. 120-day history.
-2. **Vol-ETF proxy** (VXX/VIXY level) — percentile vs. its own recent history.
-
----
-
-### 5. Dynamic Position Sizing
-
-Entry size scales with conviction (z-score magnitude):
-
-| Z-Score | Size Multiplier | Rationale |
-|---------|----------------|-----------|
-| |z| < 1.5 | 0.5× (half size) | Low conviction — smaller bet |
-| 1.5 ≤ |z| < 2.0 | 1.0× (base size) | Standard conviction |
-| 2.0 ≤ |z| < 2.5 | 1.5× | High conviction |
-| |z| ≥ 2.5 | 2.0× (max size) | Extreme dislocation — max bet |
-
-Base notional per leg: $250. Max position: $500/leg at 2× multiplier.
-
----
-
-## Risk Management
-
-### Layer 1: Circuit Breaker
-- Monitors SPY and QQQ intraday moves.
-- If either moves **±2.5%** in a day: halt new entries, flatten existing positions.
-- Prevents trading into a market crash or short squeeze.
-
-### Layer 2: Per-Position Stop-Loss
-- Each pair position has a **$75 stop-loss**.
-- If unrealized P&L breaches the stop, the pair is closed immediately at market.
-
-### Layer 3: Trend-Day Exit
-- If the spread trends against the position for **3+ consecutive cycles** while |z| > 2.0, exit.
-- Prevents holding through a structural break in the pair relationship.
-
-### Layer 4: Daily Kill Switch
-- If total daily P&L drops below **−$200**, flatten everything and halt for the day.
-- Absolute worst-case loss limit.
-
-### Layer 5: Overnight Risk Management
-- After **15:45 ET**, the system evaluates whether to flatten before the close:
-  - Session P&L < −$100 → flatten.
-  - Regime = "high stress" → flatten.
-  - Intraday stress spike ≥ 0.25 above morning baseline → flatten.
-- Blocks new entries in the final 15 minutes if conditions warrant.
-- Optional **hard flatten** at 15:58 ET (unconditional close regardless of P&L).
-
----
-
-## Execution
-
-- **Order type:** Limit orders at bid-ask midpoint (1¢ improvement toward taker side).
-- **Close orders:** Market orders (ensure exits execute immediately).
-- **Broker:** Alpaca Paper Trading (REST API, IEX feed).
-- **Polling frequency:** Every 60 seconds during market hours.
-- **Data source:** 252 daily bars (1-year lookback) for cointegration + z-score computation.
-
----
-
-## Live Performance (Sample Week)
-
-| Date | Realized P&L | Trades | Pairs Active |
-|------|-------------|--------|-------------|
-| Mon 2026-06-15 | $0.00 | 0 | — |
-| Tue 2026-06-16 | $0.00 | 0 | — |
-| Wed 2026-06-17 | +$7.02 | 1 | GS/MS |
-| Thu 2026-06-18 | +$9.84 | — | GS/MS, JNJ/PFE |
-| Fri 2026-06-19 | $0.00 | 0 | (circuit breaker blocked) |
-| Mon 2026-06-22 | +$22.64 realized, +$113.63 unrealized | 2 | NVDA/AMD, JNJ/PFE |
-
----
-
-## System Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                    Daily Autorun (launchd, 9:15 AM ET)           │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                  │
-│  Step 1: Pre-train RL models (PPO, 50K timesteps/pair)          │
-│          └── Daily slot + Intraday slot for each pair            │
-│                                                                  │
-│  Step 2: Trading Session (9:30 AM – 4:00 PM ET)                 │
-│          ┌────────────────────────────────────────────┐          │
-│          │  Every 60 seconds:                         │          │
-│          │  1. Fetch 252 daily bars (Alpaca IEX)      │          │
-│          │  2. Cointegration test (Engle-Granger)     │          │
-│          │  3. Compute spread z-score                 │          │
-│          │  4. Detect volatility regime (SPY + VXX)   │          │
-│          │  5. RL signal (daily + intraday models)    │          │
-│          │  6. Hybrid decision (z + RL + override)    │          │
-│          │  7. Guardrail gauntlet (5 risk layers)     │          │
-│          │  8. Execute (limit orders at mid)          │          │
-│          └────────────────────────────────────────────┘          │
-│                                                                  │
-│  Step 3: End-of-day report                                       │
-│                                                                  │
-└─────────────────────────────────────────────────────────────────┘
-```
-
----
-
-## Quick Start
+- **The fill rule decides a market-making backtest.** On the same 24 days, the same quotes score
+  +2.22 if a touch counts as a fill and −0.86 if the price has to trade through them.
+- **One random seed proves little.** Two identical futures set-ups with different seeds scored 0.66
+  apart, more than most changes were worth. Later attempts average five seeds.
+- **The pairs rule gets in its own way.** Its cointegration test and its entry signal agreed on
+  only 28 days in 2.7 years.
+- **Predictions run hot.** Results came in below the prediction in 77% of the futures attempts.
 
 ```bash
-# Clone and install
-git clone <repo-url>
+python scripts/drl_mnq_loop.py status            # futures attempts
+python scripts/alpaca_loop.py mm status          # market making; also: pairs, live
+```
+
+The equity loops run on the price data in `data/`. The futures loop also needs MNQ minute bars,
+which are not included.
+
+## Paper account
+
+| Period (2026) | What changed | Days | Net |
+|---|---|---|---|
+| Jun 8 to Jun 25 | Pairs bot, with the spread direction reversed by a bug | 15 | −$221 |
+| Jun 26 to Jul 17 | Six more strategies added | 16 | −$345 |
+| Jul 20 to Sep 3 | Scalping and order-flow strategies switched off | 31 | −$212 |
+| Sep 4 to Oct 30 | Spread direction fixed, 7-day maximum hold | 38 | −$47 |
+| Nov 2 to Dec 17 | Nothing intended; a clock bug after daylight saving ended | 33 | −$21 |
+| **Total** | **$5,000.00 to $4,153.76** | **133** | **−$846** |
+
+These come from the account equity in the session logs, day by day in
+[reports/alpaca/live/daily.csv](reports/alpaca/live/daily.csv).
+
+## The bot
+
+`scripts/daily_autorun.sh` runs each weekday morning on an Alpaca paper account. Every trading
+script stops if the account is not a paper one (`run_alpaca_paper_pairs.py` has an explicit
+`--allow-live` override).
+
+**Pairs.** It trades the pairs in `config/selected_pairs.json`, refreshed by a weekly scan.
+
+- **Eligible:** once a day, the pair must pass a cointegration test (Engle-Granger, p < 0.20) on
+  its last 252 daily closes.
+- **Enter:** the spread is at least 0.8, 1.0 or 1.5 standard deviations from its mean (in calm,
+  normal or volatile markets) and a small reinforcement-learning model agrees on the direction.
+  From 2 standard deviations it enters without the model. That override is a design choice, not a
+  tested edge: in daily replays it lost $16 over 8 trades, then made $14 over 5.
+- **Exit:** the spread is back within 0.5, the pair is down $75 or 8%, it has been held for 7 days,
+  or a weekend or holiday is next. Trend and profit-lock rules can close it earlier.
+- **Limits:** $250 a leg, scaled by 0.5 to 2 with the size of the move and capped at $500. New
+  entries pause when SPY or QQQ moves 2% and positions close at 2.5%. Trading stops for the day at
+  −$200.
+
+**Other strategies.** Sector rotation, a volatility trade on VXX and an overnight gap fade are on.
+A factor model and a news score publish signals only. Scalping and order flow are off.
+
+**Futures.** `scripts/run_orb_live_paper.py` paper-trades the opening-range breakout on Micro
+Nasdaq futures through Interactive Brokers.
+
+## Order book simulator
+
+A limit order book with price-time priority, in Python and in C++, behind a REST and WebSocket API
+with position and loss limits per client. Market-making strategies connect to it as clients. Prices
+are simulated, so results here say nothing about real markets.
+
+The reinforcement-learning agent trained on it does about as well as a one-line rule that leans its
+quotes against its inventory ([details](docs/RL_AGENT_GUIDE.md)).
+
+The C++ book matches the Python one on random order flow. It is 2 to 17 times faster when called
+directly, but slower at adding orders through its Python wrapper, so the Python book is the default
+([benchmark](core/cpp/README.md#performance)).
+
+```bash
+python scripts/run_interface.py                        # the exchange, on port 8000
+python scripts/run_strategy.py --strategy symmetric    # a market maker, in another terminal
+python scripts/train_rl.py --episodes 1000             # train the RL agent
+```
+
+See [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) for the components.
+
+## Setup
+
+Python 3.11 or 3.12.
+
+```bash
+git clone https://github.com/Aayush-Bhan123/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy.git
 cd RL-Market-Maker-Microstructure-Predictor-Trading-Strategy
-python3 -m venv .venv && source .venv/bin/activate
+python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-
-# Set Alpaca credentials in .env
-echo "ALPACA_API_KEY=your_key" >> .env
-echo "ALPACA_API_SECRET=your_secret" >> .env
-echo "ALPACA_BASE_URL=https://paper-api.alpaca.markets" >> .env
-echo "ALPACA_DATA_BASE_URL=https://data.alpaca.markets" >> .env
-
-# Pre-train RL models
-python3 scripts/pretrain_rl.py --multi-timeframe --timesteps 50000
-
-# Run a trading session (waits for market open)
-python3 scripts/monday_session.py --signal-mode hybrid --multi-timeframe
-
-# Or dry-run (simulates without placing orders)
-python3 scripts/monday_session.py --signal-mode hybrid --multi-timeframe --dry-run --no-wait
+pytest tests/
 ```
 
-### Automated Daily Execution
-
-The system is designed to run unattended via macOS `launchd`:
+The bot needs Alpaca paper keys in a `.env` file:
 
 ```bash
-# Install the launch agent (fires Mon–Fri at 9:15 AM ET)
-cp com.aayush.pairs-trading-bot.plist ~/Library/LaunchAgents/
-launchctl load ~/Library/LaunchAgents/com.aayush.pairs-trading-bot.plist
+ALPACA_API_KEY=your_key
+ALPACA_API_SECRET=your_secret
+ALPACA_BASE_URL=https://paper-api.alpaca.markets
+ALPACA_DATA_BASE_URL=https://data.alpaca.markets
 ```
 
-The autorun script (`scripts/daily_autorun.sh`) handles pre-training, session execution, and end-of-day reporting.
+Then train the pair models and try a session that places no orders:
 
----
-
-## Configuration & Tuning
-
-All parameters are controllable via CLI flags or environment variables:
-
-| Parameter | Default | Description |
-|-----------|---------|-------------|
-| `--signal-mode` | hybrid | `zscore` / `rl` / `hybrid` |
-| `--multi-timeframe` | on | Daily + intraday RL layering |
-| `--zscore-override` | 2.0 | |z| to bypass RL (0 = disabled) |
-| `--overnight-flatten-pnl` | −$100 | Flatten if session P&L below this |
-| `--overnight-check-after` | 15:45 | ET time to start EOD risk checks |
-| `--breaker-move` | 2.5% | Circuit breaker threshold (SPY/QQQ) |
-| `--stop-loss` | $75 | Per-position stop |
-| `--daily-loss-limit` | $200 | Kill switch |
-
-Environment variable overrides in `scripts/daily_autorun.sh`:
 ```bash
-MULTI_TIMEFRAME=1          # 1 = use multi-tf RL, 0 = single model
-INTRADAY_TIMEFRAME=15Min   # 1Min / 5Min / 15Min / 30Min / 1Hour
-ZSCORE_OVERRIDE=2.0        # |z| threshold for RL override
-OVERNIGHT_FLATTEN_PNL=-100 # session P&L flatten threshold
-HARD_FLATTEN=0             # 1 = always flatten at 15:58
+python scripts/pretrain_rl.py --multi-timeframe
+python scripts/monday_session.py --signal-mode hybrid --multi-timeframe --dry-run --no-wait
 ```
 
----
+## Where things are
 
-## Project Structure
+| Path | What it holds |
+|---|---|
+| `src/research/`, `reports/drl_mnq/`, `reports/alpaca/` | The research loops and their ledgers |
+| `docs/paper/` | The paper draft; its tables are generated from the ledgers |
+| `src/live/`, `scripts/daily_autorun.sh`, `scripts/monday_session.py` | The paper-trading bot |
+| `src/lob/`, `core/cpp/`, `src/interface/`, `src/strategies/`, `src/rl/lob_env.py` | The order book simulator |
+| `src/rates/`, `src/options/`, `src/execution/`, `src/portfolio/` | Smaller studies: Treasury futures, options, execution algorithms, portfolio weights |
+| `tests/` | The test suite |
 
-```
-├── src/
-│   ├── live/
-│   │   ├── alpaca_paper.py      # Bot: order execution, signal generation, guardrails
-│   │   ├── regime.py            # Volatility-regime detector (SPY + VXX)
-│   │   ├── guardrails.py        # Circuit breaker, stop-loss, kill switch
-│   │   └── rl_signal.py         # PPO model training, inference, save/load
-│   ├── analysis/
-│   │   └── pairs_trading.py     # Cointegration, z-score, hedge ratio
-│   ├── lob/                     # Limit Order Book engine
-│   ├── interface/               # REST + WebSocket trading interface
-│   ├── strategies/              # Market-making strategies
-│   ├── features/                # Microstructure feature extraction
-│   └── rl/                      # RL environment (Gym-compatible)
-├── scripts/
-│   ├── monday_session.py        # Full-day multi-pair session manager
-│   ├── pretrain_rl.py           # Pre-market RL model training
-│   ├── daily_autorun.sh         # Automated daily execution script
-│   ├── scan_universe.py         # Weekly pair universe scanner
-│   └── ...                      # Backtests, reports, diagnostics
-├── dashboard/
-│   └── live_trading.py          # Real-time Dash/Plotly monitoring dashboard
-├── config/
-│   └── config.yaml              # Base configuration
-├── models/rl/                   # Trained RL model weights (.zip + .meta.json)
-├── data/live_sessions/          # Daily session logs (JSONL)
-└── reports/                     # Backtest results and performance CSVs
-```
-
----
-
-## Infrastructure
-
-| Component | Technology |
-|-----------|-----------|
-| Language | Python 3.9 |
-| RL Framework | Stable-Baselines3 (PPO) |
-| Gym Environment | Custom `PairsSignalEnv` |
-| Broker API | Alpaca REST (paper trading) |
-| Data Feed | Alpaca IEX (free equity feed) |
-| Scheduling | macOS launchd (Mon–Fri 9:15 AM ET) |
-| Dashboard | Plotly Dash (localhost:8050) |
-| Low-Latency Core | Optional C++/Rust matching engine |
-
----
-
-## Key Concepts for Finance Readers
-
-**Why pairs trading?** It is **market-neutral** — profit comes from the relative relationship between two stocks, not from the direction of the overall market. In a crash, both legs drop together; the spread (which is what we trade) is insulated from broad beta.
-
-**Why RL on top of z-score?** Pure z-score strategies enter too early or too late. The RL agent learns *when* within a dislocation the spread is most likely to revert, adding timing alpha on top of the statistical edge.
-
-**Why the z-score override?** RL models trained on limited data (50K steps ≈ 200 trading days) can be overly conservative. A 3-sigma event in a cointegrated pair is rare and high-probability — the system should not miss it because the model is uncertain.
-
-**Why regime-adaptive thresholds?** Pair relationships break down in high-volatility environments (correlations spike to 1 in a crash). By tightening entry requirements when VIX is elevated, the system avoids entering positions that are likely to diverge further rather than revert.
-
----
-
-## License
-
-See LICENSE file.
-
----
-
-**Built for live automated trading — running daily on US equity markets.**
+For research and education only; nothing here is investment advice. MIT licence.

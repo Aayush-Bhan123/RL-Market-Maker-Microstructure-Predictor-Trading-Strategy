@@ -10,6 +10,11 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.preprocessing import StandardScaler
 
 
+def predictor_path(model_path: str) -> str:
+    """Where the predictor of an agent saved at model_path (with or without .zip) lives"""
+    return f"{model_path[:-4] if model_path.endswith('.zip') else model_path}.predictor.pt"
+
+
 class MicrostructurePredictor(nn.Module):
     """
     Neural network predictor for short-term returns
@@ -77,6 +82,29 @@ class PredictorWrapper:
         
         self.is_trained = True
     
+    def save(self, path: str):
+        """Save a trained neural-network predictor"""
+        if self.model_type != "nn" or not self.is_trained:
+            raise ValueError("only a trained neural-network predictor can be saved")
+        torch.save({
+            "input_dim": self.input_dim,
+            "network": self.model.state_dict(),
+            "mean": torch.from_numpy(self.scaler.mean_),
+            "scale": torch.from_numpy(self.scaler.scale_),
+        }, path)
+
+    @classmethod
+    def load(cls, path: str) -> "PredictorWrapper":
+        """Load a predictor written by save()"""
+        saved = torch.load(path, weights_only=True)
+        predictor = cls("nn", saved["input_dim"])
+        predictor.model.load_state_dict(saved["network"])
+        predictor.scaler.mean_ = saved["mean"].numpy()
+        predictor.scaler.scale_ = saved["scale"].numpy()
+        predictor.scaler.n_features_in_ = saved["input_dim"]
+        predictor.is_trained = True
+        return predictor
+
     def predict(self, features: np.ndarray) -> float:
         """Predict short-term return"""
         if not self.is_trained:

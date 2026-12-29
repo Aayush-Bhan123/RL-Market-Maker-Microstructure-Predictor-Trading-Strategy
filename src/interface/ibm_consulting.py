@@ -27,8 +27,8 @@ class IBMConsultingClient:
         self.api_endpoint = api_endpoint
         self.api_key = api_key or os.getenv("IBM_ADVANTAGE_KEY")
         self.api_secret = api_secret or os.getenv("IBM_ADVANTAGE_SECRET")
-        self.cline_plugin_id = cline_plugin_id
-        self.roo_plugin_id = roo_plugin_id
+        self.cline_plugin_id = cline_plugin_id or os.getenv("IBM_ADVANTAGE_CLINE_PLUGIN_ID")
+        self.roo_plugin_id = roo_plugin_id or os.getenv("IBM_ADVANTAGE_ROO_PLUGIN_ID")
         self.enabled = enabled
 
     @classmethod

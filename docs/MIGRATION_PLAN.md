@@ -1,21 +1,23 @@
 # Migration Plan: Python → Low-Latency Core
 
+> **Status:** the C++ matching engine and its bindings exist and match the Python book
+> ([core/cpp](../core/cpp/README.md)). The trading interface still uses the Python book. There is no
+> Rust or OCaml version.
+
 ## Current State (Python)
 
 All components are in Python:
 - ✅ Fast to develop and iterate
 - ✅ Easy to test and debug
 - ✅ Good for research and prototyping
-- ⚠️ Latency: ~100-1000 microseconds
-- ⚠️ Throughput: ~10K-100K orders/sec
+- ⚠️ Slower than compiled code; see the measured times below
 
 ## Target State (Hybrid)
 
 Python for strategy/research, compiled language for core:
 - ✅ Python: Strategy, ML, analytics
 - ✅ C++/Rust/OCaml: Matching engine, order book
-- ✅ Latency: <10 microseconds
-- ✅ Throughput: >1M orders/sec
+- ✅ Lower latency in the matching engine
 
 ## Step-by-Step Migration
 
@@ -93,19 +95,9 @@ class MatchingEngineCore:
 
 ## Performance Benchmarks
 
-### Before (Python)
-```
-Matching latency: 150 microseconds (p50)
-Throughput: 50K orders/second
-Memory: ~100MB
-```
-
-### After (C++/Rust Core)
-```
-Matching latency: 5 microseconds (p50)
-Throughput: 1M+ orders/second
-Memory: ~50MB
-```
+Measured per call, the C++ book is 2 to 17 times faster than the Python one when called directly, but
+slower at adding orders through its Python wrapper, where converting each order costs more than the
+matching. Table and benchmark: [core/cpp/README.md](../core/cpp/README.md#performance).
 
 ## Risk Mitigation
 
@@ -157,8 +149,7 @@ public:
 
 ## Success Criteria
 
-- ✅ Latency < 10 microseconds (p50)
-- ✅ Throughput > 1M orders/sec
+- ✅ A measured speed-up that matters to a strategy
 - ✅ Feature parity with Python version
 - ✅ All tests passing
 - ✅ No regressions in functionality

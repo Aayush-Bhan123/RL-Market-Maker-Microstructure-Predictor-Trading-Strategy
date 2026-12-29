@@ -506,6 +506,8 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
+    if args.trade and "paper" not in os.environ["ALPACA_BASE_URL"].lower():
+        raise SystemExit("REFUSING to trade the factor model on non-paper account.")
     if args.mode == "train":
         return train(args)
     return signal(args)

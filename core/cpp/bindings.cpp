@@ -21,7 +21,8 @@ std::string order_type_to_string(OrderType type) {
 }
 
 OrderType string_to_order_type(const std::string& s) {
-    return (s == "limit") ? OrderType::LIMIT : OrderType::MARKET;
+    // Same default as the Python book: only an explicit "market" ignores the price
+    return (s == "market") ? OrderType::MARKET : OrderType::LIMIT;
 }
 
 // Python-friendly Order class
@@ -66,6 +67,7 @@ PyOrder order_to_py(const Order& order) {
         case OrderStatus::FILLED: py_order.status = "filled"; break;
         case OrderStatus::PARTIALLY_FILLED: py_order.status = "partially_filled"; break;
         case OrderStatus::CANCELED: py_order.status = "canceled"; break;
+        case OrderStatus::REJECTED: py_order.status = "rejected"; break;
     }
     
     return py_order;

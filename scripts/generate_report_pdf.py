@@ -2,11 +2,16 @@
 """
 Generate a professional PDF report summarizing the RL Market-Making project:
 methodology, experiments, and results.
+
+The pairs figures are read from reports/pairs_statarb_rl_by_pair.csv, written by
+run_pairs_statarb_rl.py (1,000,000 steps, --no-kill). They come from a simulator whose fill
+rule is too generous to show an edge; see scripts/check_pairs_fill_model.py.
 """
 import os
 import sys
 from datetime import datetime
 
+import pandas as pd
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -20,11 +25,51 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPORTS = os.path.join(ROOT, "reports")
 OUT_PDF = os.path.join(REPORTS, "RL_StatArb_Market_Making_Report.pdf")
 
+RESULTS_CSV = os.path.join(REPORTS, "pairs_statarb_rl_by_pair.csv")
+CAPITAL_PER_PAIR = 1000.0
 CHART_STATARB = os.path.join(REPORTS, "pairs_statarb_rl.png")
 CHART_OVERLAY = os.path.join(REPORTS, "microstructure_rl_profit_overlay.png")
 
 
+def usd(x: float) -> str:
+    return f"{'+' if x >= 0 else '−'}${abs(x):,.2f}"
+
+
+def signed(x: float) -> str:
+    return f"{x:+.2f}".replace("-", "−")
+
+
+def load_folds() -> pd.DataFrame:
+    """One row per pair and month, the RL agent's results (rl_*) beside the baseline's (bl_*)"""
+    if not os.path.exists(RESULTS_CSV):
+        raise SystemExit(
+            f"Missing {RESULTS_CSV}. Run scripts/run_pairs_statarb_rl.py, or restore the committed file: "
+            "git show e355178:reports/pairs_statarb_rl_by_pair.csv > reports/pairs_statarb_rl_by_pair.csv"
+        )
+    df = pd.read_csv(RESULTS_CSV).set_index(["pair", "test_month"])
+    rl = df[df["strategy"] == "rl_statarb"].add_prefix("rl_")
+    baseline = df[df["strategy"] == "zscore_baseline"].add_prefix("bl_")
+    return rl.join(baseline).reset_index()
+
+
+def pnl_colors(column: int, values) -> list:
+    """Table styles: green behind a profit, red behind a loss"""
+    return [("BACKGROUND", (column, row), (column, row), colors.HexColor("#c8e6c9" if v > 0 else "#ffcdd2"))
+            for row, v in enumerate(values, start=1)]
+
+
 def build_pdf():
+    folds = load_folds()
+    rl_pnl, bl_pnl = folds["rl_total_dollar_pnl"], folds["bl_total_dollar_pnl"]
+    n = len(folds)
+    n_pairs = folds["pair"].nunique()
+    capital = CAPITAL_PER_PAIR * n_pairs
+    profitable, beats = int((rl_pnl > 0).sum()), int((rl_pnl > bl_pnl).sum())
+    best, worst = folds.loc[rl_pnl.idxmax()], folds.loc[rl_pnl.idxmin()]
+
+    def fold_name(fold) -> str:
+        return f"{fold['pair']} {fold['test_month']}"
+
     doc = SimpleDocTemplate(
         OUT_PDF,
         pagesize=letter,
@@ -106,16 +151,23 @@ def build_pdf():
     elements.append(Paragraph(
         "<b>Phase 1 — Single-Name RL Market Making:</b> A PPO agent quoted bid/ask on individual "
         "stocks using microstructure features (OFI, volume imbalance, volatility). Despite 500K+ "
-        "training steps and extensive risk controls, the strategy was consistently unprofitable due "
-        "to adverse selection in the OHLC-bar fill model.",
+        "training steps and extensive risk controls, the strategy was consistently unprofitable, "
+        "even with a fill model that counts a quote as filled whenever the next bar touches it.",
         bullet,
     ))
     elements.append(Paragraph(
         "<b>Phase 2 — Statistical Arbitrage Pairs RL:</b> The agent was redesigned to trade the "
-        "<i>spread</i> between cointegrated pairs, eliminating adverse selection through hedging. "
-        "With 1M training steps, the agent achieved <b>+$845 total profit on $1,000 capital "
-        "(+84.5%)</b> across 4 pairs over 2 out-of-sample months, with 5 of 8 folds profitable "
-        "and 7 of 8 beating the z-score baseline.",
+        "<i>spread</i> between cointegrated pairs, which hedges out most market exposure. "
+        f"With 1M training steps, the simulated agent made <b>{usd(rl_pnl.sum())} on ${capital:,.0f} of capital "
+        f"({rl_pnl.sum() / capital:+.1%})</b> across {n_pairs} pairs over {folds['test_month'].nunique()} out-of-sample "
+        f"months, with {profitable} of {n} folds profitable.",
+        bullet,
+    ))
+    elements.append(Paragraph(
+        "<b>This is not evidence of an edge.</b> The simulator fills a spread quote if one leg's low against "
+        "the other's high reaches it, two prices that rarely occur at the same moment. Quotes with no learning at all are "
+        "worth $565 to $3,425 more under that rule than when both legs are priced together "
+        f"(scripts/check_pairs_fill_model.py); the agent's whole profit is {usd(rl_pnl.sum())}.",
         bullet,
     ))
     elements.append(Spacer(1, 0.15 * inch))
@@ -123,13 +175,13 @@ def build_pdf():
     # Key results box
     key_data = [
         ["Metric", "Value"],
-        ["Total RL Dollar PnL", "+$845.02"],
-        ["Capital Deployed", "$1,000 per pair"],
-        ["Profitable Folds", "5 / 8  (62.5%)"],
-        ["RL Beats Baseline", "7 / 8  (87.5%)"],
-        ["Mean Annualized Sharpe", "+3.78"],
-        ["Mean Win Rate", "49.2%"],
-        ["Best Pair (QQQ/SPY Apr)", "+$416.49  →  $1,416.49"],
+        ["Total RL Dollar PnL (simulated)", usd(rl_pnl.sum())],
+        ["Capital Deployed", f"${CAPITAL_PER_PAIR:,.0f} per pair, ${capital:,.0f} in total"],
+        ["Profitable Folds", f"{profitable} / {n}  ({profitable / n:.1%})"],
+        ["RL Beats Baseline", f"{beats} / {n}  ({beats / n:.1%}), not like for like (section 5)"],
+        ["Mean Annualized Sharpe", signed(folds["rl_dollar_sharpe"].mean())],
+        ["Mean Win Rate", f"{folds['rl_win_rate'].mean():.1%}"],
+        [f"Best Fold ({fold_name(best)})", usd(best["rl_total_dollar_pnl"])],
         ["Training Algorithm", "PPO (stable-baselines3)"],
         ["Training Steps per Fold", "1,000,000"],
     ]
@@ -209,17 +261,16 @@ def build_pdf():
     elements.append(Paragraph(
         "<b>Phase 1 Result:</b> Despite 500K–1M training steps across multiple configurations, "
         "the single-name agent was <b>consistently unprofitable</b>. The kill switch fired on every "
-        "symbol within 180 bars (~30 minutes). Root cause: the OHLC fill model causes systematic "
-        "adverse selection — the agent gets filled on every bar that touches the quote, including "
-        "bars where price is already trending away. The agent wins 53% of trades but loses bigger "
-        "on the 47% of adverse fills.",
+        "symbol after 180 one-minute bars. We blamed adverse selection in the fill model at the "
+        "time; later work found that this fill model flatters a market maker instead "
+        "(docs/paper/self_improving_loop.tex).",
         body,
     ))
 
     elements.append(Spacer(1, 0.15 * inch))
     elements.append(Paragraph("2.3 Phase 2 — Statistical Arbitrage Pairs RL", h2))
     elements.append(Paragraph(
-        "To eliminate adverse selection, the agent was redesigned to trade the <i>spread</i> "
+        "To reduce directional risk, the agent was redesigned to trade the <i>spread</i> "
         "between cointegrated pairs. Key differences from Phase 1:",
         body,
     ))
@@ -315,14 +366,11 @@ def build_pdf():
 
     results_data = [
         ["Pair", "Month", "RL PnL ($)", "Final Equity ($)", "Sharpe", "Win Rate", "Baseline PnL ($)", "RL Beats BL"],
-        ["XOM/CVX", "Mar-26", "+$238.86", "$1,238.86", "+11.94", "53.5%", "−$48.33", "Yes"],
-        ["XOM/CVX", "Apr-26", "−$31.64", "$968.36", "−0.68", "51.5%", "−$44.22", "Yes"],
-        ["QQQ/SPY", "Mar-26", "+$171.35", "$1,171.35", "+3.25", "50.9%", "−$31.54", "Yes"],
-        ["QQQ/SPY", "Apr-26", "+$416.49", "$1,416.49", "+40.27", "55.4%", "−$42.39", "Yes"],
-        ["JPM/BAC", "Mar-26", "+$86.76", "$1,086.76", "+5.59", "50.7%", "+$4.03", "Yes"],
-        ["JPM/BAC", "Apr-26", "+$234.95", "$1,234.95", "+18.47", "53.3%", "−$6.40", "Yes"],
-        ["SPY/IVV", "Mar-26", "−$187.33", "$812.67", "−34.16", "31.9%", "−$161.03", "No"],
-        ["SPY/IVV", "Apr-26", "−$84.41", "$915.59", "−15.49", "45.9%", "−$158.79", "Yes"],
+    ] + [
+        [f["pair"], f["test_month"], usd(f["rl_total_dollar_pnl"]), f"${f['rl_final_equity']:,.2f}", signed(f["rl_sharpe"]),
+         f"{f['rl_win_rate']:.1%}", usd(f["bl_total_dollar_pnl"]),
+         "Yes" if f["rl_total_dollar_pnl"] > f["bl_total_dollar_pnl"] else "No"]
+        for _, f in folds.iterrows()
     ]
     t = Table(results_data, colWidths=[0.85 * inch, 0.7 * inch, 0.85 * inch, 1.05 * inch, 0.7 * inch, 0.7 * inch, 1.05 * inch, 0.7 * inch])
     t.setStyle(TableStyle([
@@ -339,16 +387,7 @@ def build_pdf():
         ("TOPPADDING", (0, 0), (-1, -1), 4),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ("LEFTPADDING", (0, 0), (-1, -1), 4),
-        # Highlight profitable rows
-        ("BACKGROUND", (2, 1), (2, 1), colors.HexColor("#c8e6c9")),
-        ("BACKGROUND", (2, 3), (2, 3), colors.HexColor("#c8e6c9")),
-        ("BACKGROUND", (2, 4), (2, 4), colors.HexColor("#c8e6c9")),
-        ("BACKGROUND", (2, 5), (2, 5), colors.HexColor("#c8e6c9")),
-        ("BACKGROUND", (2, 6), (2, 6), colors.HexColor("#c8e6c9")),
-        # Highlight losing rows
-        ("BACKGROUND", (2, 2), (2, 2), colors.HexColor("#ffcdd2")),
-        ("BACKGROUND", (2, 7), (2, 7), colors.HexColor("#ffcdd2")),
-        ("BACKGROUND", (2, 8), (2, 8), colors.HexColor("#ffcdd2")),
+        *pnl_colors(2, rl_pnl),
     ]))
     elements.append(t)
     elements.append(Paragraph(
@@ -362,14 +401,15 @@ def build_pdf():
 
     agg_data = [
         ["Metric", "RL Stat-Arb", "Z-Score Baseline"],
-        ["Total Dollar PnL (all folds)", "+$845.02", "−$488.66"],
-        ["Mean Dollar PnL per fold", "+$105.63", "−$61.08"],
-        ["Mean Annualized Sharpe", "+3.78", "−28.99"],
-        ["Profitable Fold Rate", "62.5% (5/8)", "12.5% (1/8)"],
-        ["RL Beats Baseline Rate", "87.5% (7/8)", "—"],
-        ["Mean Win Rate", "49.2%", "22.0%"],
-        ["Best Single Fold", "+$416.49 (QQQ/SPY Apr)", "+$4.03 (JPM/BAC Mar)"],
-        ["Worst Single Fold", "−$187.33 (SPY/IVV Mar)", "−$161.03 (SPY/IVV Mar)"],
+        ["Total Dollar PnL (all folds)", usd(rl_pnl.sum()), usd(bl_pnl.sum())],
+        ["Mean Dollar PnL per fold", usd(rl_pnl.mean()), usd(bl_pnl.mean())],
+        ["Mean Annualized Sharpe", signed(folds["rl_dollar_sharpe"].mean()), signed(folds["bl_sharpe"].mean())],
+        ["Profitable Fold Rate", f"{profitable / n:.1%} ({profitable}/{n})",
+         f"{(bl_pnl > 0).mean():.1%} ({(bl_pnl > 0).sum()}/{n})"],
+        ["RL Beats Baseline Rate", f"{beats / n:.1%} ({beats}/{n})", "—"],
+        ["Mean Win Rate", f"{folds['rl_win_rate'].mean():.1%}", f"{folds['bl_win_rate'].mean():.1%}"],
+        ["Best Single Fold", f"{usd(rl_pnl.max())} ({fold_name(best)})", usd(bl_pnl.max())],
+        ["Worst Single Fold", f"{usd(rl_pnl.min())} ({fold_name(worst)})", usd(bl_pnl.min())],
     ]
     t = Table(agg_data, colWidths=[2.5 * inch, 2.2 * inch, 2.0 * inch])
     t.setStyle(TableStyle([
@@ -390,12 +430,15 @@ def build_pdf():
     elements.append(Spacer(1, 0.15 * inch))
     elements.append(Paragraph("3.3 Per-Pair Summary", h2))
 
+    by_pair = folds.groupby("pair").agg(
+        pnl=("rl_total_dollar_pnl", "sum"), sharpe=("rl_sharpe", "mean"), win_rate=("rl_win_rate", "mean"),
+        profitable=("rl_total_dollar_pnl", lambda x: int((x > 0).sum())), months=("test_month", "size"),
+    ).sort_values("pnl", ascending=False)
     pair_summ = [
         ["Pair", "Total RL PnL", "Avg Sharpe", "Avg Win Rate", "Profitable Months"],
-        ["QQQ / SPY", "+$587.84", "+21.76", "53.2%", "2 / 2"],
-        ["JPM / BAC", "+$321.71", "+12.03", "52.0%", "2 / 2"],
-        ["XOM / CVX", "+$207.22", "+5.63", "52.5%", "1 / 2"],
-        ["SPY / IVV", "−$271.74", "−24.83", "38.9%", "0 / 2"],
+    ] + [
+        [pair, usd(p["pnl"]), signed(p["sharpe"]), f"{p['win_rate']:.1%}", f"{p['profitable']:.0f} / {p['months']:.0f}"]
+        for pair, p in by_pair.iterrows()
     ]
     t = Table(pair_summ, colWidths=[1.3 * inch, 1.3 * inch, 1.3 * inch, 1.3 * inch, 1.4 * inch])
     t.setStyle(TableStyle([
@@ -409,11 +452,7 @@ def build_pdf():
         ("TOPPADDING", (0, 0), (-1, -1), 5),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
         ("LEFTPADDING", (0, 0), (-1, -1), 8),
-        # Color-code best/worst
-        ("BACKGROUND", (1, 1), (1, 1), colors.HexColor("#c8e6c9")),
-        ("BACKGROUND", (1, 2), (1, 2), colors.HexColor("#c8e6c9")),
-        ("BACKGROUND", (1, 3), (1, 3), colors.HexColor("#c8e6c9")),
-        ("BACKGROUND", (1, 4), (1, 4), colors.HexColor("#ffcdd2")),
+        *pnl_colors(1, by_pair["pnl"]),
     ]))
     elements.append(t)
 
@@ -434,21 +473,19 @@ def build_pdf():
     # ── Phase Comparison ────────────────────────────────────
     elements.append(Paragraph("4. Phase 1 vs Phase 2 Comparison", h1))
     elements.append(Paragraph(
-        "The pivot from single-name market making to pairs stat-arb fundamentally changed the "
-        "strategy's economics:",
+        "How the two set-ups differ. Both P&amp;L figures come from fill models that favour the agent:",
         body,
     ))
 
     compare = [
         ["Aspect", "Phase 1: Single-Name MM", "Phase 2: Pairs Stat-Arb"],
         ["Strategy", "Quote both sides on one stock", "Quote spread between pair"],
-        ["Adverse Selection", "Severe (filled on trending bars)", "Mitigated (hedged by construction)"],
-        ["Edge Source", "Bid-ask spread capture", "Spread mean-reversion"],
+        ["Fill Rule", "Next bar touches the quote", "Leg lows and highs combined"],
+        ["Intended Edge", "Bid-ask spread capture", "Spread mean-reversion"],
         ["Inventory Risk", "Directional single-stock exposure", "Market-neutral pair position"],
-        ["Best PnL", "−$0.005 (always negative)", "+$416.49 (QQQ/SPY Apr)"],
-        ["Kill Switch", "Always fired at 180 bars", "Not needed — agent stays profitable"],
-        ["Sharpe", "−30 to −35", "+3.78 average"],
-        ["Win Rate", "43–53% (loses money)", "49–55% (makes money)"],
+        ["Kill Switch", "Always fired at 180 bars", "Disabled for this run"],
+        ["Sharpe", "−30 to −35", f"{signed(folds['rl_dollar_sharpe'].mean())} average (simulated)"],
+        ["Win Rate", "43–53%", f"{folds['rl_win_rate'].min():.0%}–{folds['rl_win_rate'].max():.0%}"],
     ]
     t = Table(compare, colWidths=[1.5 * inch, 2.4 * inch, 2.4 * inch])
     t.setStyle(TableStyle([
@@ -462,8 +499,6 @@ def build_pdf():
         ("TOPPADDING", (0, 0), (-1, -1), 4),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ("LEFTPADDING", (0, 0), (-1, -1), 6),
-        ("BACKGROUND", (2, 5), (2, 5), colors.HexColor("#c8e6c9")),
-        ("BACKGROUND", (1, 5), (1, 5), colors.HexColor("#ffcdd2")),
     ]))
     elements.append(t)
 
@@ -483,43 +518,32 @@ def build_pdf():
     # ── Key Findings ────────────────────────────────────────
     elements.append(Paragraph("5. Key Findings &amp; Insights", h1))
 
-    elements.append(Paragraph("<b>1. Adverse selection is the primary barrier to single-name RL market making on OHLC bars.</b>", body_bold))
+    elements.append(Paragraph("<b>1. Single-name RL market making lost money even with generous fills.</b>", body_bold))
     elements.append(Paragraph(
-        "The OHLC fill model (buy if low ≤ bid) does not distinguish passive fills from adverse fills. "
-        "The agent consistently won 53% of trades but lost money because losing trades were ~2.7× "
-        "larger than winning trades (adverse selection).",
+        "The OHLC fill model (buy if low ≤ bid) fills every quote the next bar touches. A stricter rule, "
+        "under which price must trade through the quote, makes results worse, not better.",
         body,
     ))
 
-    elements.append(Paragraph("<b>2. Pairs stat-arb eliminates adverse selection through hedging.</b>", body_bold))
+    elements.append(Paragraph("<b>2. Hedging removes market exposure, not adverse selection.</b>", body_bold))
     elements.append(Paragraph(
-        "By trading the spread, every fill is automatically hedged. The agent's exposure is to "
-        "spread convergence, not directional price moves. This transformed the PnL profile from "
-        "consistently negative to positive in 5 of 8 out-of-sample folds.",
+        "Trading the spread makes every fill market-neutral, but the quotes still fill when the spread runs through "
+        "them. The simulator hides that cost, because it lets each leg trade at its best price of the minute.",
         body,
     ))
 
-    elements.append(Paragraph("<b>3. Not all pairs are created equal.</b>", body_bold))
+    elements.append(Paragraph("<b>3. Results differ widely by pair.</b>", body_bold))
     elements.append(Paragraph(
-        "SPY/IVV lost money despite near-perfect cointegration (p-val = 0.0004). The spread is "
-        "too tight — there's no mean-reversion to capture. QQQ/SPY and JPM/BAC, with moderate "
-        "cointegration and meaningful spread dynamics, were the best performers.",
+        f"The best pair made {usd(by_pair['pnl'].max())} ({by_pair['pnl'].idxmax()}) and the worst "
+        f"{usd(by_pair['pnl'].min())} ({by_pair['pnl'].idxmin()}). With {folds['test_month'].nunique()} test months each, "
+        "the difference could be chance.",
         body,
     ))
 
-    elements.append(Paragraph("<b>4. More training steps improve performance.</b>", body_bold))
+    elements.append(Paragraph("<b>4. The baseline comparison is not like for like.</b>", body_bold))
     elements.append(Paragraph(
-        "XOM/CVX improved from +$150 (500K steps, 180-bar kill) to +$238 (1M steps, no kill). "
-        "QQQ/SPY produced +$416 in April with 1M steps. The agent benefits from extended training "
-        "when the underlying signal exists.",
-        body,
-    ))
-
-    elements.append(Paragraph("<b>5. RL consistently outperforms the z-score baseline.</b>", body_bold))
-    elements.append(Paragraph(
-        "In 7 of 8 folds, the RL agent beat the simple z-score threshold strategy. The RL agent "
-        "learns to adapt quote width and skew to market conditions, while the baseline uses fixed "
-        "entry/exit thresholds.",
+        f"The RL agent beat the z-score baseline in {beats} of {n} folds, but the baseline trades at mid prices while the "
+        "agent is filled at its own better quotes under the generous fill rule.",
         body,
     ))
 
@@ -528,6 +552,7 @@ def build_pdf():
     # ── Limitations & Future Work ───────────────────────────
     elements.append(Paragraph("6. Limitations &amp; Future Work", h1))
     elements.append(Paragraph("<b>Limitations:</b>", body_bold))
+    elements.append(Paragraph("• The spread fill rule combines leg prices from different moments of the bar, which inflates every P&amp;L in section 3", bullet))
     elements.append(Paragraph("• OHLC bar-based fill simulation — does not model queue position, partial fills, or latency", bullet))
     elements.append(Paragraph("• 4-month data window — limited sample for robust statistical conclusions", bullet))
     elements.append(Paragraph("• Transaction costs modeled as fixed bps — real costs vary with size and market conditions", bullet))
@@ -546,7 +571,7 @@ def build_pdf():
     elements.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#b0bec5")))
     elements.append(Spacer(1, 0.1 * inch))
     elements.append(Paragraph(
-        "<b>Repository:</b> Bhan-Aayush/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy",
+        "<b>Repository:</b> Aayush-Bhan123/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy",
         ParagraphStyle("Footer", parent=body, fontSize=9, textColor=colors.HexColor("#757575")),
     ))
 
