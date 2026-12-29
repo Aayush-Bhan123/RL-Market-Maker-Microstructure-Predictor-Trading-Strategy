@@ -7,9 +7,12 @@ from urllib.parse import urlsplit
 
 import pytest
 
+pytest.importorskip("fastapi")
+pytest.importorskip("uvicorn")
+AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
+
 from src.interface.trading_interface import OrderRequest, TradingInterface
 
-AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 APP = Path(__file__).resolve().parents[1] / "dashboard" / "app.py"
 PAGES = ["Order book", "Market makers", "Options", "Value at risk", "Pairs", "Portfolio", "Regimes"]
 

@@ -5,10 +5,9 @@ import asyncio
 import json
 
 import pytest
-import uvicorn
-import websockets
 
-from src.interface.trading_interface import TradingInterface
+websockets = pytest.importorskip("websockets")
+pytest.importorskip("requests")
 from src.strategies.strategy_client import StrategyClient
 
 
@@ -53,6 +52,10 @@ def test_a_lost_connection_is_reported():
 
 
 def test_the_exchange_forgets_a_client_that_left_and_can_then_stop():
+    pytest.importorskip("fastapi")
+    uvicorn = pytest.importorskip("uvicorn")
+    from src.interface.trading_interface import TradingInterface
+
     async def scenario():
         ui = TradingInterface()
         server = uvicorn.Server(uvicorn.Config(ui.app, port=0, log_level="error"))

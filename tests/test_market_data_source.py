@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
+pytest.importorskip("requests")
 import src.data.market_data_source as mds
 
 

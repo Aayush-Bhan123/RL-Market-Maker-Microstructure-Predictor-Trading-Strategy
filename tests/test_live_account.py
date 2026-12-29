@@ -94,6 +94,8 @@ def test_pair_closes_keeps_only_the_times_both_symbols_have():
     ["gap_fade", "sector_rotation", "vol_meanrev", "intraday_scalp", "order_flow", "factor_model"],
 )
 def test_a_script_started_by_hand_finds_its_keys_in_the_env_file(name, tmp_path, monkeypatch):
+    if name == "order_flow":
+        pytest.importorskip("websockets")
     script = importlib.import_module(f"scripts.live.{name}")
     keys = {"ALPACA_API_KEY": "k", "ALPACA_API_SECRET": "s", "ALPACA_BASE_URL": "https://paper.x"}
     for key in keys:
