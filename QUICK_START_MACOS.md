@@ -13,7 +13,7 @@ pip3 install -r requirements.txt
 
 ```bash
 # Terminal 1
-python3 scripts/run_interface.py
+python3 scripts/simulator/run_interface.py
 ```
 
 The interface will be available at:
@@ -24,7 +24,7 @@ The interface will be available at:
 
 ```bash
 # Terminal 2 (new terminal window)
-python3 scripts/run_strategy.py --strategy symmetric
+python3 scripts/simulator/run_strategy.py --strategy symmetric
 ```
 
 ### 3. Test the Quick Start Example
@@ -37,19 +37,19 @@ python3 examples/quick_start.py
 
 ```bash
 # Run interface
-python3 scripts/run_interface.py
+python3 scripts/simulator/run_interface.py
 
 # Run symmetric strategy
-python3 scripts/run_strategy.py --strategy symmetric
+python3 scripts/simulator/run_strategy.py --strategy symmetric
 
 # Run inventory-skew strategy
-python3 scripts/run_strategy.py --strategy inventory_skew
+python3 scripts/simulator/run_strategy.py --strategy inventory_skew
 
 # Run adaptive spread strategy
-python3 scripts/run_strategy.py --strategy adaptive
+python3 scripts/simulator/run_strategy.py --strategy adaptive
 
 # Train RL agent
-python3 scripts/train_rl.py --episodes 1000
+python3 scripts/simulator/train_rl.py --episodes 1000
 ```
 
 ## Troubleshooting
@@ -61,7 +61,7 @@ Use `pip3` instead of `pip` on macOS.
 Use `python3` instead of `python` on macOS.
 
 ### Port 8000 already in use
-Change the port in `scripts/run_interface.py` or kill the process using port 8000:
+Change the port in `scripts/simulator/run_interface.py` or kill the process using port 8000:
 ```bash
 lsof -ti:8000 | xargs kill
 ```

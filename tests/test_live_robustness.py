@@ -9,33 +9,18 @@
 Fake brokers and fake clocks only: no network, and no live state files are touched.
 """
 
-import importlib.util
 import io
 import json
 import socket
 import sys
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
 import src.live.alpaca_paper as AP
-
-REPO = Path(__file__).resolve().parents[1]
-
-
-def _script(name):
-    """Import a script from scripts/ (registered first: its dataclasses look themselves up)."""
-    key = f"_live_script_{name}"
-    if key in sys.modules:
-        return sys.modules[key]
-    spec = importlib.util.spec_from_file_location(key, REPO / "scripts" / f"{name}.py")
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[key] = mod
-    spec.loader.exec_module(mod)
-    return mod
+from scripts.live import gap_fade, monday_session, sector_rotation, vol_meanrev
 
 
 # ---------------------------------------------------------------- fake broker
@@ -355,7 +340,7 @@ class FakeSessionClient:
 
 @pytest.fixture
 def ms(tmp_path, monkeypatch):
-    mod = _script("monday_session")
+    mod = monday_session
     monkeypatch.setattr(mod, "LOG_DIR", str(tmp_path))
     monkeypatch.setattr(mod, "ACTIVE_SESSION_FILE", str(tmp_path / "active_session.json"))
     monkeypatch.setattr(mod.halt_flag, "clear_halt", lambda: None)
@@ -551,7 +536,7 @@ def _paper_env(monkeypatch, argv):
 
 
 def test_vol_meanrev_waits_for_the_open_instead_of_exiting(clock, monkeypatch):
-    vm = _script("vol_meanrev")
+    vm = vol_meanrev
     _paper_env(monkeypatch, ["vol_meanrev.py"])
     monkeypatch.setattr(vm, "AlpacaRestClient", lambda cfg: ClockClient())
     ran = []
@@ -561,7 +546,7 @@ def test_vol_meanrev_waits_for_the_open_instead_of_exiting(clock, monkeypatch):
 
 
 def test_sector_rotation_waits_for_the_open_instead_of_exiting(clock, monkeypatch):
-    sr = _script("sector_rotation")
+    sr = sector_rotation
     _paper_env(monkeypatch, ["sector_rotation.py"])
     monkeypatch.setattr(sr, "is_monday_et", lambda: True)
     monkeypatch.setattr(sr, "AlpacaRestClient", lambda cfg: ClockClient())
@@ -572,7 +557,7 @@ def test_sector_rotation_waits_for_the_open_instead_of_exiting(clock, monkeypatc
 
 
 def test_gap_fade_waits_for_the_open_instead_of_exiting(clock, monkeypatch):
-    gf = _script("gap_fade")
+    gf = gap_fade
     _paper_env(monkeypatch, ["gap_fade.py", "--cycles", "1"])
     monkeypatch.setattr(gf, "AlpacaRestClient", lambda cfg: ClockClient())
     monkeypatch.setattr(gf.halt_flag, "read_halt", lambda: None)

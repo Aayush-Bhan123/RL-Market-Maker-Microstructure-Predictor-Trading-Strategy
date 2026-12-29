@@ -9,20 +9,17 @@ weekends only on Fridays, and the sleeve flatten skipped Fridays altogether.
 Fake calendar, fake clock and fake broker only: no network, no live state files.
 """
 
-import importlib.util
 import json
 import sys
 from datetime import date, datetime, timedelta
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from scripts.live import gap_fade, monday_session
 from src.live import halt_flag
 from src.live import market_hours as mh
 from src.live.market_hours import ET, trading_day
-
-REPO = Path(__file__).resolve().parents[1]
 
 HOLIDAYS = {"2026-12-25", "2027-01-01", "2027-01-18"}
 EARLY_CLOSES = {"2026-11-27": "13:00", "2026-12-24": "13:00"}
@@ -124,17 +121,6 @@ def test_calendar_outage_is_retried_then_falls_back_to_weekday_hours(monkeypatch
 
 
 # ---------------------------------------------------------------- the session runner
-def _script(name):
-    key = f"_live_script_{name}"
-    if key in sys.modules:
-        return sys.modules[key]
-    spec = importlib.util.spec_from_file_location(key, REPO / "scripts" / f"{name}.py")
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[key] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
 class Clock:
     def __init__(self, t):
         self.t = t
@@ -148,7 +134,7 @@ class Clock:
 
 @pytest.fixture
 def ms(tmp_path, monkeypatch):
-    mod = _script("monday_session")
+    mod = monday_session
     monkeypatch.setattr(mod, "LOG_DIR", str(tmp_path))
     monkeypatch.setattr(mod, "ACTIVE_SESSION_FILE", str(tmp_path / "active_session.json"))
     monkeypatch.setattr(mod.halt_flag, "clear_halt", lambda: None)
@@ -267,7 +253,7 @@ def test_late_entry_cutoff_moves_with_the_close():
 
 @pytest.fixture
 def gf(monkeypatch):
-    mod = _script("gap_fade")
+    mod = gap_fade
     clock = Clock(_et(2026, 12, 24, 9, 16, 30))
     monkeypatch.setattr(mh, "_now", clock.now)
     monkeypatch.setattr(mh, "_sleep", clock.sleep)

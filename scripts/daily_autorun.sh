@@ -160,7 +160,7 @@ echo "════════════════════════�
 
 # ─── Step 0: pre-market checks (alerts only; never stops the session) ───
 if [ "${PREMARKET_CHECK:-1}" = "1" ]; then
-    python3 scripts/premarket_check.py >> "$RUN_LOG" 2>&1 || \
+    python3 scripts/live/premarket_check.py >> "$RUN_LOG" 2>&1 || \
         echo "  [WARN] pre-market check found problems; see above." >> "$RUN_LOG"
 fi
 
@@ -169,7 +169,7 @@ if [ "$SIGNAL_MODE" != "zscore" ]; then
     if [ "$MULTI_TIMEFRAME" = "1" ]; then
         echo "[1/3] Pre-training MULTI-TIMEFRAME RL models ($RL_TIMESTEPS steps/pair; daily + $INTRADAY_TIMEFRAME)..." >> "$RUN_LOG"
         # Don't abort the whole day if a single pair fails to train.
-        python3 scripts/pretrain_rl.py \
+        python3 scripts/live/pretrain_rl.py \
             --timesteps "$RL_TIMESTEPS" \
             --multi-timeframe \
             --intraday-timeframe "$INTRADAY_TIMEFRAME" \
@@ -179,7 +179,7 @@ if [ "$SIGNAL_MODE" != "zscore" ]; then
     else
         echo "[1/3] Pre-training RL models ($RL_TIMESTEPS steps/pair, tf=$RL_TIMEFRAME)..." >> "$RUN_LOG"
         # Don't abort the whole day if a single pair fails to train.
-        python3 scripts/pretrain_rl.py \
+        python3 scripts/live/pretrain_rl.py \
             --timesteps "$RL_TIMESTEPS" \
             --timeframe "$RL_TIMEFRAME" \
             --intraday-days "$RL_INTRADAY_DAYS" \
@@ -217,7 +217,7 @@ SCALP_PID=""
 SCALP_LOG="$LOG_DIR/scalp_$DATE.log"
 if [ "$INTRADAY_SCALP" = "1" ]; then
     echo "[2a/3] Launching intraday 5-min scalp loop in background -> $SCALP_LOG" >> "$RUN_LOG"
-    python3 scripts/intraday_scalp.py \
+    python3 scripts/live/intraday_scalp.py \
         --notional "$SCALP_NOTIONAL" \
         --zscore "$SCALP_ZSCORE" \
         --exit-z "$SCALP_EXIT_Z" \
@@ -237,7 +237,7 @@ if [ "$SECTOR_ROTATION" = "1" ]; then
         # In background so the main session can start immediately; rotation
         # will quietly exit if it's not Monday.
         sleep 60  # let market open settle
-        python3 scripts/sector_rotation.py \
+        python3 scripts/live/sector_rotation.py \
             --notional "$ROTATION_NOTIONAL" \
             --top "$ROTATION_TOP" \
             --bottom "$ROTATION_BOTTOM" \
@@ -253,7 +253,7 @@ if [ "$VOL_MEANREV" = "1" ]; then
     echo "[2c/3] VXX vol-meanrev daily check -> $VOL_LOG" >> "$RUN_LOG"
     (
         sleep 90  # let market open settle
-        python3 scripts/vol_meanrev.py \
+        python3 scripts/live/vol_meanrev.py \
             --notional "$VOL_NOTIONAL" \
             --spike-pct "$VOL_SPIKE_PCT" \
             --stop-loss-pct "$VOL_STOP_LOSS_PCT" \
@@ -267,7 +267,7 @@ GAP_PID=""
 GAP_LOG="$LOG_DIR/gap_fade_$DATE.log"
 if [ "$GAP_FADE" = "1" ]; then
     echo "[2d/3] Launching gap-fade loop in background -> $GAP_LOG" >> "$RUN_LOG"
-    python3 scripts/gap_fade.py \
+    python3 scripts/live/gap_fade.py \
         --notional "$GAP_NOTIONAL" \
         --gap-threshold "$GAP_THRESHOLD" \
         --stop-loss-pct "$GAP_STOP_LOSS_PCT" \
@@ -285,7 +285,7 @@ FLOW_PID=""
 FLOW_LOG="$LOG_DIR/order_flow_$DATE.log"
 if [ "$ORDER_FLOW" = "1" ]; then
     echo "[2e/3] Launching order-flow tape reader in background -> $FLOW_LOG" >> "$RUN_LOG"
-    python3 scripts/order_flow.py \
+    python3 scripts/live/order_flow.py \
         --notional "$FLOW_NOTIONAL" \
         --hold-seconds "$FLOW_HOLD_SECONDS" \
         --min-block-notional "$FLOW_MIN_BLOCK_NOTIONAL" \
@@ -309,14 +309,14 @@ if [ "$FACTOR_MODEL" = "1" ]; then
         DOW=$(TZ="America/New_York" date +%u)   # 1 = Monday
         if [ "$FACTOR_RETRAIN_MONDAY" = "1" ] && [ "$DOW" = "1" ]; then
             echo "  Retraining factor model (Monday)..." >> "$FACTOR_LOG"
-            python3 scripts/factor_model.py --mode train \
+            python3 scripts/live/factor_model.py --mode train \
                 --history-days "$FACTOR_HISTORY_DAYS" >> "$FACTOR_LOG" 2>&1 || \
                 echo "  [WARN] factor retrain failed; using existing model." >> "$RUN_LOG"
         fi
         sleep 120  # let the market open so signal prices are fresh
         FACTOR_TRADE_FLAG=""
         if [ "$FACTOR_TRADE" = "1" ]; then FACTOR_TRADE_FLAG="--trade"; fi
-        python3 scripts/factor_model.py --mode signal \
+        python3 scripts/live/factor_model.py --mode signal \
             --top-n "$FACTOR_TOP_N" \
             --bottom-n "$FACTOR_BOTTOM_N" \
             --notional "$FACTOR_NOTIONAL" \
@@ -331,7 +331,7 @@ NEWS_LOG="$LOG_DIR/news_$DATE.log"
 if [ "$NEWS_SIGNAL" = "1" ] || [ "$NEWS_OVERLAY" = "1" ]; then
     echo "[2g/3] News overlay (overlay=$NEWS_OVERLAY) -> $NEWS_LOG" >> "$RUN_LOG"
     # Run synchronously so the artifact exists before the session loads it.
-    python3 scripts/news_signal.py \
+    python3 scripts/live/news_signal.py \
         --lookback-hours "$NEWS_LOOKBACK_HOURS" \
         >> "$NEWS_LOG" 2>&1 || \
         echo "  [WARN] news signal exited non-zero; overlay will be inert." >> "$RUN_LOG"
@@ -343,7 +343,7 @@ fi
 NEWS_PID=""
 if [ "$NEWS_OVERLAY" = "1" ] && [ "$NEWS_REFRESH_MINUTES" != "0" ]; then
     echo "[2g/3] Launching news refresher (every ${NEWS_REFRESH_MINUTES}min) -> $NEWS_LOG" >> "$RUN_LOG"
-    python3 scripts/news_signal.py \
+    python3 scripts/live/news_signal.py \
         --lookback-hours "$NEWS_LOOKBACK_HOURS" \
         --loop-minutes "$NEWS_REFRESH_MINUTES" \
         >> "$NEWS_LOG" 2>&1 &
@@ -361,7 +361,7 @@ if [ "$NEWS_OVERLAY" = "1" ]; then
 fi
 
 # Don't let a session crash skip the end-of-day report.
-python3 scripts/monday_session.py \
+python3 scripts/live/monday_session.py \
     --signal-mode "$SIGNAL_MODE" \
     $MTF_FLAG \
     --zscore-override="$ZSCORE_OVERRIDE" \
@@ -399,12 +399,12 @@ echo "Session ended: $(TZ='America/New_York' date '+%H:%M:%S ET')" >> "$RUN_LOG"
 
 # ─── Step 3: Generate daily PDF report ───
 echo "[3/3] Generating PDF report..." >> "$RUN_LOG"
-python3 scripts/generate_daily_report.py --date "$DATE" 2>&1 | tee -a "$RUN_LOG" || \
+python3 scripts/live/generate_daily_report.py --date "$DATE" 2>&1 | tee -a "$RUN_LOG" || \
     echo "  [WARN] PDF report failed (no or incomplete session log)." >> "$RUN_LOG"
 
 # ─── Step 4: daily review: checks, brief and a macOS notification ───
 if [ "${DAILY_REVIEW:-1}" = "1" ]; then
-    python3 scripts/daily_review.py --date "$DATE" >> "$RUN_LOG" 2>&1 || \
+    python3 scripts/live/daily_review.py --date "$DATE" >> "$RUN_LOG" 2>&1 || \
         echo "  [WARN] daily review failed." >> "$RUN_LOG"
 fi
 

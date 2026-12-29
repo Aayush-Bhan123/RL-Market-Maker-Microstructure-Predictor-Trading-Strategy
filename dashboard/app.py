@@ -24,7 +24,7 @@ from src.portfolio.optimizer import PortfolioOptimizer
 from src.risk.advanced_risk import CVaRCalculator, VaRCalculator
 
 API = "http://127.0.0.1:8000"
-START_SERVER = "python scripts/run_interface.py"
+START_SERVER = "python scripts/simulator/run_interface.py"
 
 
 def call_api(method: str, path: str, **kwargs):
@@ -89,19 +89,21 @@ def market_makers_page():
         "symmetric": "Quotes a fixed distance either side of the mid.",
         "inventory_skew": "Moves both quotes to work off its inventory.",
         "adaptive": "Widens its quotes when prices move more.",
-        "rl": "Quotes with an agent trained by `python scripts/train_rl.py`.",
+        "rl": "Quotes with an agent trained by `python scripts/simulator/train_rl.py`.",
     }
     left, right = st.columns(2)
     kind = left.selectbox("Strategy", list(kinds))
     client_id = right.text_input("Client", value="mm_1")
     st.write(kinds[kind])
 
-    command = f"python scripts/run_strategy.py --strategy {kind} --client-id {client_id}"
+    command = f"python scripts/simulator/run_strategy.py --strategy {kind} --client-id {client_id}"
     if kind == "rl":
         models = sorted(path.name for path in (REPO / "models").glob("*.zip"))
         if not models:
             st.info("No trained agent in `models/` yet. Training takes about 12 minutes:")
-            st.code("python scripts/train_rl.py --episodes 1000 --save-path models/rl_mm_agent")
+            st.code(
+                "python scripts/simulator/train_rl.py --episodes 1000 --save-path models/rl_mm_agent"
+            )
             return
         command += f" --model-path models/{left.selectbox('Agent', models)}"
     else:

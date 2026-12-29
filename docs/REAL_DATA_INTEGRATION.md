@@ -16,7 +16,7 @@ The platform now supports **real market data** from live APIs:
 pip install yfinance
 
 # Run interface with Yahoo Finance data
-python3 scripts/run_interface.py --data-source yahoo --symbol AAPL
+python3 scripts/simulator/run_interface.py --data-source yahoo --symbol AAPL
 ```
 
 **Supported Symbols**: Any stock ticker (AAPL, MSFT, TSLA, GOOGL, etc.)
@@ -28,14 +28,14 @@ python3 scripts/run_interface.py --data-source yahoo --symbol AAPL
 export ALPHA_VANTAGE_API_KEY="your_key_here"
 
 # Run interface with Alpha Vantage
-python3 scripts/run_interface.py --data-source alphavantage --symbol AAPL --api-key $ALPHA_VANTAGE_API_KEY
+python3 scripts/simulator/run_interface.py --data-source alphavantage --symbol AAPL --api-key $ALPHA_VANTAGE_API_KEY
 ```
 
 ### Option 3: Synthetic (Default)
 
 ```bash
 # Use synthetic data (no API needed)
-python3 scripts/run_interface.py --data-source synthetic
+python3 scripts/simulator/run_interface.py --data-source synthetic
 ```
 
 ## Usage Examples
@@ -43,19 +43,19 @@ python3 scripts/run_interface.py --data-source synthetic
 ### Yahoo Finance - Apple Stock
 
 ```bash
-python3 scripts/run_interface.py --data-source yahoo --symbol AAPL
+python3 scripts/simulator/run_interface.py --data-source yahoo --symbol AAPL
 ```
 
 ### Yahoo Finance - Microsoft
 
 ```bash
-python3 scripts/run_interface.py --data-source yahoo --symbol MSFT
+python3 scripts/simulator/run_interface.py --data-source yahoo --symbol MSFT
 ```
 
 ### Alpha Vantage - Tesla
 
 ```bash
-python3 scripts/run_interface.py --data-source alphavantage --symbol TSLA --api-key YOUR_KEY
+python3 scripts/simulator/run_interface.py --data-source alphavantage --symbol TSLA --api-key YOUR_KEY
 ```
 
 ## Data Source Comparison

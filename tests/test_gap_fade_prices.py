@@ -6,28 +6,15 @@ had no real 5% gap. The numbers below follow COIN on Dec 22: midpoint $91.85, fi
 Fake broker only; nothing touches the network or live state.
 """
 
-import importlib.util
-import sys
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import pandas as pd
 import pytest
 
+from scripts.live import gap_fade
 from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
 
-REPO = Path(__file__).resolve().parents[1]
 PREV_CLOSE = 96.82
-
-
-def _script(name):
-    key = f"_live_script_{name}"
-    if key not in sys.modules:
-        spec = importlib.util.spec_from_file_location(key, REPO / "scripts" / f"{name}.py")
-        mod = importlib.util.module_from_spec(spec)
-        sys.modules[key] = mod
-        spec.loader.exec_module(mod)
-    return sys.modules[key]
 
 
 class Broker:
@@ -57,7 +44,7 @@ class Broker:
 
 @pytest.fixture
 def gf(monkeypatch):
-    mod = _script("gap_fade")
+    mod = gap_fade
     monkeypatch.setattr(mod.halt_flag, "late_entry_blocked", lambda *a, **k: False)
     return mod
 

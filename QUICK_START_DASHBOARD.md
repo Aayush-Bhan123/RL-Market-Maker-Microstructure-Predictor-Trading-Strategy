@@ -14,7 +14,7 @@ Based on process check:
 ```bash
 cd /Users/aayushbhan/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy
 source .venv/bin/activate
-python scripts/run_interface.py
+python scripts/simulator/run_interface.py
 ```
 
 **Terminal 2 - Dashboard:**

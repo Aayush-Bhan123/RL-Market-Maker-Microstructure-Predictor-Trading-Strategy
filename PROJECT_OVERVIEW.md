@@ -107,7 +107,7 @@ For the strategy research and the paper-trading bot, see [README.md](README.md).
    - Tighter spreads in low vol, wider in high vol
 
 4. **RL-Based Market Maker** (`rl_mm.py`)
-   - Quotes with an agent trained by `scripts/train_rl.py`
+   - Quotes with an agent trained by `scripts/simulator/train_rl.py`
    - Observes microstructure features and its inventory
 
 ### 5. **Microstructure Feature Extraction**
@@ -212,6 +212,6 @@ Details and results: [docs/RL_AGENT_GUIDE.md](docs/RL_AGENT_GUIDE.md)
 ### Examples & Scripts
 - `examples/quick_start.py` - Quick demo
 - `examples/use_real_data.py` - Real data examples
-- `scripts/run_interface.py` - Start interface
-- `scripts/run_strategy.py` - Run strategies
-- `scripts/train_rl.py` - Train RL agent
+- `scripts/simulator/run_interface.py` - Start interface
+- `scripts/simulator/run_strategy.py` - Run strategies
+- `scripts/simulator/train_rl.py` - Train RL agent

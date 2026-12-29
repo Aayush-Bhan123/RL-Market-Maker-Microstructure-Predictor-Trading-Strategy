@@ -1,35 +1,19 @@
 """Regression tests for three live-bot fixes (2026-12-17): the Eastern-time clock, gap-fade state
 reconciliation, and the hedge-ratio sign guard. Fake broker clients only; no network."""
 
-import importlib.util
-import sys
 from datetime import datetime, timezone
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
 import src.live.alpaca_paper as AP
-
-REPO = Path(__file__).resolve().parents[1]
-
-
-def _script(name):
-    """Import a script from scripts/ (registered first: its dataclasses look themselves up)."""
-    key = f"_live_script_{name}"
-    if key in sys.modules:
-        return sys.modules[key]
-    spec = importlib.util.spec_from_file_location(key, REPO / "scripts" / f"{name}.py")
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[key] = mod
-    spec.loader.exec_module(mod)
-    return mod
+from scripts.live import gap_fade, monday_session
 
 
 # ---------------------------------------------------------------- clock
 def test_session_clock_follows_daylight_saving():
-    ms = _script("monday_session")
+    ms = monday_session
     winter = datetime(2026, 12, 17, 14, 30, tzinfo=timezone.utc).astimezone(ms.ET)
     summer = datetime(2026, 6, 17, 13, 30, tzinfo=timezone.utc).astimezone(ms.ET)
     assert (winter.hour, winter.minute) == (9, 30)  # EST, UTC-5
@@ -53,7 +37,7 @@ class FakeGapClient:
 
 @pytest.fixture(scope="module")
 def gf():
-    return _script("gap_fade")
+    return gap_fade
 
 
 def _trade(gf, sym="LCID", side="long", qty=28):

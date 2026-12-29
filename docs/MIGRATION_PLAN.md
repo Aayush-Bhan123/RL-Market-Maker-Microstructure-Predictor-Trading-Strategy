@@ -27,7 +27,7 @@ Python for strategy/research, compiled language for core:
 
 ```bash
 # Profile matching engine
-python3 -m cProfile -o profile.stats scripts/run_interface.py
+python3 -m cProfile -o profile.stats scripts/simulator/run_interface.py
 
 # Analyze
 python3 -c "import pstats; p = pstats.Stats('profile.stats'); p.sort_stats('cumulative').print_stats(20)"

@@ -18,4 +18,4 @@ COPY . .
 EXPOSE 8000
 
 # Run the interface
-CMD ["python", "scripts/run_interface.py"]
+CMD ["python", "scripts/simulator/run_interface.py"]

@@ -10,7 +10,7 @@ The Streamlit dashboard provides a comprehensive UI to test and interact with al
 
 In one terminal:
 ```bash
-python scripts/run_interface.py
+python scripts/simulator/run_interface.py
 ```
 
 ### 2. Start the Dashboard

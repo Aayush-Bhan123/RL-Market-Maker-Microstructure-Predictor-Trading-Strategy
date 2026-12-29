@@ -47,13 +47,13 @@ config/             # Configuration files
 pip install -r requirements.txt
 
 # Run interface
-python scripts/run_interface.py
+python scripts/simulator/run_interface.py
 
 # Run strategy (in another terminal)
-python scripts/run_strategy.py --strategy symmetric
+python scripts/simulator/run_strategy.py --strategy symmetric
 
 # Train RL agent
-python scripts/train_rl.py --episodes 1000
+python scripts/simulator/train_rl.py --episodes 1000
 
 # Run quick start example
 python examples/quick_start.py

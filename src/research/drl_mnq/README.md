@@ -6,7 +6,7 @@ This loop places no orders. It combines three sources:
 |---|---|---|
 | Assignment 5 (Deng et al. 2016 FDDR review, aim/speed extension) | The trader: recurrent direct-RL policy, reward `delta_{t-1} r_t - c abs(delta_t - delta_{t-1})`, truncated BPTT with tau = 2, walk-forward retraining, fuzzy layer, aim and speed heads | `model.py`, `train.py` |
 | Self-Improvement Memory (Yu et al. 2026, arXiv 2611.18856) | The research memory: edits grouped by root cause, each with its rationale, a prediction written before the run, the observed result and its provenance. Regressions are kept. Proposers see the whole memory. | `ledger.py`, `reports/drl_mnq/ledger.jsonl` |
-| Recursive self-improvement survey (arXiv 2607.07663) | The guard rails: an executable evaluator the optimizer cannot edit; held-out splits; every trial counted; a human on the loop for promotion. Each rail targets a failure mode the survey names (self-confirming loops, Goodhart, scientific amnesia). | `evaluate.py`, splits in `ledger.py`, `scripts/drl_mnq_loop.py` |
+| Recursive self-improvement survey (arXiv 2607.07663) | The guard rails: an executable evaluator the optimizer cannot edit; held-out splits; every trial counted; a human on the loop for promotion. Each rail targets a failure mode the survey names (self-confirming loops, Goodhart, scientific amnesia). | `evaluate.py`, splits in `ledger.py`, `scripts/research/drl_mnq_loop.py` |
 
 ## The two loops
 
@@ -65,14 +65,14 @@ This loop places no orders. It combines three sources:
 ## Commands
 
 ```
-python scripts/drl_mnq_loop.py status
-python scripts/drl_mnq_loop.py memory
-python scripts/drl_mnq_loop.py root-cause --hypothesis "..." --evidence "..."
-python scripts/drl_mnq_loop.py try --root-cause RC2 --parent A0001 --set cost_mult=5 \
+python scripts/research/drl_mnq_loop.py status
+python scripts/research/drl_mnq_loop.py memory
+python scripts/research/drl_mnq_loop.py root-cause --hypothesis "..." --evidence "..."
+python scripts/research/drl_mnq_loop.py try --root-cause RC2 --parent A0001 --set cost_mult=5 \
     --rationale "..." --predict-sharpe -0.3 --predict "..."
-python scripts/drl_mnq_loop.py batch reports/drl_mnq/proposals/round1.json
-python scripts/drl_mnq_loop.py gate --id A000N
-python scripts/drl_mnq_loop.py lockbox --id A000N --human-ok
+python scripts/research/drl_mnq_loop.py batch reports/drl_mnq/proposals/round1.json
+python scripts/research/drl_mnq_loop.py gate --id A000N
+python scripts/research/drl_mnq_loop.py lockbox --id A000N --human-ok
 ```
 
 Tests: `pytest tests/test_drl_mnq.py`. They cover:

@@ -121,7 +121,7 @@ from ..lob.order_book_cpp import LimitOrderBook
 ### Step 3: Verify
 Run the trading interface and verify it works:
 ```bash
-python3 scripts/run_interface.py
+python3 scripts/simulator/run_interface.py
 ```
 
 ### Step 4: Benchmark

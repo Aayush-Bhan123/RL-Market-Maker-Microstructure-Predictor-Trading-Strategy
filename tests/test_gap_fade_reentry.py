@@ -5,29 +5,16 @@ On Dec 21 GM was closed for profit and shorted again in the same cycle, on the s
 Fake broker and clock; the state file is redirected to tmp, so no live state is touched.
 """
 
-import importlib.util
 import json
 import sys
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 
+from scripts.live import gap_fade
 from src.live import market_hours as mh
-
-REPO = Path(__file__).resolve().parents[1]
-
-
-def _script(name):
-    key = f"_live_script_{name}"
-    if key not in sys.modules:
-        spec = importlib.util.spec_from_file_location(key, REPO / "scripts" / f"{name}.py")
-        mod = importlib.util.module_from_spec(spec)
-        sys.modules[key] = mod
-        spec.loader.exec_module(mod)
-    return sys.modules[key]
 
 
 class Broker:
@@ -62,7 +49,7 @@ class Broker:
 
 @pytest.fixture
 def gf(tmp_path, monkeypatch):
-    mod = _script("gap_fade")
+    mod = gap_fade
     clock = SimpleNamespace(t=datetime(2026, 12, 28, 9, 31, tzinfo=mh.ET))
 
     def sleep(seconds):

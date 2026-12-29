@@ -10,4 +10,4 @@ services:
     volumes:
       - ./src:/app/src
       - ./scripts:/app/scripts
-    command: python scripts/run_interface.py
+    command: python scripts/simulator/run_interface.py

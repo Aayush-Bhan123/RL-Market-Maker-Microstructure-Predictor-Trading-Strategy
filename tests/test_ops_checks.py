@@ -4,31 +4,19 @@ Fake logs, broker and command runner only: nothing calls Claude, the network, th
 suite or the notification centre, and nothing is written outside tmp.
 """
 
-import importlib.util
 import json
 import sys
 from datetime import date
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-REPO = Path(__file__).resolve().parents[1]
-
-
-def _script(name):
-    key = f"_live_script_{name}"
-    if key not in sys.modules:
-        spec = importlib.util.spec_from_file_location(key, REPO / "scripts" / f"{name}.py")
-        mod = importlib.util.module_from_spec(spec)
-        sys.modules[key] = mod
-        spec.loader.exec_module(mod)
-    return sys.modules[key]
+from scripts.live import daily_review, premarket_check
 
 
 @pytest.fixture
 def dr(tmp_path, monkeypatch):
-    mod = _script("daily_review")
+    mod = daily_review
     for name, value in (
         ("OUT_DIR", tmp_path / "out"),
         ("RUNS_PATH", tmp_path / "runs.jsonl"),
@@ -268,7 +256,7 @@ class Client:
 
 
 def test_premarket_flags_leftover_positions_and_an_unfinished_yesterday(tmp_path):
-    pm = _script("premarket_check")
+    pm = premarket_check
     pairs = tmp_path / "pairs.json"
     pairs.write_text(json.dumps({"pairs": [{"symbol1": "TLT", "symbol2": "IEF"}]}))
     results = pm.account_checks(
@@ -286,10 +274,10 @@ def test_premarket_flags_leftover_positions_and_an_unfinished_yesterday(tmp_path
 
 
 def test_premarket_flags_battery_and_uncommitted_code(tmp_path):
-    pm = _script("premarket_check")
+    pm = premarket_check
     replies = {
         "branch": "main\n",
-        "status": " M scripts/gap_fade.py\n",
+        "status": " M scripts/live/gap_fade.py\n",
         "batt": "Now drawing from 'Battery Power'\n",
         "pytest": "3 passed in 1s\n",
     }

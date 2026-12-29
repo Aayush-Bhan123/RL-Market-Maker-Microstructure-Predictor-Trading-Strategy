@@ -7,7 +7,7 @@ against the trading interface.
 |---|---|
 | Simulated market | `src/lob/simulated_market.py` |
 | Training environment | `src/rl/lob_env.py` |
-| Training | `scripts/train_rl.py` |
+| Training | `scripts/simulator/train_rl.py` |
 | Optional predictor | `src/predictor/short_term_predictor.py` |
 | Strategy that quotes with a trained agent | `src/strategies/rl_mm.py` |
 
@@ -28,7 +28,7 @@ the leaning rule's (standard error 10), and its P&L $1.40 below.
 ## Train it
 
 ```bash
-python scripts/train_rl.py --episodes 1000 --save-path models/rl_mm_agent
+python scripts/simulator/train_rl.py --episodes 1000 --save-path models/rl_mm_agent
 ```
 
 On a 2-core cloud machine, 1,000 episodes took about 12 minutes, or 20 with the predictor. The script
@@ -43,7 +43,7 @@ steps is about zero. It needs real order book data to be useful.
 ## Run it
 
 ```bash
-python scripts/run_interface.py                                            # terminal 1
+python scripts/simulator/run_interface.py                                            # terminal 1
 python scripts/run_rl_strategy.py --model-path models/rl_mm_agent.zip      # terminal 2
 ```
 

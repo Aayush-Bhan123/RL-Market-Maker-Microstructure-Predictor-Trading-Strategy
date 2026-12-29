@@ -58,8 +58,8 @@ Some things it has caught:
 - **Predictions run hot.** Results came in below the prediction in 77% of the futures attempts.
 
 ```bash
-python scripts/drl_mnq_loop.py status            # futures attempts
-python scripts/alpaca_loop.py mm status          # market making; also: pairs, live
+python scripts/research/drl_mnq_loop.py status            # futures attempts
+python scripts/research/alpaca_loop.py mm status          # market making; also: pairs, live
 ```
 
 The equity loops run on the price data in `data/`. The futures loop also needs MNQ minute bars,
@@ -119,9 +119,9 @@ directly, but slower at adding orders through its Python wrapper, so the Python 
 ([benchmark](core/cpp/README.md#performance)).
 
 ```bash
-python scripts/run_interface.py                        # the exchange, on port 8000
-python scripts/run_strategy.py --strategy symmetric    # a market maker, in another terminal
-python scripts/train_rl.py --episodes 1000             # train the RL agent
+python scripts/simulator/run_interface.py                        # the exchange, on port 8000
+python scripts/simulator/run_strategy.py --strategy symmetric    # a market maker, in another terminal
+python scripts/simulator/train_rl.py --episodes 1000             # train the RL agent
 ```
 
 See [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) for the components.
@@ -150,8 +150,8 @@ ALPACA_DATA_BASE_URL=https://data.alpaca.markets
 Then train the pair models and try a session that places no orders:
 
 ```bash
-python scripts/pretrain_rl.py --multi-timeframe
-python scripts/monday_session.py --signal-mode hybrid --multi-timeframe --dry-run --no-wait
+python scripts/live/pretrain_rl.py --multi-timeframe
+python scripts/live/monday_session.py --signal-mode hybrid --multi-timeframe --dry-run --no-wait
 ```
 
 ## Where things are
@@ -160,7 +160,7 @@ python scripts/monday_session.py --signal-mode hybrid --multi-timeframe --dry-ru
 |---|---|
 | `src/research/`, `reports/drl_mnq/`, `reports/alpaca/` | The research loops and their ledgers |
 | `docs/paper/` | The paper draft; its tables are generated from the ledgers |
-| `src/live/`, `scripts/daily_autorun.sh`, `scripts/monday_session.py` | The paper-trading bot |
+| `src/live/`, `scripts/daily_autorun.sh`, `scripts/live/monday_session.py` | The paper-trading bot |
 | `src/lob/`, `core/cpp/`, `src/interface/`, `src/strategies/`, `src/rl/lob_env.py` | The order book simulator |
 | `src/rates/`, `src/options/`, `src/execution/`, `src/portfolio/` | Smaller studies: Treasury futures, options, execution algorithms, portfolio weights |
 | `tests/` | The test suite |

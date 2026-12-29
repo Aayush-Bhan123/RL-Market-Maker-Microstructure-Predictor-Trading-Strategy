@@ -2,7 +2,7 @@
 """Paper-trade the Nasdaq RTH opening-range breakout (ORB) on MNQ/NQ at IBKR.
 
 Same rules as tradingview/nasdaq_rth_orb.pine and the research backtest
-(scripts/futures_orb_vwap_backtest.py, strategy rth_orb):
+(scripts/research/futures_orb_vwap_backtest.py, strategy rth_orb):
   - opening range = high/low of the 1-minute bars that start 09:30-09:44 ET
     (the day is skipped if there are fewer than 3 such bars)
   - from 09:45 ET: a buy stop at the range high and a sell stop at the range

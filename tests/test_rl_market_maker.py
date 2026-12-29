@@ -1,20 +1,17 @@
 """The simulated market, the agent's view of it, and the path from training to quoting."""
 
-import importlib.util
 import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
 from gymnasium.utils.env_checker import check_env
 
+from scripts.simulator import train_rl
 from src.lob.order_book import LimitOrderBook, Order
 from src.predictor.short_term_predictor import PredictorWrapper
 from src.rl.lob_env import AGENT, OBS_SIZE, LOBMarketMakingEnv, quotes_from_action
 from src.strategies.base_strategy import MarketState, Quote
 from src.strategies.rl_mm import RLMarketMaker
-
-REPO = Path(__file__).resolve().parents[1]
 
 
 def trained_predictor():
@@ -100,9 +97,6 @@ def test_a_saved_predictor_gives_the_same_forecasts(tmp_path):
 
 @pytest.mark.parametrize("extra", [[], ["--use-predictor"]], ids=["plain", "predictor"])
 def test_train_save_load_and_quote(extra, tmp_path, monkeypatch, capsys):
-    spec = importlib.util.spec_from_file_location("train_rl", REPO / "scripts" / "train_rl.py")
-    train_rl = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(train_rl)
     monkeypatch.setattr(train_rl, "train_predictor", lambda: (trained_predictor(), 0.0))
     monkeypatch.setattr(train_rl, "evaluate", lambda policy, make_env: (0.0, 0.0, 0.0))
     monkeypatch.setattr(

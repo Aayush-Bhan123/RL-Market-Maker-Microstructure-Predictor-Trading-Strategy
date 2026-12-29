@@ -1,14 +1,10 @@
 """Tests for the MNQ direct-RL research loop: no lookahead, honest P&L, honest ledger."""
 
 import json
-import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
 import torch
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.research.drl_mnq import data as D  # noqa: E402
 from src.research.drl_mnq import evaluate as E  # noqa: E402

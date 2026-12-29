@@ -29,7 +29,7 @@ echo "Top: $SCAN_TOP | gate p<=$SCAN_PVALUE | lookback: $SCAN_LOOKBACK" >> "$RUN
 echo "Started: $(TZ='America/New_York' date '+%H:%M:%S ET')" >> "$RUN_LOG"
 echo "═══════════════════════════════════════════════" >> "$RUN_LOG"
 
-python3 scripts/scan_universe.py \
+python3 scripts/live/scan_universe.py \
     --top "$SCAN_TOP" \
     --pvalue "$SCAN_PVALUE" \
     --lookback "$SCAN_LOOKBACK" >> "$RUN_LOG" 2>&1 \

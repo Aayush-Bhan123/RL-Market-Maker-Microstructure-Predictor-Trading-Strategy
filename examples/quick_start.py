@@ -115,9 +115,9 @@ def main():
     print("=" * 60)
     print()
     print("Next Steps:")
-    print("  1. Start the trading interface: python scripts/run_interface.py")
-    print("  2. Run a strategy: python scripts/run_strategy.py --strategy symmetric")
-    print("  3. Train RL agent: python scripts/train_rl.py")
+    print("  1. Start the trading interface: python scripts/simulator/run_interface.py")
+    print("  2. Run a strategy: python scripts/simulator/run_strategy.py --strategy symmetric")
+    print("  3. Train RL agent: python scripts/simulator/train_rl.py")
     print()
 
 

@@ -5,27 +5,12 @@ INTC/AMD (one hedge leg worth ~$1,700 against a $500 cap), a negative hedge rati
 (GOOGL/META), and two pairs sharing AMD, whose bots read each other's AMD shares.
 """
 
-import importlib.util
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 import src.live.alpaca_paper as AP
-
-REPO = Path(__file__).resolve().parents[1]
-
-
-@pytest.fixture(scope="module")
-def su():
-    key = "_live_script_scan_universe"
-    if key not in sys.modules:
-        spec = importlib.util.spec_from_file_location(key, REPO / "scripts" / "scan_universe.py")
-        mod = importlib.util.module_from_spec(spec)
-        sys.modules[key] = mod
-        spec.loader.exec_module(mod)
-    return sys.modules[key]
+from scripts.live import scan_universe as su
 
 
 @pytest.mark.parametrize(
@@ -40,7 +25,7 @@ def su():
         (38.0, 447.0, 3.76),  # INTC/AMD: blocked
     ],
 )
-def test_scanner_sizes_pairs_exactly_like_the_live_bot(su, tmp_path, p1, p2, beta):
+def test_scanner_sizes_pairs_exactly_like_the_live_bot(tmp_path, p1, p2, beta):
     bot = AP.AlpacaPairsPaperBot(
         object(),
         ("AAA", "BBB"),
@@ -67,7 +52,7 @@ def _row(pair, beta, p1, p2, score, half_life=9.0):
     }
 
 
-def test_selection_skips_pairs_the_bot_cannot_trade(su):
+def test_selection_skips_pairs_the_bot_cannot_trade():
     ranked = [
         _row("COST/WMT", 5.475, 1040.70, 121.76, 0.92),  # one COST share is over the cap
         _row("TLT/IEF", 1.402, 80.34, 90.93, 0.80),
@@ -88,7 +73,7 @@ def test_selection_skips_pairs_the_bot_cannot_trade(su):
     assert "AXP/COF" not in reasons  # never reached: top=2 already filled
 
 
-def test_selection_skips_pairs_that_revert_faster_than_the_noise_floor(su):
+def test_selection_skips_pairs_that_revert_faster_than_the_noise_floor():
     selected, rejected = su.select(
         [
             _row("AGG/BND", 1.369, 99.0, 73.0, 0.9, half_life=1.0),

@@ -2,7 +2,7 @@
 
 The self-improving loop from `src/research/drl_mnq/`, applied to the Alpaca equity work. It places
 no orders, makes no broker calls and does not touch the live bot. The shared ledger and statistics
-code is in `src/research/loop/`. The CLI is `scripts/alpaca_loop.py <task> <command>`.
+code is in `src/research/loop/`. The CLI is `scripts/research/alpaca_loop.py <task> <command>`.
 
 | Task | What it evaluates | Evaluator | Ledger |
 |---|---|---|---|
@@ -11,11 +11,11 @@ code is in `src/research/loop/`. The CLI is `scripts/alpaca_loop.py <task> <comm
 | `live` | the live paper account's own history (retrospective) | `live.py`: realised P&L from the session logs (equity minus unrealised P&L), attributed by sleeve | `reports/alpaca/live/` |
 
 ```bash
-python scripts/alpaca_loop.py pairs status
-python scripts/alpaca_loop.py pairs batch reports/alpaca/pairs/round2.json   # each proposal needs prediction.sharpe
-python scripts/alpaca_loop.py mm memory                                       # writes reports/alpaca/mm/MEMORY.md
-python scripts/alpaca_loop.py live rebuild                                    # writes reports/alpaca/live/daily.csv
-python scripts/paper_tables.py                                                # LaTeX tables for docs/paper/
+python scripts/research/alpaca_loop.py pairs status
+python scripts/research/alpaca_loop.py pairs batch reports/alpaca/pairs/round2.json   # each proposal needs prediction.sharpe
+python scripts/research/alpaca_loop.py mm memory                                       # writes reports/alpaca/mm/MEMORY.md
+python scripts/research/alpaca_loop.py live rebuild                                    # writes reports/alpaca/live/daily.csv
+python scripts/research/paper_tables.py                                                # LaTeX tables for docs/paper/
 ```
 
 ## Results so far

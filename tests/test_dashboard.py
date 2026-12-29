@@ -62,4 +62,4 @@ def test_without_the_interface_it_says_how_to_start_it(app, monkeypatch):
     monkeypatch.setattr("requests.request", refuse)
     app.run()
     assert not app.exception
-    assert "scripts/run_interface.py" in app.warning[0].value
+    assert "scripts/simulator/run_interface.py" in app.warning[0].value

@@ -4,13 +4,13 @@ install:
 	pip3 install -r requirements.txt
 
 run-interface:
-	python3 scripts/run_interface.py
+	python3 scripts/simulator/run_interface.py
 
 run-strategy:
-	python3 scripts/run_strategy.py --strategy symmetric
+	python3 scripts/simulator/run_strategy.py --strategy symmetric
 
 train-rl:
-	python3 scripts/train_rl.py --episodes 1000
+	python3 scripts/simulator/train_rl.py --episodes 1000
 
 test:
 	pytest tests/ -v

@@ -3,22 +3,17 @@
 from __future__ import annotations
 
 import csv
-import importlib.util
 import json
-import sys
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-
 pytest.importorskip("ib_insync")
 
+from scripts import run_orb_live_paper as orb
 from src.live.ibkr_futures import (  # noqa: E402
     FillView,
     IBKRConfig,
@@ -29,13 +24,6 @@ from src.live.ibkr_futures import (  # noqa: E402
     pick_front_month,
     round_to_tick,
 )
-
-_spec = importlib.util.spec_from_file_location(
-    "run_orb_live_paper", ROOT / "scripts" / "run_orb_live_paper.py"
-)
-orb = importlib.util.module_from_spec(_spec)
-sys.modules["run_orb_live_paper"] = orb  # dataclasses look the module up while loading
-_spec.loader.exec_module(orb)
 
 ET = ZoneInfo("America/New_York")
 CT = ZoneInfo("America/Chicago")

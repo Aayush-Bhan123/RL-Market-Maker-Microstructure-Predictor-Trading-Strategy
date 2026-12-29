@@ -13,7 +13,7 @@ This pivot is consistent with the observed result that daily cointegration signa
 
 ## 1min Feature Pipeline
 
-Implemented in [scripts/run_microstructure_pivot.py](../scripts/run_microstructure_pivot.py).
+Implemented in [scripts/research/run_microstructure_pivot.py](../scripts/research/run_microstructure_pivot.py).
 
 Core feature groups:
 - Returns and momentum: ret_1m, mom_3, mom_10
@@ -68,13 +68,13 @@ Environment implementation:
 - [src/rl/microstructure_dataset_env.py](../src/rl/microstructure_dataset_env.py)
 
 Training + evaluation runner:
-- [scripts/train_microstructure_rl.py](../scripts/train_microstructure_rl.py)
+- [scripts/research/train_microstructure_rl.py](../scripts/research/train_microstructure_rl.py)
 
 Run sequence:
 ```bash
-python3 scripts/run_microstructure_pivot.py
-python3 scripts/train_microstructure_rl.py --timesteps 120000
-python3 scripts/run_microstructure_rl_sweep_walkforward.py --n-envs 2 --episode-length 390
+python3 scripts/research/run_microstructure_pivot.py
+python3 scripts/research/train_microstructure_rl.py --timesteps 120000
+python3 scripts/research/run_microstructure_rl_sweep_walkforward.py --n-envs 2 --episode-length 390
 ```
 
 RL outputs:

@@ -19,20 +19,20 @@ Open a **new terminal** and run:
 
 ```bash
 # Symmetric market maker (simplest)
-python3 scripts/run_strategy.py --strategy symmetric
+python3 scripts/simulator/run_strategy.py --strategy symmetric
 
 # Inventory-aware market maker
-python3 scripts/run_strategy.py --strategy inventory_skew
+python3 scripts/simulator/run_strategy.py --strategy inventory_skew
 
 # Adaptive spread market maker
-python3 scripts/run_strategy.py --strategy adaptive
+python3 scripts/simulator/run_strategy.py --strategy adaptive
 ```
 
 ## 3. Train and Run RL Agent
 
 ```bash
 # Terminal 1: Train RL agent (takes a few minutes)
-python3 scripts/train_rl.py --episodes 500 --save-path models/rl_mm_agent
+python3 scripts/simulator/train_rl.py --episodes 500 --save-path models/rl_mm_agent
 
 # Terminal 2: Run trained RL agent
 python3 scripts/run_rl_strategy.py --model-path models/rl_mm_agent.zip
@@ -129,7 +129,7 @@ lsof -ti:8000
 
 # Restart if needed
 pkill -f run_interface.py
-python3 scripts/run_interface.py
+python3 scripts/simulator/run_interface.py
 ```
 
 ### Strategy can't connect?

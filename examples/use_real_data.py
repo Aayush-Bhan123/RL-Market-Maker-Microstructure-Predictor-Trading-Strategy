@@ -49,7 +49,7 @@ def main():
     print()
     print("=" * 70)
     print("To use with trading interface:")
-    print("  python3 scripts/run_interface.py --data-source yahoo --symbol AAPL")
+    print("  python3 scripts/simulator/run_interface.py --data-source yahoo --symbol AAPL")
     print("=" * 70)
 
 

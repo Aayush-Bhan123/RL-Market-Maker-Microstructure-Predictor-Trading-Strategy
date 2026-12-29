@@ -163,7 +163,7 @@ def update_dashboard(_):
 
     # ── Status bar ──
     if not events:
-        status = "⏳ No active session. Start with: python3 scripts/monday_session.py"
+        status = "⏳ No active session. Start with: python3 scripts/live/monday_session.py"
     elif session_end:
         status = f"✅ Session ended. Final P&L: ${session_end.get('session_pnl', 0):+.2f} | Trades: {session_end.get('trades', 0)}"
     else:

@@ -102,7 +102,7 @@ quality.
 
 ## Phases
 
-1. **Built 2026-12-24:** `scripts/premarket_check.py` and `scripts/daily_review.py`, run by the
+1. **Built 2026-12-24:** `scripts/live/premarket_check.py` and `scripts/live/daily_review.py`, run by the
    autorun (first step at 09:15, last step after the close). The brief is `claude -p` on the current
    Claude Code sign-in; alerts are macOS notifications. Not built yet from the check list above: leg
    sizes against the hedge ratio, the equity change against realised P&L, and whether each side

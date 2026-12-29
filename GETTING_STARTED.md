@@ -10,7 +10,7 @@ Open a **new terminal window** and run:
 cd /Users/aayushbhan/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy
 
 # Run a simple symmetric market maker
-python3 scripts/run_strategy.py --strategy symmetric --client-id mm_1
+python3 scripts/simulator/run_strategy.py --strategy symmetric --client-id mm_1
 ```
 
 **What this does:**
@@ -40,7 +40,7 @@ python3 scripts/run_strategy.py --strategy symmetric --client-id mm_1
 
 ```bash
 # Train a reinforcement learning agent
-python3 scripts/train_rl.py --episodes 500 --save-path models/rl_mm_agent
+python3 scripts/simulator/train_rl.py --episodes 500 --save-path models/rl_mm_agent
 
 # After training, run it:
 python3 scripts/run_rl_strategy.py --model-path models/rl_mm_agent.zip
@@ -93,7 +93,7 @@ This shows:
 ### Beginner (Start Here)
 1. ✅ Run `demo_workflow.sh` to see the system
 2. ✅ Open http://127.0.0.1:8000/docs and explore API
-3. ✅ Run a simple strategy: `python3 scripts/run_strategy.py --strategy symmetric`
+3. ✅ Run a simple strategy: `python3 scripts/simulator/run_strategy.py --strategy symmetric`
 
 ### Intermediate
 4. ✅ Try different strategies (inventory_skew, adaptive)
@@ -101,7 +101,7 @@ This shows:
 6. ✅ Explore notebooks: `notebooks/example_analysis.ipynb`
 
 ### Advanced
-7. ✅ Train RL agent: `python3 scripts/train_rl.py`
+7. ✅ Train RL agent: `python3 scripts/simulator/train_rl.py`
 8. ✅ Build C++ engine: `cd core/cpp && python3 setup.py build_ext --inplace`
 9. ✅ Customize strategies or add new features
 
@@ -141,7 +141,7 @@ The interface terminal shows:
 **Run this command in a new terminal:**
 
 ```bash
-python3 scripts/run_strategy.py --strategy symmetric --client-id mm_1
+python3 scripts/simulator/run_strategy.py --strategy symmetric --client-id mm_1
 ```
 
 This will:
