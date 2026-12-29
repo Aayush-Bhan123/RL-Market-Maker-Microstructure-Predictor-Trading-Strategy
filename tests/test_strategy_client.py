@@ -1,10 +1,14 @@
-"""A strategy must quote on the newest book, however slowly it quotes."""
+"""A strategy must quote on the newest book, however slowly it quotes. The exchange must notice
+when it leaves."""
 
 import asyncio
+import json
 
 import pytest
+import uvicorn
 import websockets
 
+from src.interface.trading_interface import TradingInterface
 from src.strategies.strategy_client import StrategyClient
 
 
@@ -46,3 +50,28 @@ def test_a_lost_connection_is_reported():
 
     with pytest.raises(ConnectionError, match="gone"):
         asyncio.run(asyncio.wait_for(scenario(), 5))
+
+
+def test_the_exchange_forgets_a_client_that_left_and_can_then_stop():
+    async def scenario():
+        ui = TradingInterface()
+        server = uvicorn.Server(uvicorn.Config(ui.app, port=0, log_level="error"))
+        running = asyncio.create_task(server.serve())
+        while not server.started:
+            await asyncio.sleep(0.01)
+        url = f"ws://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}/ws"
+
+        async with websockets.connect(f"{url}/md") as book, websockets.connect(f"{url}/fills/mm"):
+            updates = [json.loads(await book.recv()) for _ in range(3)]
+            assert len(ui.md_subscribers) == len(ui.fill_subscribers["mm"]) == 1
+        while ui.md_subscribers or ui.fill_subscribers["mm"]:
+            await asyncio.sleep(0.01)
+
+        async with websockets.connect(f"{url}/md") as staying:
+            await staying.recv()
+            server.should_exit = True  # what Ctrl+C does; it used to wait forever here
+            await running
+        return updates
+
+    updates = asyncio.run(asyncio.wait_for(scenario(), 20))
+    assert all(update["mid"] for update in updates[1:])

@@ -292,48 +292,44 @@ class TradingInterface:
         @self.app.websocket("/ws/md")
         async def market_data_websocket(websocket: WebSocket):
             """WebSocket for market data (L1/L2)"""
-            await websocket.accept()
-            self.md_subscribers.append(websocket)
-
-            try:
-                # Send initial snapshot
-                snapshot = self.lob.get_book_snapshot()
-                await websocket.send_json(snapshot)
-
-                # Keep connection alive
-                while True:
-                    await asyncio.sleep(1.0)
-                    # Market data is pushed by background task
-            except WebSocketDisconnect:
-                self.md_subscribers.remove(websocket)
+            await self._subscribe(websocket, self.md_subscribers, [self.lob.get_book_snapshot()])
 
         @self.app.websocket("/ws/fills/{client_id}")
         async def fills_websocket(websocket: WebSocket, client_id: str):
-            """WebSocket for fill notifications"""
-            await websocket.accept()
-            self.fill_subscribers[client_id].append(websocket)
+            """WebSocket for fill notifications, starting with the last ten"""
+            recent = [self._fill_message(f) for f in self.lob.get_client_fills(client_id)[-10:]]
+            await self._subscribe(websocket, self.fill_subscribers[client_id], recent)
 
-            try:
-                # Send recent fills
-                recent_fills = self.lob.get_client_fills(client_id)[-10:]
-                for fill in recent_fills:
-                    await websocket.send_json(
-                        {
-                            "event": "fill",
-                            "order_id": fill.order_id,
-                            "side": fill.side,
-                            "price": fill.price,
-                            "size": fill.size,
-                            "timestamp": fill.timestamp,
-                        }
-                    )
+    @staticmethod
+    async def _subscribe(websocket: WebSocket, subscribers: List[WebSocket], first: List[Dict]):
+        """Send the first messages, then stay subscribed until the client leaves.
 
-                # Keep connection alive
-                while True:
-                    await asyncio.sleep(1.0)
-            except WebSocketDisconnect:
-                if client_id in self.fill_subscribers:
-                    self.fill_subscribers[client_id].remove(websocket)
+        Other tasks push the updates. Reading is what notices a client leaving: handlers that
+        only slept never ended, and kept the server from shutting down.
+        """
+        await websocket.accept()
+        subscribers.append(websocket)
+        try:
+            for message in first:
+                await websocket.send_json(message)
+            async for _ in websocket.iter_text():
+                pass
+        except WebSocketDisconnect:
+            pass
+        finally:
+            if websocket in subscribers:
+                subscribers.remove(websocket)
+
+    @staticmethod
+    def _fill_message(fill: Fill) -> Dict:
+        return {
+            "event": "fill",
+            "order_id": fill.order_id,
+            "side": fill.side,
+            "price": fill.price,
+            "size": fill.size,
+            "timestamp": fill.timestamp,
+        }
 
     async def _handle_fills(self, fills: List[Fill]):
         """
@@ -346,31 +342,18 @@ class TradingInterface:
         for fill in fills:
             self.risk_manager.update_position(fill.client_id, fill.side, fill.size, fill.price)
         for fill in fills:
-            await self._push_fill(fill)
+            subscribers = self.fill_subscribers.get(fill.client_id, [])
+            await self._broadcast(self._fill_message(fill), subscribers)
 
-    async def _push_fill(self, fill: Fill):
-        """Push fill notification to client's WebSocket"""
-        if fill.client_id in self.fill_subscribers:
-            message = {
-                "event": "fill",
-                "order_id": fill.order_id,
-                "side": fill.side,
-                "price": fill.price,
-                "size": fill.size,
-                "timestamp": fill.timestamp,
-            }
-
-            # Send to all subscribers for this client
-            disconnected = []
-            for ws in self.fill_subscribers[fill.client_id]:
-                try:
-                    await ws.send_json(message)
-                except Exception:
-                    disconnected.append(ws)
-
-            # Remove disconnected clients
-            for ws in disconnected:
-                self.fill_subscribers[fill.client_id].remove(ws)
+    @staticmethod
+    async def _broadcast(message: Dict, subscribers: List[WebSocket]):
+        """Send to every subscriber, and forget those that are gone"""
+        for ws in list(subscribers):
+            try:
+                await ws.send_json(message)
+            except Exception:
+                if ws in subscribers:
+                    subscribers.remove(ws)
 
     async def _market_data_generator(self):
         """Background task to generate synthetic market data"""
@@ -383,20 +366,7 @@ class TradingInterface:
         while self.md_running:
             await self._handle_fills(market.step())
 
-            # Push market data to subscribers
-            snapshot = self.lob.get_book_snapshot()
-            disconnected = []
-            for ws in self.md_subscribers:
-                try:
-                    await ws.send_json(snapshot)
-                except Exception:
-                    disconnected.append(ws)
-
-            # Remove disconnected clients
-            for ws in disconnected:
-                if ws in self.md_subscribers:
-                    self.md_subscribers.remove(ws)
-
+            await self._broadcast(self.lob.get_book_snapshot(), self.md_subscribers)
             await asyncio.sleep(0.1)  # 10 updates per second
 
     def get_app(self) -> FastAPI:
