@@ -9,11 +9,13 @@ Output: ranked universe CSV + bar chart.
 SPY/IVV is tagged as BENCHMARK and excluded from tradeable universe.
 """
 
-import os, warnings
+import os
+import warnings
+
+import matplotlib
 import numpy as np
 import pandas as pd
 from statsmodels.tsa.stattools import coint
-import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt

@@ -2,8 +2,9 @@
 Portfolio Optimization: Mean-Variance, Risk Parity, etc.
 """
 
-import numpy as np
 from typing import Dict
+
+import numpy as np
 from scipy.optimize import minimize
 
 

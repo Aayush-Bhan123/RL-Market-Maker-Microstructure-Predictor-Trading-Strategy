@@ -12,15 +12,14 @@ Usage:
 import json
 import os
 import sys
-from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import dash
-from dash import dcc, html, dash_table
-from dash.dependencies import Input, Output
 import plotly.graph_objects as go
+from dash import dcc, html
+from dash.dependencies import Input, Output
 from plotly.subplots import make_subplots
 
 # ── Paths ──────────────────────────────────────────────────────────────────────

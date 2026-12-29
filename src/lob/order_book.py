@@ -3,11 +3,11 @@ Limit Order Book (LOB) and Matching Engine
 Implements price-time priority matching with partial fills
 """
 
-from collections import deque, defaultdict
-from dataclasses import dataclass, field
-from typing import Dict, List, Tuple, Optional
 import time
 import uuid
+from collections import defaultdict, deque
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Tuple
 
 
 @dataclass

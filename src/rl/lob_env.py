@@ -2,14 +2,15 @@
 Gym-compatible RL environment for market making on a simulated order book
 """
 
-import gymnasium as gym
-from gymnasium import spaces
-import numpy as np
-from typing import Dict, List, Tuple, Optional
+from typing import Dict, List, Optional, Tuple
 
+import gymnasium as gym
+import numpy as np
+from gymnasium import spaces
+
+from ..features.microstructure import MicrostructureFeatureExtractor
 from ..lob.order_book import Fill, LimitOrderBook, Order
 from ..lob.simulated_market import SimulatedMarket
-from ..features.microstructure import MicrostructureFeatureExtractor
 from ..predictor.short_term_predictor import PredictorWrapper
 
 OBS_SIZE = 12  # 11 market features and the inventory

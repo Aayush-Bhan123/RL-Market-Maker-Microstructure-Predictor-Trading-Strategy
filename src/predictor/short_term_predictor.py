@@ -3,10 +3,9 @@ Short-term microstructure predictor
 Predicts next-period signed return or adverse selection probability
 """
 
+import numpy as np
 import torch
 import torch.nn as nn
-import numpy as np
-from typing import Optional, Tuple
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.preprocessing import StandardScaler
 

@@ -12,7 +12,7 @@ Usage:
 import argparse
 import os
 import sys
-from typing import Dict, List, Tuple
+from typing import Dict, Tuple
 
 import matplotlib
 
@@ -435,7 +435,7 @@ def main():
                     transaction_cost_bps=args.transaction_cost_bps,
                     capital=args.capital,
                 )
-            except Exception as e:
+            except Exception:
                 bl_pnl = pd.Series([0.0])
                 bl_row = {
                     "total_dollar_pnl": 0.0,

@@ -110,7 +110,9 @@ def build_digest(day: str, log_dir: Path = None, state_path: Path = None) -> dic
         d["holiday"] = True
         return d
 
-    first = lambda name: next((e for e in events if e["event"] == name), None)
+    def first(name):
+        return next((e for e in events if e["event"] == name), None)
+
     start, opened = first("session_start") or {}, first("market_open") or {}
     end = next((e for e in reversed(events) if e["event"] == "session_end"), {})
     snaps = [e for e in events if e["event"] == "snapshot"]
@@ -142,7 +144,10 @@ def build_digest(day: str, log_dir: Path = None, state_path: Path = None) -> dic
     overnight = end.get("overnight_pnl")
     if overnight is None:
         overnight = (first("overnight_pnl") or {}).get("overnight_pnl")
-    money = lambda v: None if v is None else round(float(v), 2)
+
+    def money(v):
+        return None if v is None else round(float(v), 2)
+
     d["pnl"] = {
         "equity_at_open": money(opened.get("equity")),
         "equity_at_close": money(equity_close),

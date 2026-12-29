@@ -2,12 +2,11 @@
 Backtest/Replay system: Replay historical ticks through the same interface
 """
 
-import asyncio
-import pandas as pd
-import numpy as np
-from typing import List, Dict, Optional
-from datetime import datetime
 import time
+from typing import Dict, Optional
+
+import numpy as np
+import pandas as pd
 
 from ..lob.order_book import LimitOrderBook, Order
 from ..risk.risk_manager import ClientRiskState

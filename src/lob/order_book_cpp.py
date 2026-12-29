@@ -6,7 +6,7 @@ Provides drop-in replacement for Python LimitOrderBook
 import importlib.machinery
 import importlib.util
 import os
-from typing import Optional, List, Dict
+from typing import Dict, List, Optional
 
 # `python3 setup.py build_ext --inplace` leaves the module here, which is not on sys.path
 _BUILD_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "core", "cpp"))

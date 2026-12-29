@@ -82,7 +82,9 @@ def _write_day(
 
 
 def _snapshots(start="09:30", end="15:59", skip=()):
-    mins = lambda t: int(t[:2]) * 60 + int(t[3:])
+    def mins(t):
+        return int(t[:2]) * 60 + int(t[3:])
+
     out = []
     for m in range(mins(start), mins(end) + 1):
         if not any(mins(a) < m < mins(b) for a, b in skip):

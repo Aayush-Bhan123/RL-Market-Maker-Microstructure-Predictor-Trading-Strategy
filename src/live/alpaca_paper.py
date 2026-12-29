@@ -16,8 +16,8 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from src.analysis.pairs_trading import PairsTradingStrategy, Pair, SPREAD_CONVENTION
-from src.live.guardrails import TradingGuardrails, GuardrailConfig
+from src.analysis.pairs_trading import SPREAD_CONVENTION, Pair, PairsTradingStrategy
+from src.live.guardrails import GuardrailConfig, TradingGuardrails
 from src.live.regime import RegimeDetector
 
 try:  # news overlay is optional; bot stays fully functional without it
@@ -1066,9 +1066,9 @@ class AlpacaPairsPaperBot:
                 return multi
 
         from src.live.rl_signal import (
-            train_rl_signal_model,
             load_rl_model,
             save_rl_model,
+            train_rl_signal_model,
         )
 
         prices1 = frame[self.symbol1].values
@@ -1322,7 +1322,7 @@ class AlpacaPairsPaperBot:
 
         if pair is None:
             if state in ("long", "short", "mismatch"):
-                print(f"  [GUARD] cointegration gate failed with open position -> closing")
+                print("  [GUARD] cointegration gate failed with open position -> closing")
                 self._close_pair(qty_1, qty_2, dry_run, reason="cointegration-break")
                 return
             print(

@@ -150,7 +150,7 @@ def run(symbol: str) -> None:
     ]:
         bucket_report(tdf, all_days, var, label)
 
-    print(f"\n  --- gated variants (train = first 60%, test = last 40%) ---")
+    print("\n  --- gated variants (train = first 60%, test = last 40%) ---")
     rows = []
     tv = tdf["trail_vol"]
     ow = tdf["or_width"]

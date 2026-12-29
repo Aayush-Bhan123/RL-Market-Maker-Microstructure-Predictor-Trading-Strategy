@@ -1,8 +1,8 @@
+import numpy as np
+
 from src.analysis.pairs_trading import Pair, PairsTradingStrategy
 from src.live.guardrails import GuardrailConfig, TradingGuardrails
 from src.live.rl_signal import PairsSignalEnv
-
-import numpy as np
 
 
 def test_long_spread_pnl_matches_spread_change():

@@ -31,8 +31,7 @@ import sys
 import time
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Deque, Dict, List, Optional, Tuple
+from typing import Deque, Dict, List, Optional
 
 import pandas as pd
 
@@ -44,8 +43,8 @@ except ImportError:  # pragma: no cover
     print("ERROR: `websockets` not installed. Run: pip install websockets")
     sys.exit(1)
 
-from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
 from src.live import halt_flag
+from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
 
 ET = "America/New_York"
 
@@ -233,7 +232,7 @@ class OrderFlowBot:
     async def _close_follow(self, pos: FollowPosition, reason: str) -> None:
         order_side = "sell" if pos.side == "long" else "buy"
         print(f"  [{pos.symbol}] EXIT {pos.side} x{pos.qty} ({reason})")
-        await self._submit_async(pos.symbol, order_side, pos.qty, tag=f"flow-exit")
+        await self._submit_async(pos.symbol, order_side, pos.qty, tag="flow-exit")
         self.open_follows.pop(pos.symbol, None)
 
     async def _manage_exits(self) -> None:

@@ -2,9 +2,11 @@
 Adaptive Spread Market Maker: Adjusts spread based on volatility
 """
 
-from .base_strategy import BaseStrategy, Quote, MarketState
-import numpy as np
 from collections import deque
+
+import numpy as np
+
+from .base_strategy import BaseStrategy, MarketState, Quote
 
 
 class AdaptiveSpreadMarketMaker(BaseStrategy):

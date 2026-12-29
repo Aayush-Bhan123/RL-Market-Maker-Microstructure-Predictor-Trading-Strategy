@@ -23,18 +23,17 @@ import json
 import os
 import sys
 import time as _time
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
-import numpy as np
 import pandas as pd
 
 # Allow running from repo root.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
 from src.live import halt_flag
+from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
 
 ET = "America/New_York"
 SELECTED_PAIRS_PATH = os.path.join(os.path.dirname(__file__), "..", "config", "selected_pairs.json")

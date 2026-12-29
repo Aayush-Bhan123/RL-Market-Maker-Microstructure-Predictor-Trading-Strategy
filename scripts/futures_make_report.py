@@ -7,10 +7,12 @@ equity curve + per-year bars + cost sensitivity, and the honest caveats.
 """
 
 from __future__ import annotations
+
 import os
+
+import matplotlib
 import numpy as np
 import pandas as pd
-import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt

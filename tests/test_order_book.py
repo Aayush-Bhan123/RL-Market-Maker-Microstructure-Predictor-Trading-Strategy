@@ -7,8 +7,10 @@ import random
 
 import pytest
 
-from src.lob.order_book import LimitOrderBook as PythonBook, Order
-from src.lob.order_book_cpp import CPP_AVAILABLE, LimitOrderBook as CppBook
+from src.lob.order_book import LimitOrderBook as PythonBook
+from src.lob.order_book import Order
+from src.lob.order_book_cpp import CPP_AVAILABLE
+from src.lob.order_book_cpp import LimitOrderBook as CppBook
 
 needs_cpp = pytest.mark.skipif(not CPP_AVAILABLE, reason="C++ engine not built")
 

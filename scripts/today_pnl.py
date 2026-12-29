@@ -8,9 +8,9 @@ import os
 import sys
 import urllib.parse
 import urllib.request
+import zoneinfo
 from collections import defaultdict
 from datetime import datetime
-import zoneinfo
 
 
 def _load_env() -> None:

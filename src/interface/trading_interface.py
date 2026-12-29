@@ -2,24 +2,23 @@
 Proprietary Trading Interface: REST API + WebSocket for market data and fills
 """
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Body
-from fastapi.middleware.cors import CORSMiddleware
-from contextlib import asynccontextmanager
-from pydantic import BaseModel, field_validator, model_validator
-from typing import Dict, List, Optional, Any
-import uvicorn
 import asyncio
 import time
 import uuid
-import json
 from collections import defaultdict
+from contextlib import asynccontextmanager
+from typing import Dict, List, Optional
 
 import numpy as np
+import uvicorn
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, model_validator
 
-from ..lob.order_book import LimitOrderBook, Order, Fill
-from ..lob.simulated_market import SimulatedMarket
-from ..risk.risk_manager import RiskManager, RiskLimits
 from ..data.market_data_source import create_data_source
+from ..lob.order_book import Fill, LimitOrderBook, Order
+from ..lob.simulated_market import SimulatedMarket
+from ..risk.risk_manager import RiskLimits, RiskManager
 from .real_market_data import RealMarketDataFeed
 
 
@@ -368,7 +367,7 @@ class TradingInterface:
             for ws in self.fill_subscribers[fill.client_id]:
                 try:
                     await ws.send_json(message)
-                except:
+                except Exception:
                     disconnected.append(ws)
 
             # Remove disconnected clients
@@ -392,7 +391,7 @@ class TradingInterface:
             for ws in self.md_subscribers:
                 try:
                     await ws.send_json(snapshot)
-                except:
+                except Exception:
                     disconnected.append(ws)
 
             # Remove disconnected clients

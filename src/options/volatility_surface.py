@@ -3,11 +3,12 @@ Volatility Surface for Options
 Implied volatility vs strike and maturity
 """
 
+from typing import Dict, List, Tuple
+
 import numpy as np
-import pandas as pd
-from typing import Dict, List, Optional, Tuple
 from scipy.interpolate import griddata
 from scipy.spatial import QhullError
+
 from .pricing import BlackScholes
 
 

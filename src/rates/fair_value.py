@@ -10,7 +10,7 @@ against risk it is already carrying (in DV01 terms, not raw units).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from .bond_math import dv01 as bond_dv01
 from .bond_math import price_from_yield

@@ -2,11 +2,12 @@
 Market Data Sources: Yahoo Finance, Alpha Vantage, etc.
 """
 
-from abc import ABC, abstractmethod
-from typing import Dict, List, Optional, Tuple
-import pandas as pd
 import time
-from datetime import datetime, timedelta
+from abc import ABC, abstractmethod
+from datetime import datetime
+from typing import Dict, Optional
+
+import pandas as pd
 
 
 class MarketDataSource(ABC):

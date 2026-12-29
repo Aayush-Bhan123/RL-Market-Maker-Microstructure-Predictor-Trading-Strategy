@@ -287,7 +287,7 @@ def report_strategy(
     print(f"  Account Sharpe (ann):  {sharpe:+.2f}")
     print(f"  Profit factor (gross): {pf:.2f}")
     print(f"  Exit mix: {reasons}")
-    print(f"  --- overfit / concentration checks ---")
+    print("  --- overfit / concentration checks ---")
     print(
         f"  Top-5 days = {top5 / total * 100 if total else 0:5.1f}% of total net "
         f"(${top5:+.0f} of ${total:+.0f})"
@@ -305,7 +305,7 @@ def report_strategy(
         avg=(col, "mean"),
         hit=(col, lambda s: (s > 0).mean() * 100),
     )
-    print(f"  --- per-year (walk-forward) ---")
+    print("  --- per-year (walk-forward) ---")
     for y, r in yr.iterrows():
         print(
             f"    {int(y)}: n={int(r['n']):4d}  net=${r['net']:+9.0f}  "
@@ -315,7 +315,7 @@ def report_strategy(
     tdf_sorted = tdf.sort_values("day")
     cut = int(len(tdf_sorted) * 0.6)
     tr, te = tdf_sorted.iloc[:cut], tdf_sorted.iloc[cut:]
-    print(f"  --- OOS split (chrono 60/40) ---")
+    print("  --- OOS split (chrono 60/40) ---")
     print(
         f"    TRAIN {tr['day'].min()}..{tr['day'].max()}  avg=${tr[col].mean():+7.2f}  "
         f"hit={(tr[col] > 0).mean() * 100:4.0f}%  total=${tr[col].sum():+8.0f}"

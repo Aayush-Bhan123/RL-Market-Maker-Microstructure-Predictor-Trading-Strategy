@@ -26,7 +26,7 @@ Fill model:
 from __future__ import annotations
 
 from collections import deque
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 import gymnasium as gym
 import numpy as np

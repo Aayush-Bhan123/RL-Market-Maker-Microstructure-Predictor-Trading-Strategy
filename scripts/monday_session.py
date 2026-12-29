@@ -26,11 +26,12 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient, AlpacaPairsPaperBot
-from src.live.guardrails import TradingGuardrails, GuardrailConfig
-from src.live.regime import RegimeDetector
 from src.live import halt_flag
-from src.live.market_hours import TradingDay, trading_day as _trading_day
+from src.live.alpaca_paper import AlpacaConfig, AlpacaPairsPaperBot, AlpacaRestClient
+from src.live.guardrails import GuardrailConfig, TradingGuardrails
+from src.live.market_hours import TradingDay
+from src.live.market_hours import trading_day as _trading_day
+from src.live.regime import RegimeDetector
 
 try:  # optional news overlay
     from src.signals.news_sentiment import load_latest_scores as _load_news_scores
@@ -348,7 +349,7 @@ class MultiPairSession:
             if initial:
                 print(f"  [NEWS] overlay ON but artifact missing: {path}")
                 print(
-                    f"  [NEWS] run scripts/news_signal.py to populate it (gate is inert until then)"
+                    "  [NEWS] run scripts/news_signal.py to populate it (gate is inert until then)"
                 )
             return
         if mtime <= self._news_mtime:
@@ -388,7 +389,7 @@ class MultiPairSession:
             f"trend-exit={gc.trend_exit_cycles}cyc@|z|>{gc.trend_exit_min_zscore:.1f}"
         )
         if self.use_multi_timeframe:
-            print(f"  Signal layering: MULTI-TIMEFRAME (daily direction + intraday timing)")
+            print("  Signal layering: MULTI-TIMEFRAME (daily direction + intraday timing)")
         if self.use_news_overlay:
             n_material = sum(1 for v in self.news_scores.values() if v.get("has_material_event"))
             exit_mode = "entry+exit" if self.news_exit_on_catalyst else "entry-only"
@@ -1090,7 +1091,7 @@ def main():
     client = AlpacaRestClient(cfg)
 
     # Verify connection (a network blip at startup is retried for about 5 minutes)
-    acc = _with_retries(client.get_account, "Account check", attempts=10, wait_seconds=30)
+    _with_retries(client.get_account, "Account check", attempts=10, wait_seconds=30)
     if "paper" not in cfg.base_url.lower():
         raise SystemExit("REFUSING to run on non-paper account! Set ALPACA_BASE_URL to paper.")
 

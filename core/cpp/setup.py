@@ -2,9 +2,9 @@
 Setup script for C++ matching engine Python bindings
 """
 
-from pybind11.setup_helpers import Pybind11Extension, build_ext
-from setuptools import setup, Extension
 import pybind11
+from pybind11.setup_helpers import Pybind11Extension, build_ext
+from setuptools import setup
 
 ext_modules = [
     Pybind11Extension(

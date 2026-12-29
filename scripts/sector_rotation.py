@@ -121,7 +121,7 @@ def rebalance(
 
     existing = current_rotation_positions(client)
     if existing:
-        print(f"Current rotation positions:")
+        print("Current rotation positions:")
         for sym, (qty, side) in existing.items():
             print(f"  {sym}: {side} qty={qty}")
 

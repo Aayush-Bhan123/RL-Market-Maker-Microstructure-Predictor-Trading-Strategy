@@ -16,10 +16,10 @@ where future_DV01_per_contract = DV01(CTD per 100) * contract_size/100 / CF.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List
+from typing import List
 
 from .ctd import identify_ctd
-from .instruments import TreasuryBond, TreasuryFuture
+from .instruments import TreasuryFuture
 
 
 @dataclass

@@ -3,16 +3,14 @@
 Quick Start Example: Demonstrates the full trading platform workflow
 """
 
-import sys
 import os
-import asyncio
-import time
+import sys
 
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from src.lob.order_book import LimitOrderBook, Order
 from src.backtest.replay import BacktestEngine, generate_synthetic_ticks
+from src.lob.order_book import LimitOrderBook, Order
 from src.metrics.performance import PerformanceMetrics
 
 
@@ -93,7 +91,7 @@ def main():
     engine.load_ticks(ticks)
     results = engine.run_replay(strategy_client_id="mm_1")
 
-    print(f"   ✓ Backtest complete:")
+    print("   ✓ Backtest complete:")
     print(f"     - Total ticks processed: {results['total_ticks']}")
     print(f"     - Total fills: {results['total_fills']}")
     print(f"     - Final position: {results['final_position']}")

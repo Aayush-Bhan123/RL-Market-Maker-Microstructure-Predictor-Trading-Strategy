@@ -36,16 +36,16 @@ import json
 import os
 import sys
 import time as _time
-from dataclasses import dataclass, field, asdict, replace
-from datetime import datetime, timezone, timedelta
+from dataclasses import asdict, dataclass, replace
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
 from src.live import halt_flag
+from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
 from src.live.market_hours import trading_day, wait_for_open
 
 ET = "America/New_York"

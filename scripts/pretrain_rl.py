@@ -26,9 +26,9 @@ import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient, AlpacaPairsPaperBot
-from src.live.rl_signal import train_rl_signal_model, save_rl_model
 from src.analysis.pairs_trading import SPREAD_CONVENTION
+from src.live.alpaca_paper import AlpacaConfig, AlpacaPairsPaperBot, AlpacaRestClient
+from src.live.rl_signal import save_rl_model, train_rl_signal_model
 
 DEFAULT_PAIRS = [
     ("JPM", "BAC"),
@@ -186,7 +186,7 @@ def main():
             f"  Training timeframe: {args.timeframe} ({args.intraday_days}d ~= {intraday_limit} bars)"
         )
     else:
-        print(f"  Training timeframe: 1Day")
+        print("  Training timeframe: 1Day")
     print("=" * 64)
 
     trained, skipped, failed = 0, 0, 0

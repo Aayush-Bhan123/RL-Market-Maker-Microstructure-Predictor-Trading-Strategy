@@ -18,14 +18,12 @@ The action space is Discrete(3): {0=flat, 1=long_spread, 2=short_spread}
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 from typing import Optional, Tuple
 
 import gymnasium as gym
 import numpy as np
-import pandas as pd
 from gymnasium import spaces
 
 from src.analysis.pairs_trading import SPREAD_CONVENTION

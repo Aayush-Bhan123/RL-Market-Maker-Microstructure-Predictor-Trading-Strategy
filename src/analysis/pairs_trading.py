@@ -3,12 +3,12 @@ Statistical Arbitrage / Pairs Trading
 Cointegration-based mean reversion strategy
 """
 
+from dataclasses import dataclass
+from typing import Dict, List, Tuple
+
 import numpy as np
 import pandas as pd
-from typing import Dict, List, Tuple, Optional
-from scipy import stats
-from statsmodels.tsa.stattools import coint, adfuller
-from dataclasses import dataclass
+from statsmodels.tsa.stattools import coint
 
 SPREAD_CONVENTION = "p1_minus_beta_p2_v1"
 
@@ -111,7 +111,7 @@ class PairsTradingStrategy:
                             spread_std=float(spread.std()),
                         )
                         pairs.append(pair)
-                except Exception as e:
+                except Exception:
                     # Skip if cointegration test fails
                     continue
 

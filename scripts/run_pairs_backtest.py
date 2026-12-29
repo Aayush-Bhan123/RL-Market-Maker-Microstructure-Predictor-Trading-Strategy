@@ -8,15 +8,17 @@ Improved Pairs Backtest
 - 5 bps all-in transaction cost
 """
 
-import os, warnings
+import os
+import warnings
+
+import matplotlib
 import numpy as np
 import pandas as pd
 from statsmodels.tsa.stattools import coint
-import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
 
 warnings.filterwarnings("ignore")
 

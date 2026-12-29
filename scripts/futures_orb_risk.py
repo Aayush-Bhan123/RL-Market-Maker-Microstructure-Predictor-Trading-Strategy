@@ -125,7 +125,7 @@ def report(symbol: str, tdf: pd.DataFrame) -> dict:
     )
     print(f"  Period: {daily.index[0].date()} .. {daily.index[-1].date()}  ({yrs:.1f} yrs)")
     print(f"  Total net:        ${total:>+10,.0f}   (${ann:>+,.0f}/yr per contract)")
-    print(f"\n  --- drawdown ---")
+    print("\n  --- drawdown ---")
     print(f"  Max drawdown:     ${d['max_dd']:>+10,.0f}")
     print(
         f"    from {pd.Timestamp(d['dd_start']).date()} -> trough "
@@ -159,7 +159,7 @@ def report(symbol: str, tdf: pd.DataFrame) -> dict:
     print(f"  % of rolling years NEGATIVE: {r['pct_neg']:.0f}%")
 
     # sizing
-    print(f"\n  --- account sizing (1 contract) ---")
+    print("\n  --- account sizing (1 contract) ---")
     mgn = MARGIN[symbol]
     print(f"  Assumed day-trade margin: ${mgn:,.0f}/contract")
     for tol, lbl in [(0.20, "20% of account"), (0.33, "33% of account")]:

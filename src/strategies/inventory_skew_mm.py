@@ -2,8 +2,7 @@
 Inventory-Aware Market Maker: Skews quotes based on inventory
 """
 
-from .base_strategy import BaseStrategy, Quote, MarketState
-import numpy as np
+from .base_strategy import BaseStrategy, MarketState, Quote
 
 
 class InventorySkewMarketMaker(BaseStrategy):

@@ -3,8 +3,9 @@ Microstructure Feature Extractor
 Computes order flow imbalance, depth imbalance, and other microstructure signals
 """
 
-from typing import List, Tuple, Optional, Dict
 from collections import deque
+from typing import Dict, List, Optional, Tuple
+
 import numpy as np
 
 

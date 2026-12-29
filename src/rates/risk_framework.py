@@ -18,8 +18,8 @@ compute w' Σ w on the DV01 vector instead.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from dataclasses import dataclass
+from typing import List, Optional, Tuple
 
 import numpy as np
 from scipy import stats
@@ -66,17 +66,17 @@ class RatesRiskFramework:
 
     # ---- individual layers ----------------------------------------------
     def _check_notional(self, book: List[BookLine]) -> Tuple[bool, Optional[str]]:
-        gross = sum(abs(l.notional) for l in book)
+        gross = sum(abs(line.notional) for line in book)
         if gross > self.limits.max_gross_notional:
             return False, f"L1 notional: gross {gross:,.0f} > {self.limits.max_gross_notional:,.0f}"
-        for l in book:
-            if abs(l.notional) > self.limits.max_instrument_notional:
-                return False, f"L1 notional: {l.name} {abs(l.notional):,.0f} over cap"
+        for line in book:
+            if abs(line.notional) > self.limits.max_instrument_notional:
+                return False, f"L1 notional: {line.name} {abs(line.notional):,.0f} over cap"
         return True, None
 
     def _check_dv01(self, book: List[BookLine]) -> Tuple[bool, Optional[str]]:
-        net = sum(l.dv01 for l in book)
-        gross = sum(abs(l.dv01) for l in book)
+        net = sum(line.dv01 for line in book)
+        gross = sum(abs(line.dv01) for line in book)
         if abs(net) > self.limits.max_net_dv01:
             return False, f"L2 dv01: net {net:,.0f} > {self.limits.max_net_dv01:,.0f}"
         if gross > self.limits.max_gross_dv01:
@@ -87,7 +87,7 @@ class RatesRiskFramework:
         self, book: List[BookLine], daily_yield_vol_bp: float
     ) -> Tuple[bool, Optional[str]]:
         """Parametric 95% VaR treating aggregate net DV01 as one exposure."""
-        net_dv01 = sum(l.dv01 for l in book)
+        net_dv01 = sum(line.dv01 for line in book)
         z = stats.norm.ppf(0.95)
         var95 = abs(net_dv01) * daily_yield_vol_bp * z
         if var95 > self.limits.var_limit_95:
@@ -106,9 +106,9 @@ class RatesRiskFramework:
         """
         w = np.zeros(len(buckets))
         idx = {b: i for i, b in enumerate(buckets)}
-        for l in book:
-            if l.tenor_bucket in idx:
-                w[idx[l.tenor_bucket]] += l.dv01
+        for line in book:
+            if line.tenor_bucket in idx:
+                w[idx[line.tenor_bucket]] += line.dv01
         variance = float(w @ cov_bp @ w)
         variance = max(variance, 0.0)
         z = stats.norm.ppf(0.95)

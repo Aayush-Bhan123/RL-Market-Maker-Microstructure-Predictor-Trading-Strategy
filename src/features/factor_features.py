@@ -186,7 +186,7 @@ def compute_features(
     a sorted DatetimeIndex. Returns a DataFrame of features (same index).
     """
     df = df.sort_index()
-    o, h, l, c, v = df["open"], df["high"], df["low"], df["close"], df["volume"]
+    h, l, c, v = df["high"], df["low"], df["close"], df["volume"]
     ret = c.pct_change()
     feats = pd.DataFrame(index=df.index)
 

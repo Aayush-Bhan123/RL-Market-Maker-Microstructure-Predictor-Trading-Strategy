@@ -4,11 +4,11 @@ Replaces synthetic data generator with real API feeds
 """
 
 import asyncio
-import time
-from typing import Awaitable, Callable, List, Optional
-from ..data.market_data_source import create_data_source, MarketDataSource
-from ..lob.order_book import Fill, Order
 import uuid
+from typing import Awaitable, Callable, List, Optional
+
+from ..data.market_data_source import MarketDataSource
+from ..lob.order_book import Fill, Order
 
 
 class RealMarketDataFeed:
@@ -98,7 +98,7 @@ class RealMarketDataFeed:
                 for ws in subscribers:
                     try:
                         await ws.send_json(snapshot)
-                    except:
+                    except Exception:
                         disconnected.append(ws)
 
                 # Remove disconnected clients

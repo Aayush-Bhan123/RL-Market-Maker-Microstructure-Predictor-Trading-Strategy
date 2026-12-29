@@ -2,8 +2,9 @@
 Value at risk and expected shortfall of a series of returns
 """
 
-import numpy as np
 from typing import Dict, Optional
+
+import numpy as np
 from scipy import stats
 
 

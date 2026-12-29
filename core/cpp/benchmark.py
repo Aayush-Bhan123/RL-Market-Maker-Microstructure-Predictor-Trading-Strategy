@@ -18,8 +18,10 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from src.lob.order_book import LimitOrderBook as PythonBook, Order
-from src.lob.order_book_cpp import CPP_AVAILABLE, LimitOrderBook as CppBook
+from src.lob.order_book import LimitOrderBook as PythonBook
+from src.lob.order_book import Order
+from src.lob.order_book_cpp import CPP_AVAILABLE
+from src.lob.order_book_cpp import LimitOrderBook as CppBook
 
 ROUNDS = 20_000
 LEVELS = 20  # price levels on each side, about 10 orders each

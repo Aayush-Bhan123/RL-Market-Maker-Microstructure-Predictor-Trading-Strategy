@@ -2,10 +2,10 @@
 Options Pricing: Black-Scholes, Binomial, Greeks
 """
 
+from typing import Dict, Literal
+
 import numpy as np
 from scipy.stats import norm
-from typing import Dict, Literal
-import math
 
 
 class BlackScholes:

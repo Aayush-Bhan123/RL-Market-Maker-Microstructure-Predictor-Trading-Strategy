@@ -3,9 +3,8 @@ Base class for market-making strategies
 """
 
 from abc import ABC, abstractmethod
-from typing import Dict, Optional, List
 from dataclasses import dataclass
-import time
+from typing import Dict, Optional
 
 
 @dataclass

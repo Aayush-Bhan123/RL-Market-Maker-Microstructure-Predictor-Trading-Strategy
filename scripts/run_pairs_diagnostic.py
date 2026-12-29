@@ -4,15 +4,17 @@ Diagnostic chart: why your requested pairs are NOT cointegrated in 2021-2026
 and what the data actually looks like.
 """
 
-import os, warnings
+import os
+import warnings
+
+import matplotlib
 import numpy as np
 import pandas as pd
 from statsmodels.tsa.stattools import coint
-import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
+import matplotlib.pyplot as plt
 
 warnings.filterwarnings("ignore")
 

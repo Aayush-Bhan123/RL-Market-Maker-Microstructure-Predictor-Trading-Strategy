@@ -3,12 +3,14 @@ Strategy client that connects to trading interface via WebSocket and REST
 """
 
 import asyncio
-import websockets
-import requests
 import json
 import time
-from typing import Optional, Callable
-from .base_strategy import BaseStrategy, MarketState, Quote
+from typing import Optional
+
+import requests
+import websockets
+
+from .base_strategy import BaseStrategy, MarketState
 
 
 class StrategyClient:

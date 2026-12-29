@@ -2,11 +2,11 @@
 Regime Detection: Identify market regimes (bull/bear, high/low vol)
 """
 
-import numpy as np
-import pandas as pd
-from typing import Dict, List, Optional, Literal
-from dataclasses import dataclass
 from collections import deque
+from dataclasses import dataclass
+from typing import Dict, Literal, Optional
+
+import numpy as np
 
 
 @dataclass

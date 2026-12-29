@@ -40,8 +40,8 @@ import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
 from src.analysis.pairs_trading import PairsTradingStrategy
+from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
 
 # Curated, same-sector candidate universe. Liquid names with reliable IEX data.
 UNIVERSE = [

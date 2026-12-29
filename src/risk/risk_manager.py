@@ -2,9 +2,9 @@
 Risk Manager: Position limits, P&L stops, order rate limits
 """
 
-from typing import Dict, Optional, Tuple
-from dataclasses import dataclass, field
 import time
+from dataclasses import dataclass
+from typing import Dict, Optional, Tuple
 
 
 @dataclass

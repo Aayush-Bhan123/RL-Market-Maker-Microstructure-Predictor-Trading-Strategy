@@ -2,9 +2,10 @@
 Performance metrics and analytics
 """
 
-import pandas as pd
+from typing import Dict, List
+
 import numpy as np
-from typing import List, Dict, Optional
+import pandas as pd
 
 
 class PerformanceMetrics:

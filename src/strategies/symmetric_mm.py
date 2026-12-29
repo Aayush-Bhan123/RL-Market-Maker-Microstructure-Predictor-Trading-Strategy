@@ -2,7 +2,7 @@
 Symmetric Market Maker: Posts quotes symmetrically around mid
 """
 
-from .base_strategy import BaseStrategy, Quote, MarketState
+from .base_strategy import BaseStrategy, MarketState, Quote
 
 
 class SymmetricMarketMaker(BaseStrategy):

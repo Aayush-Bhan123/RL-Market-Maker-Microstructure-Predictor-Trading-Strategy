@@ -21,7 +21,7 @@ import argparse
 import os
 import sys
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, Optional, Set, Tuple
 
 import matplotlib
 
@@ -34,7 +34,6 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.rl.microstructure_dataset_env import MicrostructureDatasetMMEnv
-
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(ROOT, "reports")

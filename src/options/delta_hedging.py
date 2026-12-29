@@ -3,7 +3,8 @@ Delta Hedging for Options Market-Making
 """
 
 from typing import Dict, List
-from .pricing import Option, BlackScholes
+
+from .pricing import Option
 
 
 class DeltaHedger:

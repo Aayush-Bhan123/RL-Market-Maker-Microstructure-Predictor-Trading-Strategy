@@ -10,7 +10,7 @@ from gymnasium.utils.env_checker import check_env
 
 from src.lob.order_book import LimitOrderBook, Order
 from src.predictor.short_term_predictor import PredictorWrapper
-from src.rl.lob_env import AGENT, LOBMarketMakingEnv, OBS_SIZE, quotes_from_action
+from src.rl.lob_env import AGENT, OBS_SIZE, LOBMarketMakingEnv, quotes_from_action
 from src.strategies.base_strategy import MarketState, Quote
 from src.strategies.rl_mm import RLMarketMaker
 

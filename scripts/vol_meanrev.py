@@ -109,7 +109,7 @@ def manage(
             _cover(client, qty_held, dry_run, tag="vol-target")
             return
         # No exit triggered
-        print(f"  HOLD short.")
+        print("  HOLD short.")
         return
 
     # No position — check entry signal

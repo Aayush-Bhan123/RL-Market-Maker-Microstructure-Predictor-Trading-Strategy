@@ -3,8 +3,8 @@
 Train RL agent for market making on the simulated order book
 """
 
-import sys
 import os
+import sys
 
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))

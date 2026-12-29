@@ -20,7 +20,7 @@ import pytest
 
 from src.live import halt_flag
 from src.live import market_hours as mh
-from src.live.market_hours import ET, TradingDay, trading_day
+from src.live.market_hours import ET, trading_day
 
 REPO = Path(__file__).resolve().parents[1]
 

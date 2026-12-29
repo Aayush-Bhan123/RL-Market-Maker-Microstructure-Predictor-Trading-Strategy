@@ -3,12 +3,13 @@ RL-based Market Maker: Uses trained RL agent to make quoting decisions
 """
 
 from typing import List, Optional, Tuple
+
 from stable_baselines3 import PPO
 
-from .base_strategy import BaseStrategy, Quote, MarketState
-from ..rl.lob_env import OBS_SIZE, observe, quotes_from_action
 from ..features.microstructure import MicrostructureFeatureExtractor
 from ..predictor.short_term_predictor import PredictorWrapper, predictor_path
+from ..rl.lob_env import OBS_SIZE, observe, quotes_from_action
+from .base_strategy import BaseStrategy, MarketState, Quote
 
 
 class RLMarketMaker(BaseStrategy):

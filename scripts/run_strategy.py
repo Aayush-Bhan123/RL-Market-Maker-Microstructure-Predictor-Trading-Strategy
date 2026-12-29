@@ -3,18 +3,18 @@
 Run a market-making strategy
 """
 
-import sys
-import os
-import asyncio
 import argparse
+import asyncio
+import os
+import sys
 
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from src.strategies.symmetric_mm import SymmetricMarketMaker
-from src.strategies.inventory_skew_mm import InventorySkewMarketMaker
 from src.strategies.adaptive_spread_mm import AdaptiveSpreadMarketMaker
+from src.strategies.inventory_skew_mm import InventorySkewMarketMaker
 from src.strategies.strategy_client import StrategyClient
+from src.strategies.symmetric_mm import SymmetricMarketMaker
 
 
 async def main():

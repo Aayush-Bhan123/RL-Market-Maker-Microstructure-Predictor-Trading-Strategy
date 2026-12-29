@@ -39,7 +39,6 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.features.factor_features import (
-    TECHNICAL_FEATURES,
     build_dataset,
     compute_features,
 )
@@ -262,7 +261,6 @@ def train(args: argparse.Namespace) -> int:
     X_train = train_df[feature_cols].astype(float).values
     y_train = train_df["fwd_return"].astype(float).values
     X_test = test_df[feature_cols].astype(float).values
-    y_test = test_df["fwd_return"].astype(float).values
 
     model = xgb.XGBRegressor(
         n_estimators=args.n_estimators,
@@ -462,7 +460,7 @@ def signal(args: argparse.Namespace) -> int:
 
     # --- live rebalance (weekly) ---
     if not args.force and not is_monday_et():
-        print(f"\nNot Monday; skipping live rebalance (use --force to override).")
+        print("\nNot Monday; skipping live rebalance (use --force to override).")
         return 0
     if not args.no_wait and not market_is_open():
         print("\nMarket closed; need live quotes to rebalance. Skipping.")
