@@ -104,19 +104,29 @@ The daily brief is written with Claude Code if it is installed, and is a plain s
 
 ## Run it on a server instead
 
-Then nothing depends on a Mac being awake. These steps use AWS Lightsail in the browser, but any
-Ubuntu 24.04 server with 2 GB of memory will do.
+Then nothing depends on a Mac being awake. These steps use Google Cloud in the browser, but any
+Ubuntu 24.04 server with 2 GB of memory and 20 GB of disk will do.
 
-1. In [Lightsail](https://lightsail.aws.amazon.com/), choose **Create instance**, then Linux, **OS
-   Only**, **Ubuntu 24.04** and the 2 GB plan. Leave the network type on **Dual-stack**, because not
-   every site the bot needs can be reached over IPv6 alone. Choose **Add launch script** and paste:
+1. In Google Cloud, [create an instance](https://console.cloud.google.com/compute/instancesAdd) with
+   these settings. A project of its own keeps it apart from your other work.
+
+   | Page | Choose |
+   |---|---|
+   | Machine configuration | Name `trading-bot`, series E2, machine type `e2-small` (2 GB) |
+   | OS and storage | Ubuntu 24.04 LTS (x86/64), a 20 GB balanced disk |
+   | Data protection | No backups |
+   | Observability | No Ops Agent; the bot needs the memory |
+   | Security | No service account; the bot uses nothing else in the project |
+   | Advanced, Automation | This startup script |
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/Aayush-Bhan123/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/main/deploy/server/setup.sh | bash
+   #!/bin/bash
+   # Google runs this at every start; the setup is needed only once.
+   [ -e /usr/local/bin/bot ] || curl -fsSL https://raw.githubusercontent.com/Aayush-Bhan123/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/main/deploy/server/setup.sh | bash
    ```
 
-2. Create it and give it 15 minutes; a new server can be slow. Then open it with **Connect using
-   SSH** and type `bot keys`. It asks for the key and secret of your paper account, checks them, and
+2. Create it and give it 15 minutes; a new server can be slow. Then press **SSH** next to it in the
+   list and type `bot keys`. It asks for the key and secret of your paper account, checks them, and
    turns the bot on.
 3. Type `bot alerts` to get the pre-market check and the daily review on your phone.
 4. Turn the bot off everywhere else. Two machines on one account would both trade. On the Mac,
@@ -140,5 +150,8 @@ The server differs from the Mac in three ways:
 - It does not run the futures job, which needs TWS or IB Gateway with a login.
 
 The setup is in `deploy/server/`. If `bot` is not found, the setup is still running or stopped on an
-error; `tail /var/log/trading-bot-setup.log` shows which. To run it again, paste the line from step 1
-with `sudo bash` at the end instead of `bash`. It keeps the keys and logs that are there.
+error; `tail /var/log/trading-bot-setup.log` shows which. On Google Cloud, restarting the server tries
+again.
+
+On AWS Lightsail, choose Linux, **OS Only**, **Ubuntu 24.04**, **Dual-stack** and the 2 GB plan, and
+paste the same script under **Add launch script**.
