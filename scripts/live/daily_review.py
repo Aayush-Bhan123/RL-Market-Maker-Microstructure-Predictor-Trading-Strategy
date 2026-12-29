@@ -271,7 +271,7 @@ def run_checks(d: dict) -> list:
         else f"used {source}: holidays and early closes would be missed",
     )
     check("No errors or crashes", not d["errors"], "; ".join(d["errors"][:3]))
-    check("Daily loss limit not reached", d["loss_limit"] is None, d["loss_limit"] or "")
+    check("Stayed within the daily loss limit", d["loss_limit"] is None, d["loss_limit"] or "")
 
     gaps = list(s["gaps"])
     if hours and s["first_cycle"] and _minutes(s["first_cycle"]) - _minutes(s["open"]) > 5:

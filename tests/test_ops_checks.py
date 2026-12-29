@@ -179,7 +179,7 @@ def test_a_log_without_market_hours_is_reviewed_not_crashed(dr, tmp_path):
 def test_the_daily_loss_limit_is_reported_as_what_it_is(dr, tmp_path):
     halt = {"event": "kill_switch", "ts_et": "14:30:05", "reason": "daily loss -210.00"}
     _write_day(tmp_path, "2026-12-21", _snapshots() + [halt])
-    assert _failed(dr, "2026-12-21") == {"Daily loss limit not reached"}
+    assert _failed(dr, "2026-12-21") == {"Stayed within the daily loss limit"}
 
 
 def test_a_crashing_review_still_notifies(dr, monkeypatch):
