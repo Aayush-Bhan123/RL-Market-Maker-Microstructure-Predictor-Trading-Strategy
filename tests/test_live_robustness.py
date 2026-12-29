@@ -4,7 +4,8 @@
 2. the cointegration gate is decided once a day on completed bars;
 3. no leg can exceed the per-leg notional cap;
 4. a network error no longer ends the session, and is never read as "no position";
-5. the side strategies wait for the open instead of exiting before 09:30.
+5. the side strategies wait for the open instead of exiting before 09:30;
+6. the daily loss limit closes every position, not only the pairs (2026-12-29).
 
 Fake brokers and fake clocks only: no network, and no live state files are touched.
 """
@@ -22,6 +23,7 @@ import pytest
 import src.live.alpaca_client as AC
 import src.live.alpaca_paper as AP
 from scripts.live import gap_fade, monday_session, sector_rotation, vol_meanrev
+from src.live import halt_flag
 
 
 # ---------------------------------------------------------------- fake broker
@@ -454,6 +456,89 @@ def test_weeknight_sleeve_flatten_is_retried_when_positions_cannot_be_listed(ms,
     assert not session._sleeve_flattened  # before: latched although nothing was checked
     session._poll_cycle(2)
     assert session._sleeve_flattened
+
+
+# ---------------------------------------------------------------- the daily loss limit closes everything
+class BookClient(FakeSessionClient):
+    """An account that holds `held`; market orders fill at once, except the first one on a
+    symbol in `fail_once`."""
+
+    def __init__(self, held, equity, fail_once=()):
+        super().__init__()
+        self.held, self.equity, self.fail_once = dict(held), equity, set(fail_once)
+
+    def get_account(self):
+        return {"equity": str(self.equity), "cash": "0", "buying_power": "0"}
+
+    def get_positions(self):
+        return [
+            {"symbol": s, "qty": str(q), "avg_entry_price": "1", "unrealized_pl": "0"}
+            for s, q in self.held.items()
+            if q
+        ]
+
+    def submit_order(self, symbol, side, qty, **kwargs):
+        if symbol in self.fail_once:
+            self.fail_once.remove(symbol)
+            raise OSError("timed out")
+        self.held[symbol] += qty if side == "buy" else -qty
+
+
+@pytest.fixture
+def halt_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(halt_flag, "_STATE_DIR", str(tmp_path))
+    monkeypatch.setattr(halt_flag, "_HALT_PATH", str(tmp_path / "trading_halt.json"))
+
+
+def _open_session(ms, client, start_equity=5000.0):
+    session = ms.MultiPairSession(
+        client, pairs=[], use_regime=False, overnight_risk=ms.OvernightRiskConfig(enabled=False)
+    )
+    session.bots = [(("AAA", "BBB"), _FlakyBot(fail=0))]
+    session._start_equity = start_equity
+    return session
+
+
+def test_the_daily_loss_limit_closes_every_position_and_keeps_the_account_flat(ms, halt_file):
+    client = BookClient({"XLE": 2, "XLY": -4, "VXX": -6, "F": 10, "XLK": 0}, equity=4790)
+    session = _open_session(ms, client)
+    session._poll_cycle(1)
+    assert set(client.held.values()) == {0}  # before: only the pairs were closed
+    assert session.bots[0][1].closed == ["kill-switch"]
+    client.held["XLK"] = 3  # sector rotation was already placing its orders
+    session._poll_cycle(2)
+    assert client.held["XLK"] == 0
+    events = _events(session)
+    assert events.count("kill_switch") == 1 and events.count("snapshot") == 2
+
+
+def test_a_close_that_fails_after_the_loss_limit_is_sent_again(ms, halt_file):
+    client = BookClient({"XLE": 2, "VXX": -6}, equity=4790, fail_once=["XLE"])
+    session = _open_session(ms, client)
+    session._poll_cycle(1)
+    assert client.held == {"XLE": 2, "VXX": 0}
+    session._poll_cycle(2)
+    assert client.held == {"XLE": 0, "VXX": 0}
+
+
+def test_a_smaller_loss_closes_nothing(ms, halt_file):
+    client = BookClient({"XLE": 2, "VXX": -6}, equity=4801)
+    session = _open_session(ms, client)
+    session._poll_cycle(1)
+    assert client.held == {"XLE": 2, "VXX": -6} and session.bots[0][1].closed == []
+    assert not halt_flag.is_halted()
+
+
+@pytest.mark.parametrize("module, trade", [(sector_rotation, "rebalance"), (vol_meanrev, "manage")])
+def test_the_one_shot_strategies_open_nothing_after_the_loss_limit(
+    module, trade, ms, halt_file, clock, monkeypatch, capsys
+):
+    _open_session(ms, BookClient({}, equity=4790))._poll_cycle(1)
+    _paper_env(monkeypatch, [module.__name__, *(["--force"] if module is sector_rotation else [])])
+    monkeypatch.setattr(module, "paper_client", lambda what: ClockClient())
+    monkeypatch.setattr(module, trade, lambda *a, **k: pytest.fail("traded after the halt"))
+    assert module.main() == 0
+    assert "daily loss -210.00 breached limit -200.00" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------- 5. side strategies wait for the open

@@ -6,8 +6,8 @@ it — so on a bad day (e.g. the Jun 23 weekend gap) they could keep trading
 after the book had already breached its daily loss limit.
 
 This module is a tiny file-based latch in ``data/strategy_state/`` that any
-process can SET (when it trips the kill switch) and every sleeve can READ at
-the top of its loop. It is intentionally dependency-free and day-scoped: the
+process can SET (when it trips the kill switch) and every sleeve READS before
+it opens a position. It is intentionally dependency-free and day-scoped: the
 flag carries the ET date it was raised, so a stale flag from a previous day
 is ignored automatically even if cleanup is skipped.
 """

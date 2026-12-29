@@ -206,6 +206,7 @@ class MultiPairSession:
         self.overnight_risk = overnight_risk or OvernightRiskConfig()
         self._overnight_flattened = False
         self._sleeve_flattened = False  # weeknight sleeve flatten (once/day)
+        self._kill_switch_logged = False
         self._prior_close_equity = None  # for overnight P&L attribution
         self._baseline_stress = None
 
@@ -538,19 +539,6 @@ class MultiPairSession:
         if self.use_news_overlay:
             self._reload_news_scores()
 
-        # Update guardrails daily P&L
-        if self.guardrails.update_daily_pnl(session_pnl):
-            print(f"  [{t}] KILL SWITCH TRIGGERED: {self.guardrails.halt_reason}")
-            self.logger.log("kill_switch", reason=self.guardrails.halt_reason, pnl=session_pnl)
-            # Latch a book-wide halt so the independent sleeves (scalp, gap-fade,
-            # order-flow) also stop opening new positions for the rest of the day.
-            try:
-                halt_flag.set_halt(self.guardrails.halt_reason, source="monday_session")
-            except Exception as exc:
-                print(f"  [{t}] warning: could not raise book-wide halt flag: {exc}")
-            self._flatten_all_positions(reason="kill-switch")
-            return
-
         # Log snapshot
         self.logger.log(
             "snapshot",
@@ -571,6 +559,11 @@ class MultiPairSession:
                 f"  [{t}] cycle={cycle} equity=${acc['equity']:,.2f} "
                 f"session_pnl=${session_pnl:+.2f} pos=[{pos_str}]"
             )
+
+        # Daily loss limit
+        if self.guardrails.update_daily_pnl(session_pnl):
+            self._stop_for_the_day(t, session_pnl)
+            return
 
         # --- Overnight risk management: flatten vs. hold-into-close decision ---
         if self.overnight_risk and self.overnight_risk.enabled:
@@ -642,6 +635,27 @@ class MultiPairSession:
                                 self._trade_count += 1
             except Exception as exc:
                 self.logger.log("bot_error", pair=f"{pair[0]}/{pair[1]}", error=str(exc))
+
+    def _stop_for_the_day(self, t: str, session_pnl: float):
+        """The daily loss limit is hit: close every position, the other strategies' included.
+
+        Runs every cycle until the close, so a close that failed is sent again, and a trade that
+        another strategy opened in the same minute is closed as well. It used to close only the
+        pairs and skip the rest of the cycle, including the 15:50 sleeve flatten, which left
+        sector and VXX positions open overnight."""
+        if not self._kill_switch_logged:
+            print(f"  [{t}] KILL SWITCH TRIGGERED: {self.guardrails.halt_reason}")
+            self.logger.log("kill_switch", reason=self.guardrails.halt_reason, pnl=session_pnl)
+            self._kill_switch_logged = True
+        # Tell the strategies that run as their own processes to open nothing more today.
+        try:
+            halt_flag.set_halt(self.guardrails.halt_reason, source="monday_session")
+        except Exception as exc:
+            print(f"  [{t}] warning: could not raise book-wide halt flag: {exc}")
+        self._flatten_all_positions(reason="kill-switch")
+        closed = self._flatten_non_pair_positions(reason="kill-switch")
+        if closed:
+            print(f"  [{t}] KILL SWITCH: closed {closed} position(s) of the other strategies")
 
     def _flatten_all_positions(self, reason: str) -> int:
         """Close every open pair across the book (used by kill switch + overnight risk).

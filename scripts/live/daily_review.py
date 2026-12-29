@@ -46,7 +46,6 @@ ERROR_EVENTS = (
     "snapshot_error",
     "flatten_error",
     "sleeve_flatten_error",
-    "kill_switch",
 )
 
 SYSTEM_PROMPT = (
@@ -209,6 +208,10 @@ def build_digest(day: str, log_dir: Path = None, state_path: Path = None) -> dic
     ]
     d["positions_at_close"] = [p["symbol"] for p in positions]
 
+    d["loss_limit"] = next(
+        (f"{e['ts_et'][:5]} {e.get('reason', '')}" for e in events if e["event"] == "kill_switch"),
+        None,
+    )
     errors = [
         f"{e.get('ts_et', '')[:5]} {e['event']}: {e.get('error') or e.get('reason', '')}"
         for e in events
@@ -268,6 +271,7 @@ def run_checks(d: dict) -> list:
         else f"used {source}: holidays and early closes would be missed",
     )
     check("No errors or crashes", not d["errors"], "; ".join(d["errors"][:3]))
+    check("Daily loss limit not reached", d["loss_limit"] is None, d["loss_limit"] or "")
 
     gaps = list(s["gaps"])
     if hours and s["first_cycle"] and _minutes(s["first_cycle"]) - _minutes(s["open"]) > 5:

@@ -31,9 +31,8 @@ These jobs use the paths of those three files, so leave them where they are.
 | 5 | `generate_daily_report.py` | Writes the day's PDF report |
 | 6 | `daily_review.py` | Checks the logs for known problems, writes a short brief, and shows a notification |
 
-If the day's loss reaches $200, the pairs close at once, the strategies that trade all day close
-theirs at their next check, and nothing new opens until the next day. On such a day a VXX or sector
-position stays open overnight; on other days they close at 15:50.
+If the day's loss reaches $200, every position closes within a minute or two, and nothing new opens
+until the next day. On other days, positions outside the pairs close at 15:50.
 
 ## Change a setting
 

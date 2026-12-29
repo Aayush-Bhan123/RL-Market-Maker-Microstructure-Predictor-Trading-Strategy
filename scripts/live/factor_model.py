@@ -44,6 +44,7 @@ from src.features.factor_features import (
     build_dataset,
     compute_features,
 )
+from src.live import halt_flag  # noqa: E402
 from src.live.alpaca_client import (
     AlpacaRestClient,
     config_from_env,
@@ -444,6 +445,9 @@ def signal(args: argparse.Namespace) -> int:
         return 0
     if not args.no_wait and not in_regular_hours():
         print("\nMarket closed; need live quotes to rebalance. Skipping.")
+        return 0
+    if halt_flag.is_halted():
+        print(f"\nTrading has stopped for today ({halt_flag.halt_reason()}). No rebalance.")
         return 0
 
     target_long = set(longs["symbol"])

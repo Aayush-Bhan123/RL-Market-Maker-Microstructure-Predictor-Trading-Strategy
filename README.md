@@ -96,8 +96,8 @@ script stops if the account is not a paper one (`run_alpaca_paper_pairs.py` has 
 - **Exit:** the spread is back within 0.5, the pair is down $75 or 8%, it has been held for 7 days,
   or a weekend or holiday is next. Trend and profit-lock rules can close it earlier.
 - **Limits:** $250 a leg, scaled by 0.5 to 2 with the size of the move and capped at $500. New
-  entries pause when SPY or QQQ moves 2% and positions close at 2.5%. Trading stops for the day at
-  −$200.
+  entries pause when SPY or QQQ moves 2% and positions close at 2.5%. At −$200 for the day,
+  everything closes and trading stops until the next day.
 
 **Other strategies.** Sector rotation, a volatility trade on VXX and an overnight gap fade are on.
 A factor model and a news score publish signals only. Scalping and order flow are off.

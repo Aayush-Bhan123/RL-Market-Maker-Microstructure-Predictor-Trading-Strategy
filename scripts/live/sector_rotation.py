@@ -30,6 +30,7 @@ import pandas as pd
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
+from src.live import halt_flag
 from src.live.alpaca_client import AlpacaRestClient, load_env, mid_price, paper_client
 from src.live.market_hours import is_monday_et, wait_for_open
 
@@ -202,6 +203,9 @@ def main() -> int:
     # The autorun starts this before 09:30 ET; wait for the open instead of exiting for the day.
     if not args.no_wait and not wait_for_open(client, settle_seconds=args.open_delay):
         print("Market closed today; sector rotation needs live quotes. Exiting.")
+        return 0
+    if halt_flag.is_halted():
+        print(f"Trading has stopped for today ({halt_flag.halt_reason()}). No rebalance.")
         return 0
 
     print(

@@ -64,7 +64,8 @@ def et_time(event: dict) -> datetime:
 
 
 def pnl_history(events: list) -> tuple:
-    """Times and session P&L through the day. Snapshots stop once the daily loss limit trips."""
+    """Times and session P&L through the day. In logs up to 2026-12-29, only kill_switch events
+    follow once the daily loss limit trips."""
     fields = {"snapshot": "session_pnl", "kill_switch": "pnl", "session_end": "session_pnl"}
     points = [
         (et_time(e), e[fields[e["event"]]])
