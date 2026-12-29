@@ -1,0 +1,103 @@
+# Paper-trading bot: how it runs
+
+What it trades and when is in the [README](../README.md#the-bot). This page covers running it.
+Everything here uses paper accounts.
+
+## Schedule
+
+Three launchd jobs start everything, on a Mac set to Eastern time:
+
+| When | Job | Runs |
+|---|---|---|
+| Weekdays 09:15 | `com.aayush.pairs-trading-bot` | `scripts/daily_autorun.sh` |
+| Weekdays 09:25 | `com.aayush.futures-orb-paper` | `scripts/run_orb_live_paper.py` |
+| Sunday 17:00 | `com.aayush.pairs-universe-scan` | `scripts/weekend_scan.sh`, which picks the week's pairs |
+
+These jobs use the paths of those three files, so leave them where they are.
+
+`daily_autorun.sh` runs the scripts in `scripts/live/` in this order:
+
+| Step | Script | What it does |
+|---|---|---|
+| 1 | `premarket_check.py` | Checks the account, the market calendar, git, disk and battery, and runs the tests. It warns, and never stops the day. |
+| 2 | `pretrain_rl.py` | Trains the models for every pair that passes the cointegration test |
+| 3 | `sector_rotation.py` | Mondays: buys the two strongest sector ETFs and shorts the two weakest |
+| | `vol_meanrev.py` | Shorts VXX when it is 30% above its 20-day average |
+| | `gap_fade.py` | Bets against overnight gaps of 5% or more; checks every 15 minutes until the close |
+| | `factor_model.py` | Ranks stocks by predicted return; retrains on Mondays. Places no orders. |
+| | `news_signal.py` | Scores the news on each stock. Places no orders. |
+| 4 | `monday_session.py` | The pairs bot, from the open to the close. Despite its name, it runs every day. |
+| 5 | `generate_daily_report.py` | Writes the day's PDF report |
+| 6 | `daily_review.py` | Checks the logs for known problems, writes a short brief, and shows a notification |
+
+If the day's loss reaches $200, the pairs close at once, the strategies that trade all day close
+theirs at their next check, and nothing new opens until the next day. On such a day a VXX or sector
+position stays open overnight; on other days they close at 15:50.
+
+## Change a setting
+
+The settings are at the top of `daily_autorun.sh`, with a comment on each. The scheduled run uses the
+defaults written there. To change one for a single run, set it on the command line:
+
+```bash
+GAP_FADE=0 bash scripts/daily_autorun.sh
+```
+
+| Setting | Default | |
+|---|---|---|
+| `SIGNAL_MODE` | `hybrid` | `zscore` uses no model, `rl` only the model |
+| `ZSCORE_OVERRIDE` | 2.0 | Enter without the model from this many standard deviations; 0 turns it off |
+| `MAX_HOLDING_DAYS` | 7 | Close older pairs |
+| `SECTOR_ROTATION`, `VOL_MEANREV`, `GAP_FADE` | 1 | 0 turns the strategy off |
+| `INTRADAY_SCALP`, `ORDER_FLOW` | 0 | Off since July 18 |
+| `FACTOR_TRADE`, `NEWS_OVERLAY` | 0 | 1 lets the factor ranking, or the news score, affect trades |
+| `WEEKEND_FLATTEN` | 1 | Close everything before a weekend or holiday |
+
+## Run something by hand
+
+```bash
+python scripts/live/today_pnl.py                               # today's P&L and fills
+python dashboard/live_trading.py                               # live chart, at http://127.0.0.1:8050
+python scripts/live/monday_session.py --dry-run --no-wait      # a session that places no orders
+python scripts/live/scan_universe.py --dry-run                 # the pairs a new scan would pick
+python scripts/run_orb_live_paper.py --check                   # test the Interactive Brokers connection
+python scripts/run_orb_live_paper.py --flatten-now             # close the futures position
+```
+
+`scripts/live/start_monday.sh` starts a session and the live chart together.
+`scripts/live/run_alpaca_paper_pairs.py` trades a single pair.
+
+## Files it writes
+
+None of these are in git.
+
+| Where | What |
+|---|---|
+| `data/live_sessions/` | Logs: `autorun_<date>.log` for the whole day, `session_<date>.jsonl` for the pairs bot, and one for each other strategy |
+| `data/strategy_state/` | What has to survive a restart, such as open gap trades |
+| `models/rl/`, `models/factor_model.json` | The trained models |
+| `reports/session_report_<day>.pdf`, `reports/agent/` | The daily report and brief |
+| `reports/factor_signal_latest.csv`, `reports/news_signal_latest.csv` | The latest rankings |
+
+`config/selected_pairs.json`, the week's pairs, is in git.
+
+## Set it up on another Mac
+
+1. Set up the repo and `.env` as in the [README](../README.md#setup), and set the clock to Eastern
+   time.
+2. Train the factor model once: `python scripts/live/factor_model.py --mode train`. It uses XGBoost,
+   which needs `brew install libomp`.
+3. Put your own path in the three files in `deploy/`, then install each one:
+
+   ```bash
+   mkdir -p data/live_sessions
+   cp deploy/com.aayush.pairs-trading-bot.plist ~/Library/LaunchAgents/
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.aayush.pairs-trading-bot.plist
+   ```
+
+   `launchctl bootout gui/$(id -u)/com.aayush.pairs-trading-bot` turns it off again.
+4. For the futures job, log in to TWS or IB Gateway with a paper account that has real-time CME data.
+   It waits up to two hours for the login.
+
+Optional: with `ANTHROPIC_API_KEY` in `.env`, Claude scores the news; without it, a word list does.
+The daily brief is written with Claude Code if it is installed, and is a plain summary if not.

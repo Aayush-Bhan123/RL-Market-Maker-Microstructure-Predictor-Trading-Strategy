@@ -1,7 +1,7 @@
 # RL market-making agent
 
-A PPO agent that quotes on a simulated order book, and the path from training it to running it
-against the trading interface.
+A PPO agent that quotes on the [simulated order book](SIMULATOR.md): how good it is, how to train it
+and how to run it.
 
 | Piece | File |
 |---|---|
@@ -31,9 +31,12 @@ the leaning rule's (standard error 10), and its P&L $1.40 below.
 python scripts/simulator/train_rl.py --episodes 1000 --save-path models/rl_mm_agent
 ```
 
-On a 2-core cloud machine, 1,000 episodes took about 12 minutes, or 20 with the predictor. The script
-ends by comparing the agent with rules that need no training, on episodes it has not seen. That
-comparison is the number to look at, not the reward during training.
+On a 2-core cloud machine, 1,000 episodes took about 12 minutes, or 20 with the predictor.
+`--episodes 100` takes a minute and a half and is only enough to see it work.
+
+The script ends by comparing the agent with rules that need no training, on episodes it has not seen.
+That comparison is the number to look at, not the reward during training. If the agent does not beat
+them, it is not worth using.
 
 `--use-predictor` first trains a small network to forecast the next move of the mid, saves it as
 `models/rl_mm_agent.predictor.pt`, and adds its forecast to what the agent sees. On this market the
@@ -43,11 +46,11 @@ steps is about zero. It needs real order book data to be useful.
 ## Run it
 
 ```bash
-python scripts/simulator/run_interface.py                                            # terminal 1
-python scripts/run_rl_strategy.py --model-path models/rl_mm_agent.zip      # terminal 2
+python scripts/simulator/run_interface.py                                                      # terminal 1
+python scripts/simulator/run_strategy.py --strategy rl --model-path models/rl_mm_agent.zip     # terminal 2
 ```
 
-Add `--use-predictor` if the agent was trained with it; the strategy refuses a mismatch.
+If the agent was trained with the predictor, it is loaded too, from the file saved next to the model.
 
 By default the interface runs the market the agent was trained in. In 200 seconds there, one agent
 quoted 392 times, got 62 fills and made about $3.

@@ -1,33 +1,38 @@
-.PHONY: install run-interface run-strategy train-rl test clean docker-build docker-run
+.PHONY: install test lint format run-interface run-strategy run-dashboard train-rl docker-build docker-run clean
 
 install:
-	pip3 install -r requirements.txt
-
-run-interface:
-	python3 scripts/simulator/run_interface.py
-
-run-strategy:
-	python3 scripts/simulator/run_strategy.py --strategy symmetric
-
-train-rl:
-	python3 scripts/simulator/train_rl.py --episodes 1000
+	pip install -r requirements.txt
 
 test:
-	pytest tests/ -v
+	python -m pytest
 
-clean:
-	find . -type d -name __pycache__ -exec rm -r {} +
-	find . -type f -name "*.pyc" -delete
-	find . -type f -name "*.pyo" -delete
+lint:
+	ruff check .
+	ruff format --check .
+
+format:
+	ruff check --fix .
+	ruff format .
+
+run-interface:
+	python scripts/simulator/run_interface.py
+
+run-strategy:
+	python scripts/simulator/run_strategy.py --strategy symmetric
+
+run-dashboard:
+	streamlit run dashboard/app.py
+
+train-rl:
+	python scripts/simulator/train_rl.py --episodes 1000
 
 docker-build:
-	docker build -t proptrade .
+	docker build -t orderbook-simulator .
 
 docker-run:
-	docker run -p 8000:8000 proptrade
+	docker run -p 8000:8000 orderbook-simulator
 
-docker-compose-up:
-	docker-compose up
-
-docker-compose-down:
-	docker-compose down
+clean:
+	find . -name __pycache__ -type d -not -path './.venv/*' -prune -exec rm -r {} +
+	rm -rf .pytest_cache .ruff_cache
+	find src scripts core -type d -empty -delete

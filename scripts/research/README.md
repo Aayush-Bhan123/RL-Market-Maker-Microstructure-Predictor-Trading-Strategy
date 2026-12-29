@@ -1,0 +1,68 @@
+# Research scripts
+
+Nothing here places orders. Most scripts write tables and charts to `reports/`; `--help` lists the
+options of those that have any.
+
+## The research loops
+
+| Script | What it does |
+|---|---|
+| `drl_mnq_loop.py` | Runs and scores attempts at a Micro Nasdaq-100 futures policy |
+| `alpaca_loop.py` | The same for equity market making (`mm`) and the bot's pairs rule (`pairs`), and the paper account's history (`live`) |
+| `paper_tables.py` | Writes the tables of the [paper draft](../../docs/paper/) from the ledgers |
+
+How they work is in the [README](../../README.md#how-the-research-loop-works).
+
+## Opening-range breakout on futures
+
+These need minute bars built from CME trade files, which are not included. Run them in this order:
+
+| Script | Question |
+|---|---|
+| `futures_build_bars.py` | Turns the trade files into minute bars |
+| `futures_orb_vwap_backtest.py` | Does the breakout, or a cross of the average price, make money after costs? |
+| `futures_orb_parameter_sweep.py` | Does it depend on the exact settings? |
+| `futures_orb_fillcheck.py` | How much worse are the fills when the price jumps the entry? |
+| `futures_orb_regime.py` | Can volatility tell the good days from the bad ones in advance? |
+| `futures_orb_risk.py` | How deep and how long are the losing stretches? |
+| `futures_make_report.py` | Puts the findings in a PDF |
+
+`orb_vwap_backtest.py` was the first test of the idea, on SPY and QQQ.
+
+## Pairs
+
+| Script | Question |
+|---|---|
+| `run_universe_filter.py` | Which pairs are cointegrated, liquid and stable? |
+| `run_pairs_diagnostic.py` | Why do most of them fail the cointegration test? |
+| `run_pairs_backtest.py` | What does the spread rule make on daily prices? |
+| `run_intraday_backtest.py` | And on 1-minute and 5-minute prices? |
+| `run_pairs_statarb_rl.py` | Can an RL agent quote the spread? |
+| `check_pairs_fill_model.py` | Was that agent's $845 profit real? No: the way its simulator fills orders is worth $565 to $3,425 to quotes with no signal at all. |
+
+## Market making on 1-minute bars
+
+`run_microstructure_pivot.py` turns the bars into features (returns, volatility, order flow, spread,
+distance from the average price) and scores four rules that need no training. The other three train
+agents on those features, so run it first:
+
+| Script | What it does |
+|---|---|
+| `train_microstructure_rl.py` | One agent, trained on the first 60% of the data |
+| `run_microstructure_rl_sweep_walkforward.py` | Tries several settings, then tests the best on the last month and month by month |
+| `run_rl_profit_overlay.py` | Retrains every month and trades only what worked the month before |
+
+They all assume a quote fills when the price touches it, which flatters a market maker. The research
+loop measured by how much: the same quotes score +2.22 with that rule and −0.86 when the price has to
+trade through them.
+
+The features, the rules and the scores are in `src/research/microstructure.py`; the training
+environment is `src/rl/microstructure_dataset_env.py`.
+
+## Rates
+
+| Script | What it does |
+|---|---|
+| `rates_demo.py` | Treasury futures: cheapest-to-deliver, hedging a swap book, and fair-value quotes, on made-up data |
+| `rates_futures_backtest.py` | Market making on futures minute bars |
+| `rates_walkforward.py` | The same, with settings chosen on earlier data only |

@@ -105,6 +105,8 @@ A factor model and a news score publish signals only. Scalping and order flow ar
 **Futures.** `scripts/run_orb_live_paper.py` paper-trades the opening-range breakout on Micro
 Nasdaq futures through Interactive Brokers.
 
+The schedule, the settings and how to install it: [docs/TRADING_BOT.md](docs/TRADING_BOT.md).
+
 ## Order book simulator
 
 A limit order book with price-time priority, in Python and in C++, behind a REST and WebSocket API
@@ -124,7 +126,7 @@ python scripts/simulator/run_strategy.py --strategy symmetric    # a market make
 python scripts/simulator/train_rl.py --episodes 1000             # train the RL agent
 ```
 
-See [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) for the components.
+The API, the strategies and the dashboard are described in [docs/SIMULATOR.md](docs/SIMULATOR.md).
 
 ## Setup
 
@@ -158,11 +160,15 @@ python scripts/live/monday_session.py --signal-mode hybrid --multi-timeframe --d
 
 | Path | What it holds |
 |---|---|
-| `src/research/`, `reports/drl_mnq/`, `reports/alpaca/` | The research loops and their ledgers |
-| `docs/paper/` | The paper draft; its tables are generated from the ledgers |
-| `src/live/`, `scripts/daily_autorun.sh`, `scripts/live/monday_session.py` | The paper-trading bot |
-| `src/lob/`, `core/cpp/`, `src/interface/`, `src/strategies/`, `src/rl/lob_env.py` | The order book simulator |
-| `src/rates/`, `src/options/`, `src/execution/`, `src/portfolio/` | Smaller studies: Treasury futures, options, execution algorithms, portfolio weights |
+| `scripts/live/`, `src/live/`, `deploy/` | The paper-trading bot and its scheduled jobs |
+| `scripts/research/`, `src/research/` | The research loops and the backtests ([list](scripts/research/README.md)) |
+| `scripts/simulator/`, `src/lob/`, `src/interface/`, `src/strategies/`, `core/cpp/` | The order book simulator |
+| `src/rates/`, `src/options/`, `src/portfolio/`, `src/analysis/` | Smaller studies: Treasury futures, options, portfolio weights, pairs and regimes |
+| `dashboard/` | One dashboard for the simulator (`app.py`), one for the bot (`live_trading.py`) |
+| `data/`, `reports/` | Price data, and the results and ledgers of the research |
+| `docs/` | The guides and the [paper draft](docs/paper/) |
 | `tests/` | The test suite |
+
+Three launchers stay at the top of `scripts/` because scheduled jobs start them there.
 
 For research and education only; nothing here is investment advice. MIT licence.

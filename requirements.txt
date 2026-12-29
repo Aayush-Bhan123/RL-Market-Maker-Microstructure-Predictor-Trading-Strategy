@@ -28,5 +28,6 @@ plotly==5.18.0
 matplotlib>=3.9.0
 reportlab>=4.0
 
-# Tests
+# Tests and code style
 pytest==7.4.3
+ruff

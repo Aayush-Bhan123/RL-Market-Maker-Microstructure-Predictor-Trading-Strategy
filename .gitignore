@@ -61,6 +61,7 @@ Thumbs.db
 
 # Testing
 .pytest_cache/
+.ruff_cache/
 .coverage
 htmlcov/
 
@@ -79,10 +80,14 @@ core/cpp/CMakeFiles/
 models/**/*.zip
 models/*.zip
 
-# Session logs (generated daily, too large for git)
-data/live_sessions/*.jsonl
-data/live_sessions/*.log
+# Written by the bot every day
+data/live_sessions/
 data/strategy_state/
+models/factor_model*.json
+models/rl/
+reports/factor_signal_latest.csv
+reports/news_signal_latest.csv
+reports/session_report_*.pdf
 
 # DRL-MNQ research loop: saved positions and weights are large and reproducible from the ledger
 reports/drl_mnq/runs/*/*.npz

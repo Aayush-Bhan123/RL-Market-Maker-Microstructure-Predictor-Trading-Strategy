@@ -13,7 +13,7 @@
 # ─────────────────────────────────────────────────────────────────
 set -euo pipefail
 
-PROJ_DIR="/Users/aayushbhan/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy"
+PROJ_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$PROJ_DIR"
 source .venv/bin/activate
 
