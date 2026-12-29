@@ -1,0 +1,9 @@
+[Unit]
+Description=Send an alert that %i failed
+
+[Service]
+Type=oneshot
+User=bot
+WorkingDirectory=/home/bot/trading-bot
+EnvironmentFile=-/home/bot/trading-bot/.env
+ExecStart=/home/bot/trading-bot/.venv/bin/python -c "from src.live.notify import notify; notify('Trading bot: %i failed', 'Details on the server: journalctl -u %i')"

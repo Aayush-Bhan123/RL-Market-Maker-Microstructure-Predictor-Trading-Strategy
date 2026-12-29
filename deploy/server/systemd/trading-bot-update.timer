@@ -1,0 +1,8 @@
+[Unit]
+Description=Update the bot before each session
+
+[Timer]
+OnCalendar=Mon..Fri 08:15 America/New_York
+
+[Install]
+WantedBy=timers.target

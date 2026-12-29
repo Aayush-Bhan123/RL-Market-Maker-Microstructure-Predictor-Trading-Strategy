@@ -2,6 +2,7 @@
 
 import importlib
 import json
+import runpy
 
 import pandas as pd
 import pytest
@@ -45,6 +46,17 @@ def test_a_missing_key_is_named(account):
     account.delenv("ALPACA_API_SECRET")
     with pytest.raises(RuntimeError, match="Set ALPACA_API_SECRET in"):
         ac.config_from_env()
+
+
+def test_todays_pnl_says_in_one_line_that_alpaca_cannot_be_reached(account):
+    def refuse(*_, **__):
+        raise OSError("no network")
+
+    account.setattr(ac, "load_env", lambda: None)
+    account.setattr(ac.AlpacaRestClient, "_request", refuse)
+    with pytest.raises(SystemExit) as stop:
+        runpy.run_module("scripts.live.today_pnl", run_name="__main__")
+    assert stop.value.code == "Could not read the account from Alpaca: no network"
 
 
 def test_the_pair_list_falls_back_step_by_step(tmp_path, monkeypatch, capsys):

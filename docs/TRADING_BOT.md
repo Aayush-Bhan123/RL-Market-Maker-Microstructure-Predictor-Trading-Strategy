@@ -5,7 +5,8 @@ Everything here uses paper accounts.
 
 ## Schedule
 
-Three launchd jobs start everything, on a Mac set to Eastern time:
+Three launchd jobs start everything, on a Mac set to Eastern time (a [server](#run-it-on-a-server-instead)
+can do it too):
 
 | When | Job | Runs |
 |---|---|---|
@@ -85,8 +86,7 @@ None of these are in git.
 
 1. Set up the repo and `.env` as in the [README](../README.md#setup), and set the clock to Eastern
    time.
-2. Train the factor model once: `python scripts/live/factor_model.py --mode train`. It uses XGBoost,
-   which needs `brew install libomp`.
+2. Run `brew install libomp`, which the factor model needs. It trains itself on the first run.
 3. Put your own path in the three files in `deploy/`, then install each one:
 
    ```bash
@@ -101,3 +101,43 @@ None of these are in git.
 
 Optional: with `ANTHROPIC_API_KEY` in `.env`, Claude scores the news; without it, a word list does.
 The daily brief is written with Claude Code if it is installed, and is a plain summary if not.
+
+## Run it on a server instead
+
+Then nothing depends on a Mac being awake. These steps use AWS Lightsail in the browser, but any
+Ubuntu 24.04 server with 2 GB of memory will do.
+
+1. In [Lightsail](https://lightsail.aws.amazon.com/), choose **Create instance**, then Linux, **OS
+   Only**, **Ubuntu 24.04** and the 2 GB plan. Leave the network type on **Dual-stack**, because not
+   every site the bot needs can be reached over IPv6 alone. Choose **Add launch script** and paste:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/Aayush-Bhan123/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/main/deploy/server/setup.sh | bash
+   ```
+
+2. Create it and give it ten minutes. Then open it with **Connect using SSH** and type `bot keys`.
+   It asks for the key and secret of your paper account, checks them, and turns the bot on.
+3. Type `bot alerts` to get the pre-market check and the daily review on your phone.
+4. Turn the bot off everywhere else. Two machines on one account would both trade. On the Mac,
+   delete `com.aayush.pairs-trading-bot.plist` and `com.aayush.pairs-universe-scan.plist` from
+   `~/Library/LaunchAgents` and restart it.
+
+Switch over while the account holds nothing, such as after the close before a weekend. The server
+does not know when the Mac opened a pair, so it would count its seven days from the switch.
+
+| Command | |
+|---|---|
+| `bot status` | Is it on, when does it run next, and how is today going |
+| `bot log` | Watch the latest log |
+| `bot update` | Get the latest code now |
+| `bot off`, `bot on` | Stop trading, and start again. `off` leaves open positions open. |
+
+The server differs from the Mac in three ways:
+
+- It starts at 08:30, because training takes longer on a small server.
+- At 08:15 it gets the latest code from GitHub, and keeps it only if its tests pass.
+- It does not run the futures job, which needs TWS or IB Gateway with a login.
+
+The setup is in `deploy/server/`. If `bot` is not found, the setup is still running or stopped on an
+error; `tail /var/log/trading-bot-setup.log` shows which. To run it again, paste the line from step 1
+with `sudo bash` at the end instead of `bash`. It keeps the keys and logs that are there.

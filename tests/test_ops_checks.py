@@ -266,6 +266,8 @@ def test_premarket_flags_leftover_positions_and_an_unfinished_yesterday(tmp_path
         pairs_file=pairs,
     )
     assert [r["detail"] for r in results if r["ok"] is False] == ["LYFT"]
+    first_day = pm.previous_session_check(Client(), date(2026, 12, 28), log_dir=tmp_path)
+    assert first_day["ok"] is None  # a new machine, not a failure
     (tmp_path / "session_2026-12-24.jsonl").write_text('{"event": "snapshot"}\n')
     prev = pm.previous_session_check(Client(), date(2026, 12, 28), log_dir=tmp_path)
     assert prev["ok"] is False and "2026-12-24" in prev["detail"]

@@ -19,8 +19,10 @@ source .venv/bin/activate
 
 # Keep the Mac awake until this script exits. The Mac sleeps after 1 minute idle, which
 # froze the session mid-day (Dec 9 and Dec 11 stopped with no error). A closed lid on
-# battery still puts it to sleep.
-caffeinate -is -w $$ &
+# battery still puts it to sleep. A server has no caffeinate, and does not sleep.
+if command -v caffeinate > /dev/null; then
+    caffeinate -is -w $$ &
+fi
 
 # Write the background strategies' output as it happens. Python buffered it, so when the
 # autorun stopped them at the close their logs were lost (gap fade on Dec 18 was empty).
@@ -307,11 +309,12 @@ if [ "$FACTOR_MODEL" = "1" ]; then
         # xgboost needs the OpenMP runtime (Homebrew libomp) on macOS.
         export DYLD_LIBRARY_PATH="/opt/homebrew/opt/libomp/lib:${DYLD_LIBRARY_PATH:-}"
         DOW=$(TZ="America/New_York" date +%u)   # 1 = Monday
-        if [ "$FACTOR_RETRAIN_MONDAY" = "1" ] && [ "$DOW" = "1" ]; then
-            echo "  Retraining factor model (Monday)..." >> "$FACTOR_LOG"
+        if [ ! -f models/factor_model.json ] ||
+            { [ "$FACTOR_RETRAIN_MONDAY" = "1" ] && [ "$DOW" = "1" ]; }; then
+            echo "  Training the factor model (Mondays, and when there is none yet)..." >> "$FACTOR_LOG"
             python3 scripts/live/factor_model.py --mode train \
                 --history-days "$FACTOR_HISTORY_DAYS" >> "$FACTOR_LOG" 2>&1 || \
-                echo "  [WARN] factor retrain failed; using existing model." >> "$RUN_LOG"
+                echo "  [WARN] factor model training failed; using the last one, if any." >> "$RUN_LOG"
         fi
         sleep 120  # let the market open so signal prices are fresh
         FACTOR_TRADE_FLAG=""

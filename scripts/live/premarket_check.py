@@ -3,7 +3,7 @@
 
 The daily autorun runs it at 09:15, before anything trades. It only reads: the Alpaca account,
 calendar and positions, git, the battery and disk, the test suite, and yesterday's log. A
-problem shows a macOS notification; it never stops the autorun or changes anything.
+problem sends an alert (src/live/notify.py); it never stops the autorun or changes anything.
 
     python3 scripts/live/premarket_check.py [--no-tests] [--no-notify]
 """
@@ -70,6 +70,9 @@ def account_checks(client, base_url: str, today: date, pairs_file: Path = None) 
 def previous_session_check(client, today: date, log_dir: Path = None) -> dict:
     """The last trading day before today must have logged session_end."""
     name = "Yesterday's session finished"
+    log_dir = log_dir or LOG_DIR
+    if not any(log_dir.glob("session_*.jsonl")):
+        return _result(name, None, "this machine has no earlier sessions")
     try:
         rows = client.get_calendar(
             (today - timedelta(days=10)).isoformat(), (today - timedelta(days=1)).isoformat()
@@ -77,7 +80,7 @@ def previous_session_check(client, today: date, log_dir: Path = None) -> dict:
         prev = max(str(r["date"])[:10] for r in rows)
     except Exception as exc:
         return _result(name, None, f"no calendar: {exc}")
-    path = (log_dir or LOG_DIR) / f"session_{prev}.jsonl"
+    path = log_dir / f"session_{prev}.jsonl"
     ended = path.exists() and any('"event": "session_end"' in ln for ln in path.open())
     return _result(
         name, ended, prev if ended else f"no session_end for {prev}: it stopped early or never ran"
@@ -110,6 +113,8 @@ def machine_checks(
                 "" if on_ac else "on battery: plug it in; a closed lid puts it to sleep",
             )
         )
+    except FileNotFoundError:
+        pass  # not a Mac
     except Exception as exc:
         out.append(_result("Mac plugged in", None, f"could not check: {exc}"))
     free = shutil.disk_usage(repo).free / 1e9
@@ -131,7 +136,7 @@ def machine_checks(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Pre-market check")
     parser.add_argument("--no-tests", action="store_true", help="Skip the test suite")
-    parser.add_argument("--no-notify", action="store_true", help="No macOS notification")
+    parser.add_argument("--no-notify", action="store_true", help="Send no alert")
     args = parser.parse_args()
 
     today = datetime.now(ET).date()

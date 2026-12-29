@@ -496,7 +496,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Daily review of the trading bot")
     parser.add_argument("--date", default=datetime.now(ET).date().isoformat())
     parser.add_argument("--no-brief", action="store_true", help="Skip the Claude call")
-    parser.add_argument("--no-notify", action="store_true", help="Skip the macOS notification")
+    parser.add_argument("--no-notify", action="store_true", help="Send no alert")
     args = parser.parse_args()
     try:
         review(args)

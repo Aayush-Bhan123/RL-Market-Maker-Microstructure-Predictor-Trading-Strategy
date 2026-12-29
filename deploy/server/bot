@@ -1,0 +1,149 @@
+#!/bin/bash
+# The commands for the trading bot on a server. setup.sh installs this as /usr/local/bin/bot.
+set -euo pipefail
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+
+DIR=/home/bot/trading-bot
+TIMERS="trading-bot.timer trading-bot-scan.timer trading-bot-update.timer"
+cd "$DIR"
+
+as_bot() { runuser -u bot -- env HOME=/home/bot "$@"; }
+
+usage() {
+    cat <<'END'
+bot keys      enter your Alpaca paper keys and turn the bot on
+bot alerts    get the bot's alerts on your phone
+bot status    is it on, when does it run next, and how is today going
+bot log       watch the latest log (Ctrl+C stops watching, not the bot)
+bot update    get the latest code from GitHub now
+bot off       stop trading until you turn it back on
+bot on        turn it back on
+END
+}
+
+setting() { sed -n "s/^$1=//p" .env; }
+
+change_setting() { # NAME VALUE
+    local others
+    others=$(grep -v "^$1=" .env || true)
+    printf '%s\n%s=%s\n' "$others" "$1" "$2" > .env
+}
+
+check_account() {
+    as_bot .venv/bin/python - <<'END'
+import sys
+
+from src.live.alpaca_client import AlpacaHTTPError, load_env, paper_client
+
+load_env()
+try:
+    account = paper_client("the bot").get_account()
+except AlpacaHTTPError as exc:
+    if exc.status in (401, 403):
+        sys.exit(f"Alpaca did not accept these keys ({exc.status}).")
+    sys.exit(f"Alpaca answered with an error ({exc.status}). Try again in a few minutes.")
+except OSError as exc:
+    sys.exit(f"Alpaca could not be reached: {exc}")
+print(f"Connected to your paper account: equity ${float(account['equity']):,.2f}")
+END
+}
+
+keys() {
+    local key secret
+    read -rp "Paper API key: " key
+    read -rsp "Secret (stays hidden while you paste it): " secret
+    echo
+    key=${key//[[:space:]]/} secret=${secret//[[:space:]]/}
+    if [ -z "$key" ] || [ -z "$secret" ]; then
+        echo "Both are needed. Nothing was changed."
+        exit 1
+    fi
+    cp -p .env .env.before
+    change_setting ALPACA_API_KEY "$key"
+    change_setting ALPACA_API_SECRET "$secret"
+    if check_account; then
+        rm .env.before
+        turn_on
+    else
+        mv .env.before .env
+        echo "Nothing was changed."
+        exit 1
+    fi
+}
+
+turn_on() {
+    if [ -z "$(setting ALPACA_API_KEY)" ]; then
+        echo "It has no keys yet. Type: bot keys"
+        exit 1
+    fi
+    # shellcheck disable=SC2086
+    systemctl enable -q --now $TIMERS
+    echo "The bot is on. Next start: $(next_start)"
+}
+
+next_start() { systemctl show trading-bot.timer -p NextElapseUSecRealtime --value; }
+
+turn_off() {
+    # shellcheck disable=SC2086
+    systemctl disable -q --now $TIMERS
+    systemctl stop trading-bot.service
+    echo "The bot is off. It closed nothing: any open positions are still in your account."
+}
+
+alerts() {
+    local url
+    url=$(setting ALERT_URL)
+    if [ -z "$url" ]; then
+        url="https://ntfy.sh/trading-bot-$(od -An -N10 -tx1 /dev/urandom | tr -d ' \n')"
+        change_setting ALERT_URL "$url"
+    fi
+    echo "1. Install the ntfy app on your phone. It is free and needs no account."
+    echo "2. In the app, subscribe to this topic: ${url##*/}"
+    echo "   Anyone with that name can read the alerts, so keep it to yourself."
+    read -rp "3. Press Enter to send a test alert. " _
+    ALERT_URL="$url" as_bot .venv/bin/python -c \
+        "from src.live.notify import notify; print('Sent.' if notify('Trading bot', 'Alerts work.') else 'It could not be sent.')"
+}
+
+latest_log() { ls -t data/live_sessions/autorun_*.log 2> /dev/null | head -1; }
+
+status() {
+    if ! systemctl is-enabled -q trading-bot.timer 2> /dev/null; then
+        echo "The bot is off."
+    elif systemctl is-active -q trading-bot.service; then
+        echo "The bot is on, and running now."
+    else
+        echo "The bot is on. Next start: $(next_start)"
+    fi
+    echo "Code: $(as_bot git log -1 --format='%h %s (%cd)' --date=short)"
+    if [ -n "$(setting ALPACA_API_KEY)" ]; then
+        as_bot .venv/bin/python scripts/live/today_pnl.py || true
+    fi
+    if [ -n "$(latest_log)" ]; then
+        echo
+        echo "Last lines of $(latest_log):"
+        tail -n 5 "$(latest_log)"
+    fi
+}
+
+update() {
+    if systemctl is-active -q trading-bot.service; then
+        echo "The bot is trading. It updates itself before the next session."
+        exit 1
+    fi
+    as_bot deploy/server/update.sh || exit 1
+    install -m 755 deploy/server/bot /usr/local/bin/bot
+    install -m 644 deploy/server/systemd/* /etc/systemd/system/
+    systemctl daemon-reload
+}
+
+case "${1:-}" in
+    keys) keys ;;
+    alerts) alerts ;;
+    status) status ;;
+    log) tail -n 40 -F "$(latest_log)" ;;
+    update) update ;;
+    off) turn_off ;;
+    on) turn_on ;;
+    *) usage ;;
+esac

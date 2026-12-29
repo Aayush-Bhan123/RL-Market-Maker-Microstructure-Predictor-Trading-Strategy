@@ -1,0 +1,8 @@
+[Unit]
+Description=Pick the week's pairs on Sunday
+
+[Timer]
+OnCalendar=Sun 17:00 America/New_York
+
+[Install]
+WantedBy=timers.target

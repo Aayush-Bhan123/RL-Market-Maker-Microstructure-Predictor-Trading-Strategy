@@ -1,0 +1,14 @@
+[Unit]
+Description=Paper-trading bot, one trading day
+Wants=network-online.target
+After=network-online.target trading-bot-update.service
+OnFailure=trading-bot-alert@%N.service
+
+[Service]
+Type=exec
+User=bot
+WorkingDirectory=/home/bot/trading-bot
+ExecStart=/bin/bash scripts/daily_autorun.sh
+RuntimeMaxSec=10h
+NoNewPrivileges=yes
+PrivateTmp=yes

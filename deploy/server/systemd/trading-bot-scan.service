@@ -1,0 +1,13 @@
+[Unit]
+Description=Pick the week's pairs
+Wants=network-online.target
+After=network-online.target
+OnFailure=trading-bot-alert@%N.service
+
+[Service]
+Type=oneshot
+User=bot
+WorkingDirectory=/home/bot/trading-bot
+ExecStart=/bin/bash scripts/weekend_scan.sh
+NoNewPrivileges=yes
+PrivateTmp=yes

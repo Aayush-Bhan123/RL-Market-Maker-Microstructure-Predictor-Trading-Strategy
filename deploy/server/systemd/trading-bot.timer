@@ -1,0 +1,8 @@
+[Unit]
+Description=Start the trading bot an hour before the open, to leave time for training
+
+[Timer]
+OnCalendar=Mon..Fri 08:30 America/New_York
+
+[Install]
+WantedBy=timers.target

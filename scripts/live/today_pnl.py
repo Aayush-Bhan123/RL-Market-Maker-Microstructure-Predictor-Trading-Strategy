@@ -12,7 +12,12 @@ from zoneinfo import ZoneInfo
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
-from src.live.alpaca_client import AlpacaRestClient, config_from_env, load_env
+from src.live.alpaca_client import (
+    AlpacaHTTPError,
+    AlpacaRestClient,
+    config_from_env,
+    load_env,
+)
 
 
 def main() -> int:
@@ -118,4 +123,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (AlpacaHTTPError, OSError) as exc:
+        sys.exit(f"Could not read the account from Alpaca: {exc}")

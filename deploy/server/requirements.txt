@@ -1,0 +1,15 @@
+# What the bot needs on a server, at the versions it was tested with. The simulator, the
+# dashboards and the research scripts need more: see requirements.txt in the main folder.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.9.1+cpu
+stable-baselines3==2.9.2
+gymnasium==1.4.0
+numpy==1.26.4
+pandas==2.3.3
+scipy==1.17.1
+statsmodels==0.15.0
+scikit-learn==1.10.0
+xgboost-cpu==3.5.0
+matplotlib==3.11.2
+reportlab==5.2.0
+pytest==7.4.3
