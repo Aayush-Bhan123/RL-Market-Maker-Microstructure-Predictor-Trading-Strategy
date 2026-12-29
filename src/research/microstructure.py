@@ -240,6 +240,7 @@ def run_symmetric_mm(
         buy_fill = float(cur["low"]) <= bid
         sell_fill = float(cur["high"]) >= ask
         adverse = 0.0
+        equity_prev = cash + inv * mid_prev
 
         if buy_fill:
             paid = bid * (1.0 + slippage_bps / 10000.0) * size
@@ -253,9 +254,7 @@ def run_symmetric_mm(
             cash += received - received * (transaction_cost_bps / 10000.0)
             adverse += max(0.0, float(cur["close"]) - ask) * size
 
-        equity_prev = cash + inv * mid_prev
-        equity_cur = cash + inv * mid_cur
-        delta_equity = equity_cur - equity_prev
+        delta_equity = cash + inv * mid_cur - equity_prev
 
         inv_penalty = MM_INV_PENALTY * (inv**2)
         adverse_penalty = MM_ADVERSE_PENALTY * adverse
