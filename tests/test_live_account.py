@@ -1,5 +1,6 @@
 """What every bot script shares: the .env file, the paper-only client, the pair list, the prices."""
 
+import importlib
 import json
 
 import pandas as pd
@@ -86,3 +87,31 @@ def test_pair_closes_keeps_only_the_times_both_symbols_have():
     )
     closes = ac.pair_closes(client, "A", "B", 10, "15Min")
     assert closes.to_dict() == {"A": {2: 20.0, 3: 30.0}, "B": {2: 2.0, 3: 3.0}}
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["gap_fade", "sector_rotation", "vol_meanrev", "intraday_scalp", "order_flow", "factor_model"],
+)
+def test_a_script_started_by_hand_finds_its_keys_in_the_env_file(name, tmp_path, monkeypatch):
+    script = importlib.import_module(f"scripts.live.{name}")
+    keys = {"ALPACA_API_KEY": "k", "ALPACA_API_SECRET": "s", "ALPACA_BASE_URL": "https://paper.x"}
+    for key in keys:
+        monkeypatch.setenv(key, "")  # so that monkeypatch restores it afterwards
+        monkeypatch.delenv(key)
+    env = tmp_path / ".env"
+    env.write_text("".join(f"{key}={value}\n" for key, value in keys.items()))
+    monkeypatch.setattr(ac, "ENV_FILE", env)
+    found = []
+
+    def stop_there(config):
+        found.append(config.base_url)
+        raise SystemExit
+
+    monkeypatch.setattr(ac, "AlpacaRestClient", stop_there)
+    monkeypatch.setattr("sys.argv", [name, "--trade"] if name == "factor_model" else [name])
+    for check in ("is_monday_et", "in_regular_hours"):
+        monkeypatch.setattr(script, check, lambda: True, raising=False)
+    with pytest.raises(SystemExit):
+        script.main()
+    assert found == ["https://paper.x"]

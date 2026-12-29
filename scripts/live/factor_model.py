@@ -44,7 +44,13 @@ from src.features.factor_features import (
     build_dataset,
     compute_features,
 )
-from src.live.alpaca_client import AlpacaRestClient, config_from_env, mid_price
+from src.live.alpaca_client import (
+    AlpacaRestClient,
+    config_from_env,
+    load_env,
+    mid_price,
+    paper_client,
+)
 from src.live.market_hours import in_regular_hours, is_monday_et
 
 ET = "America/New_York"
@@ -534,8 +540,9 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
-    if args.trade and "paper" not in os.environ["ALPACA_BASE_URL"].lower():
-        raise SystemExit("REFUSING to trade the factor model on non-paper account.")
+    load_env()
+    if args.trade:
+        paper_client("the factor model")  # stops here if the account is a real one
     if args.mode == "train":
         return train(args)
     return signal(args)

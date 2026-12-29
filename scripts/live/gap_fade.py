@@ -47,7 +47,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 from src.live import halt_flag
-from src.live.alpaca_client import AlpacaRestClient, paper_client
+from src.live.alpaca_client import AlpacaRestClient, load_env, paper_client
 from src.live.market_hours import trading_day, wait_for_open
 
 ET = "America/New_York"
@@ -462,6 +462,7 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
+    load_env()
     if args.watchlist:
         watchlist = [s.strip().upper() for s in args.watchlist.split(",") if s.strip()]
     else:

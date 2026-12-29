@@ -30,7 +30,7 @@ import pandas as pd
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
-from src.live.alpaca_client import AlpacaRestClient, mid_price, paper_client
+from src.live.alpaca_client import AlpacaRestClient, load_env, mid_price, paper_client
 from src.live.market_hours import is_monday_et, wait_for_open
 
 # 11 SPDR sector ETFs covering full S&P 500 universe.
@@ -189,6 +189,7 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
+    load_env()
     if not args.force and not is_monday_et():
         today = pd.Timestamp.now(tz=ET).strftime("%A")
         print(

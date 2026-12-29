@@ -46,7 +46,7 @@ except ImportError:  # pragma: no cover
     sys.exit(1)
 
 from src.live import halt_flag
-from src.live.alpaca_client import AlpacaRestClient, paper_client
+from src.live.alpaca_client import AlpacaRestClient, load_env, paper_client
 from src.live.market_hours import in_regular_hours
 
 ET = "America/New_York"
@@ -391,6 +391,7 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
+    load_env()
     symbols = (
         [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
         if args.symbols

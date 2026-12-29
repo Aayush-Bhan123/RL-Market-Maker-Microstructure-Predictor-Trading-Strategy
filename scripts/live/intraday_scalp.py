@@ -33,7 +33,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 from src.live import halt_flag
-from src.live.alpaca_client import AlpacaRestClient, pair_closes, paper_client
+from src.live.alpaca_client import AlpacaRestClient, load_env, pair_closes, paper_client
 from src.live.market_hours import in_regular_hours
 from src.live.pair_list import load_selected_pairs, parse_pairs
 
@@ -300,6 +300,7 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
+    load_env()
     if args.pairs:
         pairs = parse_pairs(args.pairs)
     else:

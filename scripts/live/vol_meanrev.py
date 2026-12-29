@@ -29,7 +29,7 @@ from typing import Optional, Tuple
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
-from src.live.alpaca_client import AlpacaRestClient, mid_price, paper_client
+from src.live.alpaca_client import AlpacaRestClient, load_env, mid_price, paper_client
 from src.live.market_hours import wait_for_open
 
 SYMBOL = "VXX"
@@ -181,6 +181,7 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
+    load_env()
     client = paper_client("vol_meanrev")
 
     # The autorun starts this before 09:30 ET; wait for the open instead of exiting for the day.
