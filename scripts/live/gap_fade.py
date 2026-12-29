@@ -47,7 +47,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 from src.live import halt_flag
-from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
+from src.live.alpaca_client import AlpacaRestClient, paper_client
 from src.live.market_hours import trading_day, wait_for_open
 
 ET = "America/New_York"
@@ -467,16 +467,7 @@ def main() -> int:
     else:
         watchlist = DEFAULT_WATCHLIST
 
-    cfg = AlpacaConfig(
-        api_key=os.environ["ALPACA_API_KEY"],
-        api_secret=os.environ["ALPACA_API_SECRET"],
-        base_url=os.environ["ALPACA_BASE_URL"],
-        data_base_url=os.environ.get("ALPACA_DATA_BASE_URL", "https://data.alpaca.markets"),
-        feed="iex",
-    )
-    if "paper" not in cfg.base_url.lower():
-        raise SystemExit("REFUSING to run gap_fade on non-paper account.")
-    client = AlpacaRestClient(cfg)
+    client = paper_client("gap-fade")
 
     print(
         f"Gap-fade config: watchlist={len(watchlist)} gap>={args.gap_threshold * 100:.1f}% "

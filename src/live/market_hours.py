@@ -179,6 +179,16 @@ def trading_day(
     return TradingDay.regular(d)
 
 
+def is_monday_et() -> bool:
+    return _now().weekday() == 0
+
+
+def in_regular_hours(now: Optional[datetime] = None) -> bool:
+    """09:30-16:00 ET on a weekday, by the clock alone: it does not know holidays"""
+    t = now or _now()
+    return t.weekday() < 5 and TradingDay.regular(t.date()).is_open(t)
+
+
 def wait_for_open(
     client=None,
     settle_seconds: float = 60.0,

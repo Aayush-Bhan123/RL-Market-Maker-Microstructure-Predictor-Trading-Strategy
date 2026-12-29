@@ -46,7 +46,8 @@ except ImportError:  # pragma: no cover
     sys.exit(1)
 
 from src.live import halt_flag
-from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
+from src.live.alpaca_client import AlpacaRestClient, paper_client
+from src.live.market_hours import in_regular_hours
 
 ET = "America/New_York"
 
@@ -79,15 +80,6 @@ class SymbolTape:
 
 
 # ----------------------------------------------------------------- helpers
-def market_is_open() -> bool:
-    et = pd.Timestamp.now(tz=ET)
-    if et.weekday() >= 5:
-        return False
-    open_t = et.replace(hour=9, minute=30, second=0, microsecond=0)
-    close_t = et.replace(hour=16, minute=0, second=0, microsecond=0)
-    return open_t <= et <= close_t
-
-
 def near_close(buffer_minutes: int = 10) -> bool:
     et = pd.Timestamp.now(tz=ET)
     close_t = et.replace(hour=16, minute=0, second=0, microsecond=0)
@@ -339,7 +331,7 @@ class OrderFlowBot:
                                 print("Run window elapsed; shutting down.")
                                 self._stop = True
                                 break
-                            if not market_is_open() and not run_seconds:
+                            if not in_regular_hours() and not run_seconds:
                                 print("Market closed; shutting down stream.")
                                 self._stop = True
                                 break
@@ -405,21 +397,12 @@ def main() -> int:
         else DEFAULT_SYMBOLS
     )
 
-    if not args.no_wait and not args.run_seconds and not market_is_open():
+    if not args.no_wait and not args.run_seconds and not in_regular_hours():
         print("Market closed; order-flow needs a live tape. Exiting.")
         return 0
 
     feed = os.environ.get("ALPACA_FEED", "iex")
-    cfg = AlpacaConfig(
-        api_key=os.environ["ALPACA_API_KEY"],
-        api_secret=os.environ["ALPACA_API_SECRET"],
-        base_url=os.environ["ALPACA_BASE_URL"],
-        data_base_url=os.environ.get("ALPACA_DATA_BASE_URL", "https://data.alpaca.markets"),
-        feed=feed,
-    )
-    if "paper" not in cfg.base_url.lower():
-        raise SystemExit("REFUSING to run order-flow on non-paper account.")
-    client = AlpacaRestClient(cfg)
+    client = paper_client("order-flow", feed)
 
     print(
         f"Order-flow config: symbols={len(symbols)} feed={feed} notional=${args.notional} "

@@ -3,57 +3,26 @@
 
 from __future__ import annotations
 
-import json
-import os
 import sys
-import urllib.parse
-import urllib.request
-import zoneinfo
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO))
 
-
-def _load_env() -> None:
-    env_path = REPO / ".env"
-    if not os.path.exists(env_path):
-        return
-    with open(env_path) as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            k = k.strip()
-            v = v.strip().strip('"').strip("'")
-            if k and k not in os.environ:
-                os.environ[k] = v
+from src.live.alpaca_client import AlpacaRestClient, config_from_env, load_env
 
 
 def main() -> int:
-    _load_env()
+    load_env()
+    client = AlpacaRestClient(config_from_env())
 
-    base = os.environ["ALPACA_BASE_URL"].rstrip("/")
-    headers = {
-        "APCA-API-KEY-ID": os.environ["ALPACA_API_KEY"],
-        "APCA-API-SECRET-KEY": os.environ["ALPACA_API_SECRET"],
-    }
-
-    def get(path: str, params: dict | None = None):
-        url = f"{base}{path}"
-        if params:
-            url += "?" + urllib.parse.urlencode(params)
-        req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=15) as r:
-            return json.loads(r.read())
-
-    ET = zoneinfo.ZoneInfo("America/New_York")
-    now_et = datetime.now(ET)
+    now_et = datetime.now(ZoneInfo("America/New_York"))
     today = now_et.date().isoformat()
 
-    acct = get("/v2/account")
+    acct = client.get_account()
     equity = float(acct["equity"])
     last_equity = float(acct["last_equity"])
     cash = float(acct["cash"])
@@ -62,9 +31,8 @@ def main() -> int:
     sign = "+" if day_pnl >= 0 else ""
 
     try:
-        hist = get(
-            "/v2/account/portfolio/history",
-            {"period": "1D", "timeframe": "1Min", "extended_hours": "false"},
+        hist = client.get(
+            "/v2/account/portfolio/history", period="1D", timeframe="1Min", extended_hours="false"
         )
         eq_series = [e for e in hist.get("equity", []) if e]
         high = max(eq_series) if eq_series else None
@@ -73,16 +41,16 @@ def main() -> int:
         high = low = None
 
     since = now_et.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
-    orders = get("/v2/orders", {"status": "all", "after": since, "limit": 500})
+    orders = client.get("/v2/orders", status="all", after=since, limit=500)
     filled = [o for o in orders if o.get("filled_at")]
     buys = [o for o in filled if o["side"] == "buy"]
     sells = [o for o in filled if o["side"] == "sell"]
 
-    positions = get("/v2/positions")
+    positions = client.get_positions()
     unrealized = sum(float(p["unrealized_pl"]) for p in positions)
     unrealized_intraday = sum(float(p["unrealized_intraday_pl"]) for p in positions)
 
-    clock = get("/v2/clock")
+    clock = client.get_clock()
 
     print("=" * 60)
     print(f"Today: {today}  ({now_et.strftime('%a %H:%M ET')})")
@@ -124,24 +92,19 @@ def main() -> int:
                 f"@ ${px:>8.2f}  =${notional:>9,.2f}  [{coid}]"
             )
 
-        # Tag by strategy via client_order_id prefix
+        # Each strategy starts its client_order_ids with its own word
+        prefixes = {
+            "scalp": "scalp",
+            "rotation": "sector-rotation",
+            "vol-": "vol-meanrev",
+            "gap-": "gap-fade",
+            "flow-": "order-flow",
+            "factor": "factor-model",
+        }
         by_strat = defaultdict(lambda: {"n": 0, "notional": 0.0})
         for o in filled:
-            coid = o.get("client_order_id") or ""
-            if coid.startswith("scalp"):
-                tag = "scalp"
-            elif coid.startswith("rotation"):
-                tag = "sector-rotation"
-            elif coid.startswith("vol-"):
-                tag = "vol-meanrev"
-            elif coid.startswith("gap-"):
-                tag = "gap-fade"
-            elif coid.startswith("flow-"):
-                tag = "order-flow"
-            elif coid.startswith("factor"):
-                tag = "factor-model"
-            else:
-                tag = "pairs/main"
+            order_id = o.get("client_order_id") or ""
+            tag = next((t for p, t in prefixes.items() if order_id.startswith(p)), "pairs/main")
             by_strat[tag]["n"] += 1
             by_strat[tag]["notional"] += float(o.get("filled_qty") or 0) * float(
                 o.get("filled_avg_price") or 0

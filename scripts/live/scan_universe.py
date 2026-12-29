@@ -37,13 +37,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 from src.analysis.pairs_trading import PairsTradingStrategy
-from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
+from src.live.alpaca_client import AlpacaRestClient, align_closes, config_from_env, load_env
+from src.live.pair_list import SELECTED_PAIRS
 
 # Curated, same-sector candidate universe. Liquid names with reliable IEX data.
 UNIVERSE = [
@@ -82,22 +82,6 @@ LEG_NOTIONAL = 250.0
 MAX_LEG_NOTIONAL = 500.0
 MAX_HEDGE_ERROR = 0.30  # whole-share hedge may be at most 30% off the hedge ratio
 
-CONFIG_PATH = REPO / "config" / "selected_pairs.json"
-
-
-def load_env():
-    env_path = REPO / ".env"
-    if not os.path.exists(env_path):
-        return
-    with open(env_path) as f:
-        for line in f:
-            line = line.strip()
-            if "=" in line and not line.startswith("#"):
-                k, v = line.split("=", 1)
-                k, v = k.strip(), v.strip().strip('"').strip("'")
-                if k and k not in os.environ:
-                    os.environ[k] = v
-
 
 class BarCache:
     """Fetch each symbol's daily bars at most once per scan."""
@@ -117,14 +101,6 @@ class BarCache:
             bars = None
         self._cache[symbol] = bars
         return bars
-
-
-def _price_frame(bars1, bars2, sym1, sym2):
-    """Align two legs' closes on common timestamps -> [sym1, sym2] frame."""
-    f1 = bars1[["timestamp", "close"]].rename(columns={"close": sym1}).set_index("timestamp")
-    f2 = bars2[["timestamp", "close"]].rename(columns={"close": sym2}).set_index("timestamp")
-    frame = pd.concat([f1, f2], axis=1).dropna().sort_index()
-    return frame
 
 
 def _avg_dollar_volume(bars):
@@ -156,7 +132,7 @@ def scan(client: AlpacaRestClient, lookback: int, pvalue_gate: float):
         bars1, bars2 = cache.get(sym1), cache.get(sym2)
         if bars1 is None or bars2 is None:
             continue
-        frame = _price_frame(bars1, bars2, sym1, sym2)
+        frame = align_closes({sym1: bars1, sym2: bars2})
         if len(frame) < 50:
             print(f"  [{i:>2}/{len(UNIVERSE)}] {sym1}/{sym2}: insufficient overlap ({len(frame)})")
             continue
@@ -330,8 +306,8 @@ def write_config(selected, lookback, pvalue_gate, scanned):
             for r in selected
         ],
     }
-    os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
-    with open(CONFIG_PATH, "w") as f:
+    os.makedirs(os.path.dirname(SELECTED_PAIRS), exist_ok=True)
+    with open(SELECTED_PAIRS, "w") as f:
         json.dump(payload, f, indent=2)
     return payload
 
@@ -379,14 +355,7 @@ def main():
     )
     args = parser.parse_args()
 
-    cfg = AlpacaConfig(
-        api_key=os.environ["ALPACA_API_KEY"],
-        api_secret=os.environ["ALPACA_API_SECRET"],
-        base_url=os.environ["ALPACA_BASE_URL"],
-        data_base_url=os.environ.get("ALPACA_DATA_BASE_URL", "https://data.alpaca.markets"),
-        feed="iex",
-    )
-    client = AlpacaRestClient(cfg)
+    client = AlpacaRestClient(config_from_env())
 
     print("=" * 70)
     print("  UNIVERSE COINTEGRATION SCAN")
@@ -433,7 +402,7 @@ def main():
         return
 
     payload = write_config(selected, args.lookback, args.pvalue, len(rows))
-    print(f"\nWrote {len(payload['pairs'])} pairs -> {os.path.relpath(CONFIG_PATH)}")
+    print(f"\nWrote {len(payload['pairs'])} pairs -> {os.path.relpath(SELECTED_PAIRS)}")
 
 
 if __name__ == "__main__":

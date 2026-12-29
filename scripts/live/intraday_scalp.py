@@ -19,8 +19,6 @@ Quick start
 from __future__ import annotations
 
 import argparse
-import json
-import os
 import sys
 import time as _time
 from dataclasses import dataclass
@@ -35,39 +33,14 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 from src.live import halt_flag
-from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
+from src.live.alpaca_client import AlpacaRestClient, pair_closes, paper_client
+from src.live.market_hours import in_regular_hours
+from src.live.pair_list import load_selected_pairs, parse_pairs
 
 ET = "America/New_York"
-SELECTED_PAIRS_PATH = REPO / "config" / "selected_pairs.json"
 
 
 # ---------------------------------------------------------------- helpers
-def load_pairs(default: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
-    """Load top pairs from config/selected_pairs.json, else use default."""
-    if not os.path.exists(SELECTED_PAIRS_PATH):
-        return default
-    try:
-        with open(SELECTED_PAIRS_PATH, "r") as f:
-            data = json.load(f)
-        pairs = [(p["symbol1"], p["symbol2"]) for p in data.get("pairs", [])]
-        return pairs or default
-    except Exception:
-        return default
-
-
-def now_et() -> datetime:
-    return datetime.now(timezone.utc).astimezone(pd.Timestamp.now(tz=ET).tz)
-
-
-def market_is_open() -> bool:
-    et = pd.Timestamp.now(tz=ET)
-    if et.weekday() >= 5:
-        return False
-    open_t = et.replace(hour=9, minute=30, second=0, microsecond=0)
-    close_t = et.replace(hour=16, minute=0, second=0, microsecond=0)
-    return open_t <= et <= close_t
-
-
 @dataclass
 class ScalpPosition:
     pair: Tuple[str, str]
@@ -110,16 +83,10 @@ class IntradayScalpBot:
     # ------------------------------------------------- data
     def _fetch_pair_frame(self, sym1: str, sym2: str) -> Optional[pd.DataFrame]:
         try:
-            b1 = self.client.fetch_recent_bars(sym1, limit=self.bar_lookback, timeframe="5Min")
-            b2 = self.client.fetch_recent_bars(sym2, limit=self.bar_lookback, timeframe="5Min")
+            frame = pair_closes(self.client, sym1, sym2, self.bar_lookback, "5Min")
         except Exception as exc:
             print(f"  [{sym1}/{sym2}] fetch failed: {exc}")
             return None
-        if b1 is None or b2 is None or "close" not in b1 or "close" not in b2:
-            return None
-        f1 = b1[["timestamp", "close"]].rename(columns={"close": sym1}).set_index("timestamp")
-        f2 = b2[["timestamp", "close"]].rename(columns={"close": sym2}).set_index("timestamp")
-        frame = pd.concat([f1, f2], axis=1).dropna().sort_index()
         return frame if len(frame) >= self.min_bars_required else None
 
     @staticmethod
@@ -334,14 +301,9 @@ def _parse_args() -> argparse.Namespace:
 def main() -> int:
     args = _parse_args()
     if args.pairs:
-        pairs = []
-        for token in args.pairs.split(","):
-            token = token.strip()
-            if "/" in token:
-                a, b = token.split("/", 1)
-                pairs.append((a.strip().upper(), b.strip().upper()))
+        pairs = parse_pairs(args.pairs)
     else:
-        pairs = load_pairs(default=[("NVDA", "AMD"), ("JNJ", "PFE")])
+        pairs = load_selected_pairs() or [("NVDA", "AMD"), ("JNJ", "PFE")]
     if not pairs:
         print("No pairs to scalp. Run scripts/live/scan_universe.py first.")
         return 1
@@ -352,18 +314,7 @@ def main() -> int:
         f"pairs={len(pairs)} | dry_run={args.dry_run}"
     )
 
-    cfg = AlpacaConfig(
-        api_key=os.environ["ALPACA_API_KEY"],
-        api_secret=os.environ["ALPACA_API_SECRET"],
-        base_url=os.environ["ALPACA_BASE_URL"],
-        data_base_url=os.environ.get("ALPACA_DATA_BASE_URL", "https://data.alpaca.markets"),
-        feed="iex",
-    )
-    if "paper" not in cfg.base_url.lower():
-        raise SystemExit(
-            "REFUSING to run scalp on non-paper account! Set ALPACA_BASE_URL to paper."
-        )
-    client = AlpacaRestClient(cfg)
+    client = paper_client("the scalp loop")
     bot = IntradayScalpBot(
         pairs=pairs,
         client=client,
@@ -378,7 +329,7 @@ def main() -> int:
     flatten_hh, flatten_mm = (int(x) for x in args.flatten_by.split(":"))
     cycle = 0
     while True:
-        if not args.no_wait and not market_is_open():
+        if not args.no_wait and not in_regular_hours():
             print("Market closed; exiting scalp loop.")
             break
 

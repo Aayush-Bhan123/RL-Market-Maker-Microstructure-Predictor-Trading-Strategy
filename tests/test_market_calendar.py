@@ -158,7 +158,7 @@ def _run_main(ms, monkeypatch, client, argv=()):
     monkeypatch.setenv("ALPACA_API_SECRET", "s")
     monkeypatch.setenv("ALPACA_BASE_URL", "https://paper-api.example")
     monkeypatch.setattr(sys, "argv", ["monday_session.py", "--pairs", "AAA/BBB", *argv])
-    monkeypatch.setattr(ms, "AlpacaRestClient", lambda cfg: client)
+    monkeypatch.setattr(ms, "paper_client", lambda what: client)
     built = []
 
     class Session:
@@ -261,7 +261,7 @@ def gf(monkeypatch):
     monkeypatch.setattr(mod.halt_flag, "read_halt", lambda: None)
     monkeypatch.setattr(mod, "_load_state", lambda: [])
     monkeypatch.setattr(mod, "_save_state", lambda *a, **k: None)  # never touch the live state file
-    monkeypatch.setattr(mod, "AlpacaRestClient", lambda cfg: CalendarClient())
+    monkeypatch.setattr(mod, "paper_client", lambda what: CalendarClient())
     monkeypatch.setenv("ALPACA_API_KEY", "k")
     monkeypatch.setenv("ALPACA_API_SECRET", "s")
     monkeypatch.setenv("ALPACA_BASE_URL", "https://paper-api.example")

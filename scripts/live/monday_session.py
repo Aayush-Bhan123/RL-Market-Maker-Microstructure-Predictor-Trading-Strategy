@@ -29,10 +29,12 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 from src.live import halt_flag
-from src.live.alpaca_paper import AlpacaConfig, AlpacaPairsPaperBot, AlpacaRestClient
+from src.live.alpaca_client import AlpacaRestClient, load_env, paper_client
+from src.live.alpaca_paper import AlpacaPairsPaperBot
 from src.live.guardrails import GuardrailConfig, TradingGuardrails
 from src.live.market_hours import TradingDay
 from src.live.market_hours import trading_day as _trading_day
+from src.live.pair_list import choose_pairs
 from src.live.regime import RegimeDetector
 
 try:  # optional news overlay
@@ -106,34 +108,6 @@ def _with_retries(fn, what: str, attempts: int = 5, wait_seconds: float = 30.0):
                 f"retry {attempt}/{attempts - 1} in {wait_seconds:.0f}s"
             )
             time.sleep(wait_seconds)
-
-
-DEFAULT_PAIRS = [
-    ("JPM", "BAC"),
-    ("GS", "MS"),
-    ("NVDA", "AMD"),
-    ("AMZN", "MSFT"),
-    ("XLE", "XOP"),
-    ("JNJ", "PFE"),
-    ("TLT", "IEF"),
-    ("KO", "PEP"),
-    ("WMT", "TGT"),
-    ("XOM", "CVX"),
-]
-
-
-def load_env():
-    env_path = REPO / ".env"
-    if not os.path.exists(env_path):
-        return
-    with open(env_path) as f:
-        for line in f:
-            line = line.strip()
-            if "=" in line and not line.startswith("#"):
-                k, v = line.split("=", 1)
-                k, v = k.strip(), v.strip().strip('"').strip("'")
-                if k and k not in os.environ:
-                    os.environ[k] = v
 
 
 def now_et() -> datetime:
@@ -856,30 +830,6 @@ class MultiPairSession:
         self.logger.close()
 
 
-def parse_pairs(s: str) -> list:
-    pairs = []
-    for token in s.split(","):
-        token = token.strip().upper()
-        if "/" in token:
-            a, b = token.split("/", 1)
-            pairs.append((a.strip(), b.strip()))
-    return pairs
-
-
-def load_selected_pairs():
-    """Return rotated pairs from config/selected_pairs.json, or None if absent."""
-    path = REPO / "config" / "selected_pairs.json"
-    if not os.path.exists(path):
-        return None
-    try:
-        with open(path) as f:
-            data = json.load(f)
-        pairs = [(p["symbol1"].upper(), p["symbol2"].upper()) for p in data.get("pairs", [])]
-        return pairs or None
-    except Exception:
-        return None
-
-
 def main():
     load_env()
 
@@ -1070,30 +1020,12 @@ def main():
     )
     args = parser.parse_args()
 
-    if args.pairs:
-        pairs = parse_pairs(args.pairs)
-        pair_source = "--pairs"
-    else:
-        rotated = load_selected_pairs()
-        if rotated:
-            pairs, pair_source = rotated, "config/selected_pairs.json"
-        else:
-            pairs, pair_source = DEFAULT_PAIRS, "DEFAULT_PAIRS"
-    print(f"Pair source: {pair_source} ({len(pairs)} pairs)")
+    pairs = choose_pairs(args.pairs)
 
-    cfg = AlpacaConfig(
-        api_key=os.environ["ALPACA_API_KEY"],
-        api_secret=os.environ["ALPACA_API_SECRET"],
-        base_url=os.environ["ALPACA_BASE_URL"],
-        data_base_url=os.environ.get("ALPACA_DATA_BASE_URL", "https://data.alpaca.markets"),
-        feed="iex",
-    )
-    client = AlpacaRestClient(cfg)
+    client = paper_client("the session")
 
     # Verify connection (a network blip at startup is retried for about 5 minutes)
     _with_retries(client.get_account, "Account check", attempts=10, wait_seconds=30)
-    if "paper" not in cfg.base_url.lower():
-        raise SystemExit("REFUSING to run on non-paper account! Set ALPACA_BASE_URL to paper.")
 
     # Today's hours from Alpaca's calendar: no session on holidays, early closes end early.
     day = _trading_day(client, now_et().date(), attempts=5, retry_wait=30)

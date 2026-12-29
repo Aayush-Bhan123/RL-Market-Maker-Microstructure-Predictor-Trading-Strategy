@@ -13,32 +13,15 @@ Loads credentials from .env or environment variables:
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
-from src.live.alpaca_paper import AlpacaConfig, AlpacaPairsPaperBot, AlpacaRestClient
+from src.live.alpaca_client import AlpacaRestClient, config_from_env, load_env, paper_client
+from src.live.alpaca_paper import AlpacaPairsPaperBot
 from src.live.guardrails import GuardrailConfig
-
-
-def load_local_env(env_path: str = ".env") -> None:
-    """Load key=value pairs from a local .env file without extra dependencies."""
-    if not os.path.exists(env_path):
-        return
-
-    with open(env_path, "r", encoding="utf-8") as handle:
-        for raw_line in handle:
-            line = raw_line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            key = key.strip()
-            value = value.strip().strip('"').strip("'")
-            if key and key not in os.environ:
-                os.environ[key] = value
 
 
 def parse_pair(value: str):
@@ -51,7 +34,7 @@ def parse_pair(value: str):
 
 
 def main():
-    load_local_env()
+    load_env()
 
     parser = argparse.ArgumentParser(description="Run Alpaca paper trading pairs bot")
     parser.add_argument(
@@ -115,33 +98,10 @@ def main():
     )
     args = parser.parse_args()
 
-    base_url = os.getenv("ALPACA_BASE_URL", "https://paper-api.alpaca.markets").rstrip("/")
-    data_base_url = os.getenv("ALPACA_DATA_BASE_URL", "https://data.alpaca.markets").rstrip("/")
-    api_key = os.getenv("ALPACA_API_KEY")
-    api_secret = os.getenv("ALPACA_API_SECRET")
-
-    missing = [
-        name
-        for name, value in [("ALPACA_API_KEY", api_key), ("ALPACA_API_SECRET", api_secret)]
-        if not value
-    ]
-    if missing:
-        raise SystemExit(f"Missing required env vars: {', '.join(missing)}")
-
-    if "paper" not in base_url.lower() and not args.allow_live:
-        raise SystemExit(
-            "Refusing to trade on a non-paper Alpaca base URL without --allow-live. "
-            "Set ALPACA_BASE_URL=https://paper-api.alpaca.markets for paper trading."
-        )
-
-    config = AlpacaConfig(
-        base_url=base_url,
-        data_base_url=data_base_url,
-        api_key=api_key,
-        api_secret=api_secret,
-        feed=args.feed,
-    )
-    client = AlpacaRestClient(config)
+    if args.allow_live:
+        client = AlpacaRestClient(config_from_env(args.feed))
+    else:
+        client = paper_client("the pairs bot without --allow-live", args.feed)
 
     use_guardrails = not args.no_guardrails
     guardrail_config = GuardrailConfig(
@@ -156,8 +116,8 @@ def main():
     print("=" * 72)
     print("Alpaca Pairs Paper Bot")
     print("=" * 72)
-    print(f"Base URL: {base_url}")
-    print(f"Data URL:  {data_base_url}")
+    print(f"Base URL: {client.config.base_url}")
+    print(f"Data URL:  {client.config.data_base_url}")
     print(f"Pair:      {args.pair[0]}/{args.pair[1]}")
     print(f"Equity:    ${float(account.get('equity', 0.0)):.2f}")
     print(f"Buying pow:${float(account.get('buying_power', 0.0)):.2f}")

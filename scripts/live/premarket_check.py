@@ -23,9 +23,9 @@ from zoneinfo import ZoneInfo
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
-from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient  # noqa: E402
-from src.live.market_hours import trading_day  # noqa: E402
-from src.live.notify import notify  # noqa: E402
+from src.live.alpaca_client import AlpacaRestClient, config_from_env, load_env
+from src.live.market_hours import trading_day
+from src.live.notify import notify
 
 ET = ZoneInfo("America/New_York")
 LOG_DIR = REPO / "data" / "live_sessions"
@@ -128,17 +128,6 @@ def machine_checks(
     return out
 
 
-def load_env():
-    env_path = REPO / ".env"
-    if not env_path.exists():
-        return
-    for line in env_path.read_text().splitlines():
-        line = line.strip()
-        if "=" in line and not line.startswith("#"):
-            k, v = line.split("=", 1)
-            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description="Pre-market check")
     parser.add_argument("--no-tests", action="store_true", help="Skip the test suite")
@@ -149,13 +138,7 @@ def main() -> int:
     results, header, day = [], f"Pre-market check {today:%a %b %d}", True
     try:
         load_env()
-        cfg = AlpacaConfig(
-            api_key=os.environ["ALPACA_API_KEY"],
-            api_secret=os.environ["ALPACA_API_SECRET"],
-            base_url=os.environ["ALPACA_BASE_URL"],
-            data_base_url=os.environ.get("ALPACA_DATA_BASE_URL", "https://data.alpaca.markets"),
-            feed="iex",
-        )
+        cfg = config_from_env()
         client = AlpacaRestClient(cfg)
         day = trading_day(client, today, log=print)
         header += f": {day.describe()}" if day else ": market closed today"

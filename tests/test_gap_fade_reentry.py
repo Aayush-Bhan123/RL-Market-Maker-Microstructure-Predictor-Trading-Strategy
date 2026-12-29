@@ -72,7 +72,7 @@ def gf(tmp_path, monkeypatch):
 
 
 def _run(gf, monkeypatch, broker, cycles):
-    monkeypatch.setattr(gf, "AlpacaRestClient", lambda cfg: broker)
+    monkeypatch.setattr(gf, "paper_client", lambda what: broker)
     monkeypatch.setattr(sys, "argv", ["gap_fade.py", "--watchlist", "GM", "--cycles", str(cycles)])
     assert gf.main() == 0
 

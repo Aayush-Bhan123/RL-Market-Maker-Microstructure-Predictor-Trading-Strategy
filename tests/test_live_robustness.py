@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+import src.live.alpaca_client as AC
 import src.live.alpaca_paper as AP
 from scripts.live import gap_fade, monday_session, sector_rotation, vol_meanrev
 
@@ -265,17 +266,17 @@ class _Resp:
 
 
 def _client():
-    cfg = AP.AlpacaConfig(
+    cfg = AC.AlpacaConfig(
         base_url="https://paper-api.example",
         data_base_url="https://data.example",
         api_key="k",
         api_secret="s",
     )
-    return AP.AlpacaRestClient(cfg)
+    return AC.AlpacaRestClient(cfg)
 
 
 def _dns_error():
-    return AP.error.URLError(socket.gaierror(8, "nodename nor servname provided, or not known"))
+    return AC.error.URLError(socket.gaierror(8, "nodename nor servname provided, or not known"))
 
 
 def test_reads_are_retried_after_a_network_error(monkeypatch, no_sleep):
@@ -287,7 +288,7 @@ def test_reads_are_retried_after_a_network_error(monkeypatch, no_sleep):
             raise _dns_error()
         return _Resp(b'{"equity": "4153.76"}')
 
-    monkeypatch.setattr(AP.request, "urlopen", urlopen)
+    monkeypatch.setattr(AC.request, "urlopen", urlopen)
     assert _client().get_account()["equity"] == "4153.76"  # before: the first DNS error raised
     assert calls == ["GET", "GET", "GET"]
 
@@ -299,7 +300,7 @@ def test_orders_are_never_retried(monkeypatch, no_sleep):
         calls.append(req.get_method())
         raise _dns_error()
 
-    monkeypatch.setattr(AP.request, "urlopen", urlopen)
+    monkeypatch.setattr(AC.request, "urlopen", urlopen)
     with pytest.raises(OSError):
         _client().submit_order("AAA", "buy", 1)
     assert calls == ["POST"]
@@ -309,10 +310,10 @@ def test_failed_position_lookup_is_not_read_as_flat(monkeypatch, no_sleep):
     def urlopen(req, timeout):
         if req.full_url.endswith("/v2/positions/AAA"):
             body = io.BytesIO(b'{"code":40410000,"message":"position does not exist"}')
-            raise AP.error.HTTPError(req.full_url, 404, "Not Found", {}, body)
+            raise AC.error.HTTPError(req.full_url, 404, "Not Found", {}, body)
         raise _dns_error()
 
-    monkeypatch.setattr(AP.request, "urlopen", urlopen)
+    monkeypatch.setattr(AC.request, "urlopen", urlopen)
     client = _client()
     assert client.get_position("AAA") is None  # genuinely no position
     with pytest.raises(OSError):
@@ -538,7 +539,7 @@ def _paper_env(monkeypatch, argv):
 def test_vol_meanrev_waits_for_the_open_instead_of_exiting(clock, monkeypatch):
     vm = vol_meanrev
     _paper_env(monkeypatch, ["vol_meanrev.py"])
-    monkeypatch.setattr(vm, "AlpacaRestClient", lambda cfg: ClockClient())
+    monkeypatch.setattr(vm, "paper_client", lambda what: ClockClient())
     ran = []
     monkeypatch.setattr(vm, "manage", lambda *a, **k: ran.append(clock.t))
     assert vm.main() == 0
@@ -549,7 +550,7 @@ def test_sector_rotation_waits_for_the_open_instead_of_exiting(clock, monkeypatc
     sr = sector_rotation
     _paper_env(monkeypatch, ["sector_rotation.py"])
     monkeypatch.setattr(sr, "is_monday_et", lambda: True)
-    monkeypatch.setattr(sr, "AlpacaRestClient", lambda cfg: ClockClient())
+    monkeypatch.setattr(sr, "paper_client", lambda what: ClockClient())
     ran = []
     monkeypatch.setattr(sr, "rebalance", lambda *a, **k: ran.append(clock.t))
     assert sr.main() == 0
@@ -559,7 +560,7 @@ def test_sector_rotation_waits_for_the_open_instead_of_exiting(clock, monkeypatc
 def test_gap_fade_waits_for_the_open_instead_of_exiting(clock, monkeypatch):
     gf = gap_fade
     _paper_env(monkeypatch, ["gap_fade.py", "--cycles", "1"])
-    monkeypatch.setattr(gf, "AlpacaRestClient", lambda cfg: ClockClient())
+    monkeypatch.setattr(gf, "paper_client", lambda what: ClockClient())
     monkeypatch.setattr(gf.halt_flag, "read_halt", lambda: None)
     monkeypatch.setattr(gf, "_load_state", lambda: [])
     monkeypatch.setattr(gf, "_save_state", lambda *a, **k: None)  # never touch the live state file

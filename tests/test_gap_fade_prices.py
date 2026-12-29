@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 
 from scripts.live import gap_fade
-from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
+from src.live.alpaca_client import AlpacaConfig, AlpacaRestClient
 
 PREV_CLOSE = 96.82
 

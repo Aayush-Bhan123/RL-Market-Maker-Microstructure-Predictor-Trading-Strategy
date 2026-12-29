@@ -27,7 +27,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
-from src.signals.news_sentiment import (  # noqa: E402
+from src.live.alpaca_client import load_env
+from src.signals.news_sentiment import (
     AlpacaNewsClient,
     NewsSentimentEngine,
 )
@@ -43,18 +44,6 @@ DEFAULT_UNIVERSE = [
     # default-pair legs not already covered above
     "KO", "PEP", "TGT", "XLE", "XOP", "TLT", "IEF",
 ]  # fmt: skip
-
-
-def _load_env() -> None:
-    env = REPO / ".env"
-    if not env.exists():
-        return
-    for line in env.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip())
 
 
 def _produce_artifact(engine, universe, args, out_path: Path, quiet: bool = False) -> int:
@@ -148,7 +137,7 @@ def main() -> int:
     )
     args = p.parse_args()
 
-    _load_env()
+    load_env()
     key = os.environ.get("ALPACA_API_KEY")
     secret = os.environ.get("ALPACA_API_SECRET")
     if not key or not secret:

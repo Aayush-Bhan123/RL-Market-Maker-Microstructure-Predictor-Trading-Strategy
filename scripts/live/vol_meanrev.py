@@ -20,7 +20,6 @@ Quick start
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 import time as _time
 from datetime import datetime, timezone
@@ -30,7 +29,7 @@ from typing import Optional, Tuple
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
-from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
+from src.live.alpaca_client import AlpacaRestClient, mid_price, paper_client
 from src.live.market_hours import wait_for_open
 
 SYMBOL = "VXX"
@@ -52,11 +51,7 @@ def vxx_signal(
     # 20-day MA EXCLUDING today's bar (avoid lookahead — use prior 20 sessions).
     ma = float(closes[-lookback - 1 : -1].mean())
     # Prefer live mid-quote when market is open; otherwise use last close.
-    q = client.fetch_latest_quote(SYMBOL)
-    if q and q["bid"] > 0 and q["ask"] > 0:
-        current = (q["bid"] + q["ask"]) / 2.0
-    else:
-        current = float(closes[-1])
+    current = mid_price(client, SYMBOL) or float(closes[-1])
     spike = (current - ma) / ma if ma else 0.0
     return current, ma, spike
 
@@ -186,16 +181,7 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
-    cfg = AlpacaConfig(
-        api_key=os.environ["ALPACA_API_KEY"],
-        api_secret=os.environ["ALPACA_API_SECRET"],
-        base_url=os.environ["ALPACA_BASE_URL"],
-        data_base_url=os.environ.get("ALPACA_DATA_BASE_URL", "https://data.alpaca.markets"),
-        feed="iex",
-    )
-    if "paper" not in cfg.base_url.lower():
-        raise SystemExit("REFUSING to run vol_meanrev on non-paper account.")
-    client = AlpacaRestClient(cfg)
+    client = paper_client("vol_meanrev")
 
     # The autorun starts this before 09:30 ET; wait for the open instead of exiting for the day.
     if not args.no_wait and not wait_for_open(client, settle_seconds=args.open_delay):

@@ -44,7 +44,8 @@ from src.features.factor_features import (
     build_dataset,
     compute_features,
 )
-from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
+from src.live.alpaca_client import AlpacaRestClient, config_from_env, mid_price
+from src.live.market_hours import in_regular_hours, is_monday_et
 
 ET = "America/New_York"
 MODEL_DIR = REPO / "models"
@@ -73,17 +74,6 @@ FACTOR_UNIVERSE: List[str] = [
 
 
 # ----------------------------------------------------------------- data
-def _build_client() -> AlpacaRestClient:
-    cfg = AlpacaConfig(
-        api_key=os.environ["ALPACA_API_KEY"],
-        api_secret=os.environ["ALPACA_API_SECRET"],
-        base_url=os.environ["ALPACA_BASE_URL"],
-        data_base_url=os.environ.get("ALPACA_DATA_BASE_URL", "https://data.alpaca.markets"),
-        feed=os.environ.get("ALPACA_FEED", "iex"),
-    )
-    return AlpacaRestClient(cfg)
-
-
 def _to_ohlcv(bars: pd.DataFrame) -> Optional[pd.DataFrame]:
     """Normalize a fetch_recent_bars frame to an OHLCV frame indexed by ts."""
     if bars is None or "close" not in bars:
@@ -230,7 +220,7 @@ def decile_spread(
 def train(args: argparse.Namespace) -> int:
     import xgboost as xgb
 
-    client = _build_client()
+    client = AlpacaRestClient(config_from_env(os.environ.get("ALPACA_FEED", "iex")))
     bars, spy_close = fetch_universe_bars(client, FACTOR_UNIVERSE, args.history_days)
     if len(bars) < 10:
         print("Not enough symbols to train. Aborting.")
@@ -384,13 +374,6 @@ def _score_latest(client, model, meta) -> pd.DataFrame:
     return out
 
 
-def _mid_price(client, sym) -> Optional[float]:
-    q = client.fetch_latest_quote(sym)
-    if not q or q["bid"] <= 0 or q["ask"] <= 0:
-        return None
-    return (q["bid"] + q["ask"]) / 2.0
-
-
 def _load_state() -> Dict[str, dict]:
     if not os.path.exists(STATE_PATH):
         return {}
@@ -411,22 +394,11 @@ def _save_state(positions: Dict[str, dict]) -> None:
         )
 
 
-def is_monday_et() -> bool:
-    return pd.Timestamp.now(tz=ET).weekday() == 0
-
-
-def market_is_open() -> bool:
-    et = pd.Timestamp.now(tz=ET)
-    if et.weekday() >= 5:
-        return False
-    return et.replace(hour=9, minute=30) <= et <= et.replace(hour=16, minute=0)
-
-
 def signal(args: argparse.Namespace) -> int:
     model, meta = _load_model_and_meta()
     if model is None:
         return 1
-    client = _build_client()
+    client = AlpacaRestClient(config_from_env(os.environ.get("ALPACA_FEED", "iex")))
 
     print(
         f"Model trained {meta.get('trained_at', '?')} | rank IC {meta.get('rank_ic', float('nan')):+.4f} | "
@@ -464,7 +436,7 @@ def signal(args: argparse.Namespace) -> int:
     if not args.force and not is_monday_et():
         print("\nNot Monday; skipping live rebalance (use --force to override).")
         return 0
-    if not args.no_wait and not market_is_open():
+    if not args.no_wait and not in_regular_hours():
         print("\nMarket closed; need live quotes to rebalance. Skipping.")
         return 0
 
@@ -496,7 +468,7 @@ def signal(args: argparse.Namespace) -> int:
     def _open(sym: str, side: str):
         if sym in new_state:
             return
-        price = _mid_price(client, sym)
+        price = mid_price(client, sym)
         if price is None:
             print(f"  [{sym}] no quote, skip")
             return

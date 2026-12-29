@@ -19,20 +19,19 @@ Quick start
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 import time as _time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
-from src.live.alpaca_paper import AlpacaConfig, AlpacaRestClient
-from src.live.market_hours import wait_for_open
+from src.live.alpaca_client import AlpacaRestClient, mid_price, paper_client
+from src.live.market_hours import is_monday_et, wait_for_open
 
 # 11 SPDR sector ETFs covering full S&P 500 universe.
 SECTORS: List[str] = [
@@ -53,10 +52,6 @@ ET = "America/New_York"
 
 
 # ----------------------------------------------------------------- helpers
-def is_monday_et() -> bool:
-    return pd.Timestamp.now(tz=ET).weekday() == 0
-
-
 def rank_sectors(client: AlpacaRestClient, lookback: int) -> List[Tuple[str, float]]:
     """Return [(symbol, lookback-day return)] sorted descending."""
     rows = []
@@ -90,14 +85,6 @@ def current_rotation_positions(client: AlpacaRestClient) -> Dict[str, Tuple[int,
             side = "long" if qty > 0 else ("short" if qty < 0 else "flat")
             out[sym] = (qty, side)
     return out
-
-
-def _mid_price(client: AlpacaRestClient, sym: str) -> Optional[float]:
-    q = client.fetch_latest_quote(sym)
-    if not q:
-        return None
-    mid = (q["bid"] + q["ask"]) / 2.0
-    return mid if mid > 0 else None
 
 
 # ----------------------------------------------------------------- main
@@ -154,42 +141,23 @@ def rebalance(
     existing_short = {s for s, (_, sd) in existing.items() if sd == "short"}
 
     # --- Open new positions for symbols not already held in correct direction ---
-    for sym in sorted(new_longs - existing_long):
-        price = _mid_price(client, sym)
-        if price is None:
-            print(f"  [{sym}] no quote, skipping long entry")
-            continue
-        qty = max(1, int(notional_per_leg / price))
-        print(f"  OPEN LONG  {sym} x{qty} @ ${price:.2f} (~${qty * price:,.0f})")
-        if dry_run:
-            print("    DRY RUN: order not sent")
-        else:
+    for name, side, wanted, held in (
+        ("LONG ", "buy", new_longs, existing_long),
+        ("SHORT", "sell", new_shorts, existing_short),
+    ):
+        for sym in sorted(wanted - held):
+            price = mid_price(client, sym)
+            if price is None:
+                print(f"  [{sym}] no quote, skipping {name.strip().lower()} entry")
+                continue
+            qty = max(1, int(notional_per_leg / price))
+            print(f"  OPEN {name} {sym} x{qty} @ ${price:.2f} (~${qty * price:,.0f})")
+            if dry_run:
+                print("    DRY RUN: order not sent")
+                continue
             try:
                 client.submit_order(
-                    sym,
-                    "buy",
-                    qty,
-                    client_order_id=f"rotation-{int(_time.time())}-{sym}",
-                )
-            except Exception as exc:
-                print(f"    ! open failed: {exc}")
-
-    for sym in sorted(new_shorts - existing_short):
-        price = _mid_price(client, sym)
-        if price is None:
-            print(f"  [{sym}] no quote, skipping short entry")
-            continue
-        qty = max(1, int(notional_per_leg / price))
-        print(f"  OPEN SHORT {sym} x{qty} @ ${price:.2f} (~${qty * price:,.0f})")
-        if dry_run:
-            print("    DRY RUN: order not sent")
-        else:
-            try:
-                client.submit_order(
-                    sym,
-                    "sell",
-                    qty,
-                    client_order_id=f"rotation-{int(_time.time())}-{sym}",
+                    sym, side, qty, client_order_id=f"rotation-{int(_time.time())}-{sym}"
                 )
             except Exception as exc:
                 print(f"    ! open failed: {exc}")
@@ -228,16 +196,7 @@ def main() -> int:
         )
         return 0
 
-    cfg = AlpacaConfig(
-        api_key=os.environ["ALPACA_API_KEY"],
-        api_secret=os.environ["ALPACA_API_SECRET"],
-        base_url=os.environ["ALPACA_BASE_URL"],
-        data_base_url=os.environ.get("ALPACA_DATA_BASE_URL", "https://data.alpaca.markets"),
-        feed="iex",
-    )
-    if "paper" not in cfg.base_url.lower():
-        raise SystemExit("REFUSING to run rotation on non-paper account.")
-    client = AlpacaRestClient(cfg)
+    client = paper_client("sector rotation")
 
     # The autorun starts this before 09:30 ET; wait for the open instead of exiting for the day.
     if not args.no_wait and not wait_for_open(client, settle_seconds=args.open_delay):
