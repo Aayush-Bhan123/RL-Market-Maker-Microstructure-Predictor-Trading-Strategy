@@ -11,10 +11,10 @@ Usage:
 
 import json
 import os
-import sys
+from bisect import bisect_right
+from datetime import datetime
 from pathlib import Path
-
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from zoneinfo import ZoneInfo
 
 import dash
 import plotly.graph_objects as go
@@ -55,6 +55,23 @@ def get_active_session_path() -> str:
         if files:
             return str(files[-1])
     return ""
+
+
+def et_time(event: dict) -> datetime:
+    """When it happened in New York, without the zone, so that Plotly shows it unchanged"""
+    et = datetime.fromisoformat(event["ts"]).astimezone(ZoneInfo("America/New_York"))
+    return et.replace(tzinfo=None)
+
+
+def pnl_history(events: list) -> tuple:
+    """Times and session P&L through the day. Snapshots stop once the daily loss limit trips."""
+    fields = {"snapshot": "session_pnl", "kill_switch": "pnl", "session_end": "session_pnl"}
+    points = [
+        (et_time(e), e[fields[e["event"]]])
+        for e in events
+        if e.get("event") in fields and fields[e["event"]] in e
+    ]
+    return [time for time, _ in points], [pnl for _, pnl in points]
 
 
 # ── Dash App ──────────────────────────────────────────────────────────────────
@@ -175,26 +192,27 @@ def update_dashboard(_):
         )
 
     # ── Metrics ──
-    if snapshots:
-        latest = snapshots[-1]
-        pnl = latest.get("session_pnl", 0)
-        equity = latest.get("equity", 0)
-        n_pos = len(latest.get("positions", []))
-        unrealized = latest.get("total_unrealized", 0)
-        pnl_color = "#3fb950" if pnl >= 0 else "#f85149"
+    times, pnls = pnl_history(events)
+    pnl = pnls[-1] if pnls else 0
+    market_open = next((e for e in events if e.get("event") == "market_open"), {})
+    equity = market_open.get("equity", 0) + pnl
+    if session_end and "positions" in session_end:
+        positions = [p["symbol"] for p in session_end["positions"]]
+        unrealized = sum(p["unrealized_pl"] for p in session_end["positions"])
     else:
-        pnl, equity, n_pos, unrealized = 0, 0, 0, 0
-        pnl_color = "#c9d1d9"
+        latest = snapshots[-1] if snapshots else {}
+        positions = latest.get("positions", [])
+        unrealized = latest.get("total_unrealized", 0)
 
     metrics = [
-        metric_card("Session P&L", f"${pnl:+.2f}", pnl_color),
+        metric_card("Session P&L", f"${pnl:+.2f}", "#3fb950" if pnl >= 0 else "#f85149"),
         metric_card("Equity", f"${equity:,.2f}"),
-        metric_card("Open Positions", str(n_pos)),
+        metric_card("Open Positions", str(len(positions))),
         metric_card(
             "Unrealized P&L", f"${unrealized:+.2f}", "#3fb950" if unrealized >= 0 else "#f85149"
         ),
         metric_card(
-            "Trades Today", str(len([a for a in actions if "Opening" in a.get("message", "")]))
+            "Entries Tried", str(len([a for a in actions if "Opening" in a.get("message", "")]))
         ),
     ]
 
@@ -204,13 +222,11 @@ def update_dashboard(_):
         cols=1,
         shared_xaxes=True,
         row_heights=[0.7, 0.3],
-        subplot_titles=("Session P&L ($)", "Unrealized P&L by position"),
+        subplot_titles=("Session P&L ($)", "Unrealized P&L ($)"),
         vertical_spacing=0.12,
     )
 
     if snapshots:
-        times = [s.get("ts_et", "") for s in snapshots]
-        pnls = [s.get("session_pnl", 0) for s in snapshots]
         unrealizeds = [s.get("total_unrealized", 0) for s in snapshots]
 
         # P&L line with color fill
@@ -234,7 +250,7 @@ def update_dashboard(_):
         # Unrealized
         fig.add_trace(
             go.Bar(
-                x=times,
+                x=[et_time(s) for s in snapshots],
                 y=unrealizeds,
                 name="Unrealized",
                 marker_color=["#3fb950" if v >= 0 else "#f85149" for v in unrealizeds],
@@ -244,21 +260,11 @@ def update_dashboard(_):
             col=1,
         )
 
-        # Trade markers
-        trade_times = []
-        trade_values = []
-        trade_labels = []
-        for a in actions:
-            if "Opening" in a.get("message", ""):
-                ts_et = a.get("ts_et", "")
-                # Find closest snapshot P&L
-                closest_pnl = 0
-                for s in snapshots:
-                    if s.get("ts_et", "") <= ts_et:
-                        closest_pnl = s.get("session_pnl", 0)
-                trade_times.append(ts_et)
-                trade_values.append(closest_pnl)
-                trade_labels.append(a.get("pair", ""))
+        # Trade markers, on the P&L line
+        entries = [a for a in actions if "Opening" in a.get("message", "")]
+        trade_times = [et_time(a) for a in entries]
+        trade_values = [pnls[max(bisect_right(times, t) - 1, 0)] for t in trade_times]
+        trade_labels = [a.get("pair", "") for a in entries]
 
         if trade_times:
             fig.add_trace(
@@ -281,34 +287,29 @@ def update_dashboard(_):
         plot_bgcolor="#161b22",
         font=dict(color="#c9d1d9", family="Menlo, monospace"),
         showlegend=True,
-        legend=dict(orientation="h", y=1.02, x=0.5, xanchor="center"),
+        legend=dict(orientation="h", y=-0.15, x=0.5, xanchor="center"),
         margin=dict(l=60, r=20, t=40, b=30),
     )
     fig.update_xaxes(gridcolor="#21262d", tickfont=dict(size=10))
     fig.update_yaxes(gridcolor="#21262d", tickfont=dict(size=10))
 
     # ── Positions Table ──
-    if snapshots:
-        latest_positions = snapshots[-1].get("positions", [])
-        if latest_positions:
-            pos_elements = []
-            for sym in latest_positions:
-                pos_elements.append(
-                    html.Div(f"  {sym}", style={"color": "#c9d1d9", "padding": "2px 0"})
-                )
-            positions_div = html.Div(
-                pos_elements,
-                style={
-                    "backgroundColor": "#161b22",
-                    "padding": "10px",
-                    "borderRadius": "6px",
-                    "border": "1px solid #30363d",
-                },
-            )
-        else:
-            positions_div = html.Div("All flat", style={"color": "#8b949e", "padding": "10px"})
+    if positions:
+        positions_div = html.Div(
+            [
+                html.Div(symbol, style={"color": "#c9d1d9", "padding": "2px 0"})
+                for symbol in positions
+            ],
+            style={
+                "backgroundColor": "#161b22",
+                "padding": "10px",
+                "borderRadius": "6px",
+                "border": "1px solid #30363d",
+            },
+        )
     else:
-        positions_div = html.Div("No data yet", style={"color": "#8b949e", "padding": "10px"})
+        text = "All flat" if snapshots else "No data yet"
+        positions_div = html.Div(text, style={"color": "#8b949e", "padding": "10px"})
 
     # ── Trade Log ──
     recent_actions = actions[-30:]  # last 30 events
