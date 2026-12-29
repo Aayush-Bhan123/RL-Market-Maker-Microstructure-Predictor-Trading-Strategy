@@ -75,15 +75,6 @@ core/cpp/*.dll
 core/cpp/CMakeCache.txt
 core/cpp/CMakeFiles/
 
-# Rust build artifacts
-core/rust/target/
-core/rust/Cargo.lock
-
-# OCaml build artifacts
-core/ocaml/_build/
-core/ocaml/*.so
-core/ocaml/*.dylib
-
 # RL model archives
 models/**/*.zip
 models/*.zip

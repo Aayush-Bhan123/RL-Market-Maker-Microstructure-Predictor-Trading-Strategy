@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 from typing import Dict, List, Optional, Tuple
 from scipy.interpolate import griddata
+from scipy.spatial import QhullError
 from .pricing import BlackScholes
 
 
@@ -48,8 +49,8 @@ class VolatilitySurface:
                 fill_value=np.mean(vols)
             )
             return float(implied_vol)
-        except:
-            # Fallback to nearest neighbor
+        except QhullError:
+            # Too few points, or all on one line: nearest neighbor
             distances = np.sqrt((strikes - strike)**2 + (maturities - maturity)**2)
             nearest_idx = np.argmin(distances)
             return float(vols[nearest_idx])
@@ -67,10 +68,6 @@ class VolatilitySurface:
         Calculate implied volatility from option price
         Uses binary search
         """
-        def price_error(vol):
-            price = BlackScholes.price(spot, strike, maturity, risk_free_rate, vol, option_type)
-            return abs(price - option_price)
-        
         # Binary search for implied vol
         vol_low = 0.001
         vol_high = 2.0
