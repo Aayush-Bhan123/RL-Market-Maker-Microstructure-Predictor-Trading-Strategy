@@ -18,7 +18,7 @@ from pydantic import BaseModel, model_validator
 from ..data.market_data_source import create_data_source
 from ..lob.order_book import Fill, LimitOrderBook, Order
 from ..lob.simulated_market import SimulatedMarket
-from ..risk.risk_manager import RiskLimits, RiskManager
+from ..risk.risk_manager import ClientRiskState, RiskLimits, RiskManager
 from .real_market_data import RealMarketDataFeed
 
 
@@ -277,9 +277,7 @@ class TradingInterface:
         @self.app.get("/risk/{client_id}")
         async def get_risk_state(client_id: str):
             """Get risk state for client"""
-            state = self.risk_manager.get_client_state(client_id)
-            if not state:
-                return {"client_id": client_id, "position": 0, "pnl": 0.0}
+            state = self.risk_manager.get_client_state(client_id) or ClientRiskState()
             state.mark(self.lob.mid_price())
 
             return {

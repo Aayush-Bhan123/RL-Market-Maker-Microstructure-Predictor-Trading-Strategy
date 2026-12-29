@@ -1,32 +1,38 @@
 """Every dashboard page opens, with and without the trading interface running."""
 
+import asyncio
 from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import urlsplit
 
 import pytest
+
+from src.interface.trading_interface import OrderRequest, TradingInterface
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 APP = Path(__file__).resolve().parents[1] / "dashboard" / "app.py"
 PAGES = ["Order book", "Market makers", "Options", "Value at risk", "Pairs", "Portfolio", "Regimes"]
 
 
-class Reply:
-    ok = True
+@pytest.fixture
+def exchange(monkeypatch):
+    """The real API, called directly instead of over HTTP"""
+    routes = {route.path: route.endpoint for route in TradingInterface().app.routes}
 
-    def __init__(self, body):
-        self.body = body
+    def request(method, url, json=None, **_):
+        path = urlsplit(url).path
+        if path == "/order":
+            reply = routes["/order"](OrderRequest(**json))
+        elif path.startswith("/risk/"):
+            reply = routes["/risk/{client_id}"](path.rsplit("/", 1)[1])
+        else:
+            reply = routes[path]()
+        body = asyncio.run(reply)
+        body = body if isinstance(body, dict) else body.model_dump()
+        return SimpleNamespace(ok=True, json=lambda: body)
 
-    def json(self):
-        return self.body
-
-
-def answer(method, url, **_):
-    if url.endswith("/book"):
-        return Reply({"bids": [[99.97, 10]], "asks": [[100.03, 10]], "mid": 100.0, "spread": 0.06})
-    if "/risk/" in url:
-        return Reply(
-            {"position": 7, "realized_pnl": 1.5, "unrealized_pnl": -0.25, "is_blocked": False}
-        )
-    return Reply({"order_id": "abc", "status": "active"})
+    monkeypatch.setattr("requests.request", request)
+    return request
 
 
 @pytest.fixture
@@ -35,22 +41,28 @@ def app():
 
 
 @pytest.mark.parametrize("page", PAGES)
-def test_the_page_opens(app, page, monkeypatch):
-    monkeypatch.setattr("requests.request", answer)
+def test_the_page_opens(app, page, exchange):
     app.run().sidebar.radio[0].set_value(page).run()
     assert not app.exception
     assert app.header[0].value
 
 
-def test_the_order_book_page_shows_the_clients_position_and_pnl(app, monkeypatch):
-    monkeypatch.setattr("requests.request", answer)
+def test_the_order_book_page_shows_the_clients_position_and_pnl(app, exchange):
+    for client, side, price, size in [
+        ("maker", "sell", 100.0, 10),
+        ("dashboard", "buy", 100.0, 10),
+        ("maker", "buy", 101.0, 3),
+        ("dashboard", "sell", 101.0, 3),
+        ("maker", "buy", 100.9, 1),  # these two set the mid to 101
+        ("maker", "sell", 101.1, 1),
+    ]:
+        order = {"client_id": client, "side": side, "price": price, "size": size}
+        exchange("POST", "http://exchange/order", json=order)
     app.run()
     shown = {metric.label: metric.value for metric in app.metric}
     assert shown["Position"] == "7"
-    assert (shown["Realized P&L"], shown["Unrealized P&L"]) == (
-        "$1.50",
-        "$-0.25",
-    )  # both read $0.00 before
+    assert shown["Realized P&L"] == "$3.00"  # both read $0.00 before
+    assert shown["Unrealized P&L"] == "$7.00"
 
 
 def test_without_the_interface_it_says_how_to_start_it(app, monkeypatch):

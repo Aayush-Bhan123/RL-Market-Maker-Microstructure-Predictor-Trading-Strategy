@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import json
 from datetime import date, datetime, timedelta, timezone
@@ -825,8 +826,6 @@ class FakeIB:
 
     async def _open_orders(self):
         if self.open_orders_delay:
-            import asyncio
-
             await asyncio.sleep(self.open_orders_delay)
         return []
 
@@ -962,6 +961,8 @@ def test_what_if_reports_refusal_and_margin():
 
 
 def test_resync_orders_times_out_instead_of_hanging():
+    # ib_insync uses the thread's event loop, and asyncio.run in an earlier test removes it
+    asyncio.set_event_loop(asyncio.new_event_loop())
     ib = FakeIB()
     assert IBKRFuturesClient(IBKRConfig(), ib=ib).resync_orders() is True
     ib.open_orders_delay = 5.0

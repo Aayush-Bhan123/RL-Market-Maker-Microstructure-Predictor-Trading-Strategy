@@ -49,8 +49,13 @@ def order_book_page():
     left, right = st.columns(2)
     left.metric("Mid", f"${book['mid']:.2f}" if book["mid"] else "n/a")
     right.metric("Spread", f"${book['spread']:.2f}" if book["spread"] else "n/a")
-    left.dataframe(pd.DataFrame(book["bids"], columns=["Bid", "Size"]), use_container_width=True)
-    right.dataframe(pd.DataFrame(book["asks"], columns=["Ask", "Size"]), use_container_width=True)
+    for column, side, name in ((left, "bids", "Bid"), (right, "asks", "Ask")):
+        levels = pd.DataFrame(book[side], columns=[name, "Size"])
+        column.dataframe(
+            levels.style.format({name: "{:.2f}", "Size": "{:.0f}"}),
+            hide_index=True,
+            use_container_width=True,
+        )
     st.button("Refresh")
 
     st.subheader("Send an order")
@@ -124,9 +129,10 @@ def options_page():
     rate = right.number_input("Risk-free rate", value=0.05, step=0.01)
     market = (strike, days / 365, rate, volatility, kind)
 
-    columns = st.columns(6)
-    for column, (name, value) in zip(columns, BlackScholes.all_greeks(spot, *market).items()):
-        column.metric(name.capitalize(), f"{value:.4f}")
+    columns = st.columns(3)
+    for i, (name, value) in enumerate(BlackScholes.all_greeks(spot, *market).items()):
+        columns[i % 3].metric(name.capitalize(), f"{value:.4f}")
+    st.caption("Theta is per year. Vega and rho are per 1.00 of volatility or rate.")
 
     spots = np.linspace(spot * 0.8, spot * 1.2, 50)
     figure = make_subplots(rows=1, cols=2, subplot_titles=("Price", "Delta"))
@@ -246,7 +252,9 @@ def regimes_page():
         column.caption(f"Confidence {regime['confidence']:.0%}")
     for line in result["recommendations"]:
         st.write(f"- {line}")
-    st.line_chart(prices)
+    figure = go.Figure(go.Scatter(y=prices))
+    figure.update_layout(xaxis_title="Step", yaxis_title="Price")
+    st.plotly_chart(figure, use_container_width=True)
 
 
 PAGES = {
