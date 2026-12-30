@@ -13,6 +13,14 @@ options of those that have any.
 
 How they work is in the [README](../../README.md#how-the-research-loop-works).
 
+## Selling a large order
+
+`liquidation_test.py` compares a learned schedule with TWAP, VWAP, Almgren-Chriss and the best fixed
+schedule, on 30-minute orders in 11 US stocks and ETFs. The learned schedule beats Almgren-Chriss by
+0.13 basis points, but not the best fixed schedule (+0.04, 95% interval -0.02 to +0.08), and the
+price signals add nothing. Impact is a formula, not real fills. The code is in
+`src/research/liquidation.py`; the table is in `reports/liquidation_test.csv`.
+
 ## Opening-range breakout on futures
 
 These need minute bars built from CME trade files, which are not included. Run them in this order:
