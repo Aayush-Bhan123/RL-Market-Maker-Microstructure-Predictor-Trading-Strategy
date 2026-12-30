@@ -13,6 +13,12 @@ options of those that have any.
 
 How they work is in the [README](../../README.md#how-the-research-loop-works).
 
+## Last-half-hour momentum
+
+`last_half_hour.py` tests whether MNQ's move up to 15:30 carries into the close. It does not: the
+rule failed its pre-set marks, losing $18 a trade on held-out days. See
+[the results](../../reports/last_half_hour/README.md).
+
 ## Selling a large order
 
 `liquidation_test.py` compares a learned schedule with TWAP, VWAP, Almgren-Chriss and the best fixed
