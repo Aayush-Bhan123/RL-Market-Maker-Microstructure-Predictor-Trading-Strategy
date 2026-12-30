@@ -2,7 +2,7 @@
 window of days, trades the next block of days out of sample, then moves forward.
 
 This is the part that learns by itself on new data. The outer loop (ledger.py,
-scripts/drl_mnq_loop.py) changes this file's Config, never the evaluator.
+scripts/research/drl_mnq_loop.py) changes this file's Config, never the evaluator.
 """
 from __future__ import annotations
 
@@ -52,6 +52,22 @@ class Config:
     sadl_demand: float = 0.25       # demanded effective rank, as a fraction of the last hidden width
     sadl_rows: int = 4096           # minutes sampled per epoch to measure the encoder
 
+    # Deng et al.'s full network. All off here; reports/drl_mnq/proposals/round7.json switches them on.
+    activation: str = "tanh"        # hidden units: tanh | sigmoid
+    pretrain: bool = False          # k-means and autoencoder start before the first fit
+    pretrain_steps: int = 200
+    task_aware: float = 0.0         # weight of the extra readouts, one per hidden layer
+    val_days: int = 0               # first round: pick the restart on the window's last N days
+    # Assignment 5, Q2: size, temporary impact and liquidity.
+    contracts: int = 1              # delta = 1 means this many contracts
+    impact_eta0: float = 0.0        # training impact, in one-minute volatilities at 100% participation
+    impact_beta: float = 0.6
+    impact_range: float = 0.0       # each epoch: eta0 x exp(U(-r, r)), beta + U(-0.2 r, 0.2 r)
+    impact_theta: Dict[str, float] = field(default_factory=dict)   # psi_t = exp(theta . liquidity inputs)
+    liquidity: bool = False         # feed the liquidity inputs to the heads
+    speed_feedback: bool = False    # aimspeed: the speed head also sees the last position
+    max_participation: float = 0.0  # aimspeed: cap on trade / usual minute volume (0 = no cap)
+
     def to_dict(self) -> Dict:
         return asdict(self)
 
@@ -71,7 +87,58 @@ def _make(cfg: Config, n_feat: int, seed: int) -> DirectPolicy:
         eng = dict(n_slots=len(cfg.engram_orders) * cfg.engram_heads, table=cfg.engram_table,
                    dim=cfg.engram_dim)
     return DirectPolicy(n_feat, arch=cfg.arch, cell=cfg.cell, hidden=cfg.hidden, gbar=cfg.gbar,
-                        engram=eng)
+                        engram=eng, activation=cfg.activation,
+                        n_liq=len(D.LIQ_FEATURES) if cfg.liquidity else 0,
+                        speed_feedback=cfg.speed_feedback, task_aware=cfg.task_aware > 0)
+
+
+def _liquidity_inputs(dd: D.DayData, cfg: Config) -> Dict[str, np.ndarray]:
+    """What the Q2 options need, one array per day and minute. Empty when they are all off."""
+    if cfg.contracts < 1:
+        raise ValueError("contracts must be at least 1")
+    if cfg.max_participation > 0 and cfg.cell != "aimspeed":
+        raise ValueError("max_participation needs cell=aimspeed")
+    if not (cfg.liquidity or cfg.impact_eta0 > 0 or cfg.max_participation > 0):
+        return {}
+    if dd.volume is None or np.isnan(dd.vol_fcst).any():
+        raise ValueError("the liquidity options need bars with volume")
+    out = {}
+    if cfg.liquidity:
+        out["liq"] = dd.L
+    if cfg.impact_eta0 > 0:
+        # eta_t = eta0 sigma_t (M / V_t)^beta psi_t, split so that eta0 and beta can be redrawn
+        bad = set(cfg.impact_theta) - set(D.LIQ_FEATURES)
+        if bad:
+            raise ValueError(f"unknown liquidity inputs in impact_theta: {sorted(bad)}")
+        theta = np.array([cfg.impact_theta.get(n, 0.0) for n in D.LIQ_FEATURES], dtype=np.float32)
+        out["eta_base"] = (dd.sigma[:, None] * np.exp(dd.L @ theta)).astype(np.float32)
+        out["part"] = (cfg.contracts / dd.vol_fcst).astype(np.float32)
+    if cfg.max_participation > 0:
+        out["cap"] = np.minimum(cfg.gbar, cfg.max_participation * dd.vol_fcst / (2 * cfg.contracts)
+                                ).astype(np.float32)
+    return out
+
+
+def _slice(inputs: Dict[str, np.ndarray], sl: slice) -> Dict[str, torch.Tensor]:
+    return {k: torch.from_numpy(v[sl]) for k, v in inputs.items()}
+
+
+def _impact(q: Dict[str, torch.Tensor], cfg: Config, gen: Optional[torch.Generator] = None) -> Dict:
+    """Impact terms for day_rewards; with a generator, one random scenario around the settings."""
+    if "eta_base" not in q:
+        return {}
+    eta0, beta = cfg.impact_eta0, cfg.impact_beta
+    if gen is not None and cfg.impact_range > 0:
+        a, b = (torch.rand(2, generator=gen) * 2 - 1).tolist()
+        eta0 *= float(np.exp(a * cfg.impact_range))
+        beta = float(np.clip(beta + 0.2 * b * cfg.impact_range, 0.05, 1.0))
+    return {"eta": eta0 * q["eta_base"] * q["part"] ** beta, "beta": beta}
+
+
+def _score(model: DirectPolicy, X, R, C, cfg: Config, idx, q) -> float:
+    with torch.no_grad():
+        pos = model.act(X, idx, q.get("liq"), q.get("cap"))
+        return float(objective(day_rewards(pos, R, C, **_impact(q, cfg)), cfg.objective, cfg.lam))
 
 
 def _engram_idx(dd: D.DayData, cfg: Config) -> Optional[np.ndarray]:
@@ -88,7 +155,8 @@ def _sample_rows(X: torch.Tensor, n: int, gen: torch.Generator) -> torch.Tensor:
 
 def _fit(model: DirectPolicy, X: torch.Tensor, R: torch.Tensor, C: torch.Tensor, cfg: Config,
          epochs: int, opt: Optional[torch.optim.Optimizer] = None, idx: Optional[torch.Tensor] = None,
-         gen: Optional[torch.Generator] = None):
+         gen: Optional[torch.Generator] = None, q: Optional[Dict[str, torch.Tensor]] = None):
+    q = q or {}
     opt = opt or torch.optim.Adam(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     use_sadl = cfg.sadl > 0 and cfg.arch != "linear"
     if use_sadl:
@@ -97,15 +165,20 @@ def _fit(model: DirectPolicy, X: torch.Tensor, R: torch.Tensor, C: torch.Tensor,
     model.train()
     for _ in range(epochs):
         opt.zero_grad()
-        loss = -objective(day_rewards(model.positions(X, cfg.tau, idx), R, C), cfg.objective, cfg.lam)
+        imp = _impact(q, cfg, gen)
+        if cfg.task_aware > 0 and model.aux is not None:
+            outs = [objective(day_rewards(model.positions_from(p, cfg.tau, q.get("cap")), R, C, **imp),
+                              cfg.objective, cfg.lam) for p in model.preact_all(X, idx, q.get("liq"))]
+            loss = -outs[0] - cfg.task_aware * sum(outs[1:]) / max(1, len(outs) - 1)
+        else:
+            pos = model.positions(X, cfg.tau, idx, q.get("liq"), q.get("cap"))
+            loss = -objective(day_rewards(pos, R, C, **imp), cfg.objective, cfg.lam)
         if use_sadl:
             loss = loss + cfg.sadl * sadl_penalty(model.encode(_sample_rows(X, cfg.sadl_rows, gen)), demand)
         loss.backward()
         opt.step()
     model.eval()
-    with torch.no_grad():
-        score = float(objective(day_rewards(model.act(X, idx), R, C), cfg.objective, cfg.lam))
-    return opt, score
+    return opt, _score(model, X, R, C, cfg, idx, q)
 
 
 @torch.no_grad()
@@ -121,6 +194,9 @@ def _walk_member(dd: D.DayData, cfg: Config, member: int, i0: int, i1: int, verb
     """One seed's walk-forward: positions for days i0..i1-1, refit before every block."""
     Xall = dd.subset_features(cfg.features, cfg.extra_features)
     Iall = _engram_idx(dd, cfg)
+    Qall = _liquidity_inputs(dd, cfg)
+    if not 0 <= cfg.val_days < cfg.train_days:
+        raise ValueError("val_days must be smaller than train_days")
     cost_bps = D.cost_points(cfg.slip_ticks) / dd.open_px * 1e4 * cfg.cost_mult
     model = opt = None
     deltas: List[np.ndarray] = []
@@ -134,21 +210,32 @@ def _walk_member(dd: D.DayData, cfg: Config, member: int, i0: int, i1: int, verb
         X = torch.from_numpy(Xall[tr]); R = torch.from_numpy(dd.ret_bps[tr].astype(np.float32))
         C = torch.from_numpy(cost_bps[tr].astype(np.float32))
         I = torch.from_numpy(Iall[tr]) if Iall is not None else None
+        Q = _slice(Qall, tr)
         if model is None or not cfg.warm_start:
             best = None
+            n_fit = cfg.train_days - cfg.val_days
+            cut = lambda v, sl: None if v is None else v[sl]
             for k in range(max(1, cfg.restarts)):
                 m = _make(cfg, Xall.shape[2], cfg.seed * 1000 + member * 100 + k)
-                o, score = _fit(m, X, R, C, cfg, cfg.epochs_first, idx=I, gen=gen)
+                fit, val = slice(0, n_fit), slice(n_fit, None)
+                if cfg.pretrain:
+                    m.pretrain(_sample_rows(X[fit], 20000, gen), gen, cfg.pretrain_steps)
+                o, score = _fit(m, X[fit], R[fit], C[fit], cfg, cfg.epochs_first, idx=cut(I, fit), gen=gen,
+                                q={k: v[fit] for k, v in Q.items()})
+                if cfg.val_days:
+                    score = _score(m, X[val], R[val], C[val], cfg, cut(I, val),
+                                   {k: v[val] for k, v in Q.items()})
                 if best is None or score > best[2]:
                     best = (m, o, score)
             model, opt, score = best
         else:
-            opt, score = _fit(model, X, R, C, cfg, cfg.epochs, opt, idx=I, gen=gen)
+            opt, score = _fit(model, X, R, C, cfg, cfg.epochs, opt, idx=I, gen=gen, q=Q)
         in_sample.append(score)
         diag.append(_collapse(model, X, cfg))
         te = slice(s, min(s + cfg.test_days, i1))
         It = torch.from_numpy(Iall[te]) if Iall is not None else None
-        deltas.append(model.act(torch.from_numpy(Xall[te]), It).numpy().astype(np.float64))
+        Qt = _slice(Qall, te)
+        deltas.append(model.act(torch.from_numpy(Xall[te]), It, Qt.get("liq"), Qt.get("cap")).numpy().astype(np.float64))
         if verbose and (b % 20 == 0 or b == len(blocks) - 1):
             print(f"  block {b + 1}/{len(blocks)}  trading {dd.days[te.start]}  "
                   f"in-sample {cfg.objective} {score:+.3f}  {time.time() - t0:.0f}s", flush=True)

@@ -27,24 +27,47 @@ EULER = 0.5772156649
 EVALUATOR_VERSION = 2   # v2: every evolve attempt scored on the same days (from 2020-07-01)
 
 
-def discrete(delta: np.ndarray) -> np.ndarray:
-    pos = np.clip(np.round(delta), -1, 1)
+# Temporary impact charged when a position is more than one contract:
+#   points per contract = IMPACT_ETA0 * one-minute volatility * (contracts / minute volume)^IMPACT_BETA
+# Almgren, Thum, Hauptmann and Li (2005) estimate 0.142 daily volatilities and an exponent of 0.6 for
+# large US stocks; 0.142 * sqrt(390) restates it in one-minute volatilities. It is NOT calibrated to
+# MNQ: that needs our own fills. A training Config cannot change these numbers.
+IMPACT_ETA0 = 0.142 * math.sqrt(390)
+IMPACT_BETA = 0.6
+
+
+def discrete(delta: np.ndarray, contracts: int = 1) -> np.ndarray:
+    """Positions rounded to whole contracts, as a fraction of `contracts`."""
+    pos = np.clip(np.round(delta * contracts) / contracts, -1, 1)
     pos[:, -1] = 0.0
     return pos
 
 
-def day_pnl(pos: np.ndarray, price: np.ndarray, slip_ticks: float = 1.0) -> pd.DataFrame:
-    """Per-day dollars for positions held over (t, t+1]. pos[:, -1] must be 0 (flat at 15:45)."""
+def day_pnl(pos: np.ndarray, price: np.ndarray, slip_ticks: float = 1.0, contracts: int = 1,
+            volume: Optional[np.ndarray] = None, sigma: Optional[np.ndarray] = None) -> pd.DataFrame:
+    """Per-day dollars for positions held over (t, t+1]. pos[:, -1] must be 0 (flat at 15:45).
+
+    pos is a fraction of `contracts`. Above one contract, temporary impact is charged on the
+    volume (n, T) that really traded and the day's one-minute volatility sigma (n,) in bps. One
+    contract fills at the quote, so the tick of slippage covers it."""
     assert np.all(pos[:, -1] == 0), "positions must be flat at the last step"
     moves = np.diff(price, axis=1)                                   # (n, T-1)
     gross_pts = (pos[:, :-1] * moves).sum(axis=1)
     prev = np.concatenate([np.zeros((pos.shape[0], 1)), pos[:, :-1]], axis=1)
-    contracts = np.abs(pos - prev).sum(axis=1)                       # contracts traded, open and close
-    cost_usd = contracts * (D.COMMISSION + slip_ticks * D.TICK * D.POINT_VALUE)
-    gross_usd = gross_pts * D.POINT_VALUE
+    trades = np.abs(pos - prev) * contracts                          # contracts traded, open and close
+    traded = trades.sum(axis=1)
+    cost_usd = traded * (D.COMMISSION + slip_ticks * D.TICK * D.POINT_VALUE)
+    gross_usd = gross_pts * D.POINT_VALUE * contracts
+    out = {}
+    if contracts > 1:
+        if volume is None or sigma is None or np.isnan(volume).any():
+            raise ValueError("more than one contract needs volume and sigma to charge impact")
+        pts = IMPACT_ETA0 * sigma[:, None] / 1e4 * price * (trades / np.maximum(volume, 1.0)) ** IMPACT_BETA
+        out["impact"] = (trades * pts).sum(axis=1) * D.POINT_VALUE
+        cost_usd = cost_usd + out["impact"]
     return pd.DataFrame({"gross": gross_usd, "cost": cost_usd, "net": gross_usd - cost_usd,
-                         "contracts": contracts,
-                         "exposure": np.abs(pos[:, :-1]).mean(axis=1)})
+                         "contracts": traded,
+                         "exposure": np.abs(pos[:, :-1]).mean(axis=1), **out})
 
 
 def sharpe(x: np.ndarray) -> float:
@@ -130,12 +153,15 @@ def max_drawdown(x: np.ndarray) -> float:
 
 
 def summarize(days: np.ndarray, delta: np.ndarray, price: np.ndarray, slip_ticks: float = 1.0,
-              n_trials: int = 1, trial_daily_srs=None, n_perm: int = 2000) -> Dict:
-    pos = discrete(delta)
-    pnl = day_pnl(pos, price, slip_ticks)
+              n_trials: int = 1, trial_daily_srs=None, n_perm: int = 2000,
+              size: Optional[Dict] = None) -> Dict:
+    """size: day_pnl's contracts, volume and sigma; None is one contract."""
+    size = size or {}
+    pos = discrete(delta, size.get("contracts", 1))
+    pnl = day_pnl(pos, price, slip_ticks, **size)
     net = pnl["net"].to_numpy()
     cont = delta.copy(); cont[:, -1] = 0.0
-    cont_net = day_pnl(cont, price, slip_ticks)["net"].to_numpy()
+    cont_net = day_pnl(cont, price, slip_ticks, **size)["net"].to_numpy()
     lo, hi = stationary_bootstrap_ci(net)
     sd = np.std(net, ddof=1)
     years = pd.Series(net, index=pd.Index(days).str[:4])
@@ -163,7 +189,21 @@ def summarize(days: np.ndarray, delta: np.ndarray, price: np.ndarray, slip_ticks
         "one_way_days_pct": one_way_days_pct(pos),
         "continuous_sharpe": round(sharpe(cont_net), 3),
         "by_year": by_year,
+        **({"contracts": size["contracts"], "impact_usd": round(float(pnl["impact"].sum()), 0)}
+           if "impact" in pnl else {}),
     }
+
+
+def capacity(delta: np.ndarray, price: np.ndarray, volume: np.ndarray, sigma: np.ndarray,
+             sizes, slip_ticks: float = 1.0) -> pd.DataFrame:
+    """The same positions repriced at larger sizes: how fast impact eats the profit."""
+    rows = []
+    for m in sizes:
+        pnl = day_pnl(discrete(delta, 1), price, slip_ticks, int(m), volume, sigma)
+        rows.append({"contracts": int(m), "gross": pnl["gross"].sum(), "cost": pnl["cost"].sum(),
+                     "impact": pnl["impact"].sum() if "impact" in pnl else 0.0, "net": pnl["net"].sum(),
+                     "sharpe": sharpe(pnl["net"].to_numpy())})
+    return pd.DataFrame(rows)
 
 
 def benchmarks(days: np.ndarray, price: np.ndarray, slip_ticks: float = 1.0,

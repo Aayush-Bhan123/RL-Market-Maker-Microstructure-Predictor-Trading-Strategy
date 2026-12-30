@@ -388,3 +388,157 @@ def test_one_way_days_diagnostic():
     pos[1, :5] = 1
     pos[1, 5:-1] = -1  # both sides
     assert E.one_way_days_pct(pos) == pytest.approx(33.3)
+
+
+# ---------------------------------------------------------------- Assignment 5: size, impact, liquidity
+def with_volume(dd, seed=2, level=3000):
+    rng = np.random.default_rng(seed)
+    dd.volume = rng.integers(level // 2, level * 2, dd.price.shape).astype(float)
+    high, low = dd.price + 2.0, dd.price - 2.0
+    dd.vol_fcst, dd.L = D.liquidity_features(dd.price, dd.open_px, high, low, dd.volume, dd.sigma)
+    dd.vol_fcst[0] = level  # the first day has no history
+    dd.L[0] = 0.0
+    return dd
+
+
+def test_liquidity_inputs_do_not_look_ahead():
+    price, open_px = synthetic_prices()
+    rng = np.random.default_rng(4)
+    vol = rng.integers(100, 5000, price.shape).astype(float)
+    sig = np.full(len(price), 5.0)
+    fc, L = D.liquidity_features(price, open_px, price + 1, price - 1, vol, sig)
+    p2, v2 = price.copy(), vol.copy()
+    p2[30, 101:] += 300
+    v2[30, 101:] *= 50
+    p2[31:] *= 1.1
+    v2[31:] *= 9
+    fc2, L2 = D.liquidity_features(p2, open_px, p2 + 1, p2 - 1, v2, sig)
+    np.testing.assert_array_equal(L[30, :101], L2[30, :101])
+    np.testing.assert_array_equal(L[:30], L2[:30])
+    np.testing.assert_array_equal(fc[1:31], fc2[1:31])  # usual volume: earlier days only
+    assert L.shape[2] == len(D.LIQ_FEATURES)
+
+
+def test_impact_reward_by_hand_and_splitting_is_cheaper():
+    delta = torch.tensor([[1.0, 0.5, 0.0]])
+    zero, c = torch.zeros(1, 3), torch.tensor([0.5])
+    eta = torch.tensor([[2.0, 4.0, 8.0]])
+    expected = -(0.5 * 2) - (2 * 1 + 4 * 0.5**1.6 + 8 * 0.5**1.6)
+    assert day_rewards(delta, zero, c, eta, 0.6).item() == pytest.approx(expected)
+    flat = torch.ones(1, 3)
+    one = day_rewards(torch.tensor([[1.0, 1.0, 1.0]]), zero, c * 0, flat, 0.6)
+    two = day_rewards(torch.tensor([[0.5, 1.0, 1.0]]), zero, c * 0, flat, 0.6)
+    assert two.item() / one.item() == pytest.approx(2**-0.6)
+
+
+def test_evaluator_charges_impact_only_above_one_contract():
+    price = np.array([[100.0, 101.0, 103.0, 103.0]])
+    pos = np.array([[1.0, 0.5, 0.5, 0.0]])
+    vol, sig = np.full((1, 4), 1000.0), np.array([5.0])
+    one = E.day_pnl(np.round(pos + 0.1), price)
+    assert "impact" not in one
+    ten = E.day_pnl(pos, price, 1.0, 10, vol, sig)
+    n = np.array([10.0, 5.0, 0.0, 5.0])
+    pts = E.IMPACT_ETA0 * 5.0 / 1e4 * price[0] * (n / 1000) ** 0.6
+    assert ten["impact"].item() == pytest.approx((n * pts).sum() * 2)
+    assert ten["gross"].item() == pytest.approx((1 * 1 + 0.5 * 2) * 2 * 10)
+    assert ten["cost"].item() == pytest.approx(20 * 1.12 + ten["impact"].item())
+    with pytest.raises(ValueError):
+        E.day_pnl(pos, price, 1.0, 10)
+    np.testing.assert_allclose(E.discrete(np.array([[0.26, -0.34, 0.9]]), 10), [[0.3, -0.3, 0.0]])
+
+
+def test_capacity_shrinks_the_sharpe():
+    dd = with_volume(synthetic_daydata(40))
+    delta = np.zeros_like(dd.price)
+    delta[:, :-1] = np.sign(np.diff(dd.price, axis=1))  # foresight, so there is a profit to lose
+    t = E.capacity(delta, dd.price, dd.volume, dd.sigma, [1, 10, 100])
+    assert t["impact"][0] == 0 and t["sharpe"].is_monotonic_decreasing
+
+
+def test_participation_cap_and_bptt_with_every_option():
+    torch.manual_seed(0)
+    m = DirectPolicy(8, "mlp", "aimspeed", [8], n_liq=3, speed_feedback=True)
+    with torch.no_grad():
+        m.u.fill_(0.7)
+        m.u2.fill_(-0.4)
+        m.liq.weight.normal_()
+    X, L = torch.randn(3, 50, 8), torch.randn(3, 50, 3)
+    cap = torch.rand(3, 50) * 0.2
+    exact = m.act(X, None, L, cap)
+    got = m.positions(X, 2, None, L, cap).detach()
+    np.testing.assert_allclose(got.numpy(), exact.numpy(), atol=1e-6)
+    step = (exact - shift_right(exact, 1)).abs()[:, :-1]  # the forced close is exempt
+    assert torch.all(step <= 2 * cap[:, :-1] + 1e-6)
+
+
+def test_impact_aware_walk_forward_runs_and_needs_volume():
+    cfg = TR.Config(
+        cell="aimspeed",
+        train_days=30,
+        test_days=8,
+        epochs_first=3,
+        epochs=2,
+        restarts=1,
+        contracts=25,
+        impact_eta0=2.8,
+        impact_range=0.5,
+        impact_theta={"rel_volume": -0.1},
+        liquidity=True,
+        speed_feedback=True,
+        max_participation=0.02,
+    )
+    with pytest.raises(ValueError):
+        TR.walk_forward(synthetic_daydata(45), cfg, "2020-01-01", "2020-12-31", False, 1)
+    dd = with_volume(synthetic_daydata(45))
+    res = TR.walk_forward(dd, cfg, dd.days[0], dd.days[-1], verbose=False, workers=1)
+    size = {"contracts": 25, "volume": dd.volume[30:], "sigma": dd.sigma[30:]}
+    obs = E.summarize(res["days"], np.sign(res["delta"]) * 0.5, res["price"], n_perm=20, size=size)
+    assert obs["contracts"] == 25 and obs["impact_usd"] > 0
+
+
+# ---------------------------------------------------------------- Deng et al.'s full network
+def test_pretraining_improves_every_layer_and_task_aware_reaches_the_first():
+    gen = torch.Generator().manual_seed(0)
+    torch.manual_seed(0)
+    X = torch.randn(4000, 3) @ torch.randn(3, 10) + 0.1 * torch.randn(4000, 10)
+    m = DirectPolicy(10, "fuzzy", hidden=[32, 32, 32, 20], activation="sigmoid", task_aware=True)
+    errors = m.pretrain(X, gen)
+    assert len(errors) == 4 and all(after < before for before, after in errors)
+    B = X[:400].reshape(4, 100, 10)
+    outs = m.preact_all(B)
+    assert len(outs) == 4
+    np.testing.assert_allclose(outs[0].detach().numpy(), m.preact(B).detach().numpy(), atol=1e-6)
+    m.positions_from(outs[1], 2).sum().backward()
+    layers = m._layers()
+    assert layers[0].weight.grad.abs().sum() > 0 and layers[2].weight.grad is None
+    aux = sum(p.numel() for p in m.aux.parameters())
+    assert m.n_params() == sum(p.numel() for p in m.parameters()) - aux
+
+
+def test_restart_is_chosen_on_days_the_fit_never_saw(monkeypatch):
+    dd = synthetic_daydata(60)
+    dd.X[:, :, 0] = np.arange(60)[:, None]
+    fits, scores = [], []
+    real_fit, real_score = TR._fit, TR._score
+    monkeypatch.setattr(
+        TR, "_fit", lambda m, X, *a, **k: (fits.append(X[:, 0, 0]), real_fit(m, X, *a, **k))[1]
+    )
+    monkeypatch.setattr(
+        TR, "_score", lambda m, X, *a: (scores.append(X[:, 0, 0]), real_score(m, X, *a))[1]
+    )
+    cfg = TR.Config(
+        arch="fuzzy", hidden=[8, 4], activation="sigmoid", pretrain=True, pretrain_steps=3,
+        task_aware=1.0, val_days=8, train_days=40, test_days=20, epochs_first=2, restarts=2,
+    )  # fmt: skip
+    TR.walk_forward(dd, cfg, dd.days[0], dd.days[-1], verbose=False, workers=1)
+    assert [int(f.max()) for f in fits] == [31, 31]
+    assert [(int(s.min()), int(s.max())) for s in scores] == [(0, 31), (32, 39)] * 2
+
+
+def test_the_breakout_backtest_the_loop_loads_exists():
+    from scripts.research import drl_mnq_loop as loop
+
+    src = (loop.REPO / "scripts" / "research" / "drl_mnq_loop.py").read_text()
+    assert 'REPO / "scripts" / "research" / "futures_orb_vwap_backtest.py"' in src
+    assert (loop.REPO / "scripts" / "research" / "futures_orb_vwap_backtest.py").exists()

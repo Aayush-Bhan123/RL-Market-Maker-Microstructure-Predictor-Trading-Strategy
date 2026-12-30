@@ -1,0 +1,17 @@
+[
+ {"root_cause": "RC10", "parent": "A0020",
+  "edit": {"arch": "fuzzy", "hidden": [128, 128, 128, 20], "activation": "sigmoid", "pretrain": true, "task_aware": 1.0, "val_days": 50, "restarts": 5},
+  "rationale": "The full network of Deng et al.: k-means fuzzy layer, four sigmoid layers started as autoencoders, task-aware training, and the best of five restarts on a validation block. A0020 is the same setup with a small network.",
+  "prediction": {"sharpe": -0.6, "text": "Pre-training and the validation pick help a little, but every neural variant so far overfit and overtraded; still below the linear champion."},
+  "proposer": "claude"},
+ {"root_cause": "RC11", "parent": "A0016",
+  "edit": {"contracts": 25},
+  "rationale": "Control: the champion at 25 contracts, trained without knowing about impact but charged for it.",
+  "prediction": {"sharpe": 0.0, "text": "At about 3,000 contracts a minute the formula charges roughly $2.50 a contract, which eats most of the $3.67 gross per contract."},
+  "proposer": "claude"},
+ {"root_cause": "RC11", "parent": "A0016",
+  "edit": {"contracts": 25, "cell": "aimspeed", "speed_feedback": true, "impact_eta0": 2.8, "impact_range": 0.5, "liquidity": true, "max_participation": 0.02},
+  "rationale": "Assignment 5, Q2 in full: impact in the reward, random impact scenarios, liquidity inputs, aim and speed heads and a participation cap, at the same 25 contracts.",
+  "prediction": {"sharpe": 0.2, "text": "Beats the control by trading less and more slowly; below the one-contract champion because the aim and speed heads hurt it in A0010."},
+  "proposer": "claude"}
+]

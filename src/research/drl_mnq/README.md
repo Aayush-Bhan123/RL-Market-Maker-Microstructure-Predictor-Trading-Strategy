@@ -26,6 +26,23 @@ This loop places no orders. It combines three sources:
 - **`extra_features: data.ORB_FEATURES`**: six inputs from the opening-range breakout state (range formed, width, distance to the range high and low, first-break side, the ORB's live position). They match the backtest's trades exactly on 2022-2024. The base 56 inputs are unchanged.
 - **`orb_at_close` benchmark**: the ORB's own position filled at bar closes, like the policy. It scores +0.65 on evolve, against +0.88 with stop orders at the range edge.
 
+## Assignment 5 in full (built 2026-12-29, not yet run on MNQ)
+
+All of it is off by default, and settings without it give the same results as before.
+
+| Piece | Settings | Notes |
+|---|---|---|
+| Deng et al.'s full network | `arch: fuzzy`, `hidden: [128,128,128,20]`, `activation: sigmoid`, `pretrain`, `task_aware`, `val_days` | k-means start for the fuzzy layer, autoencoder start for each deep layer, best restart picked on a validation block. Task-aware training is done as deep supervision: an extra readout on each hidden layer, trained on the same objective |
+| Temporary impact (Q2) | `contracts`, `impact_eta0`, `impact_beta`, `impact_range`, `impact_theta` | In the training reward, with a random scenario each epoch if asked |
+| Liquidity (Q2) | `liquidity`, `speed_feedback`, `max_participation` | Six inputs from volume, range and volatility that skip the deep layers. No spread, depth or imbalance: the bars come from trades only |
+| Liquidation (Q3) | `src/research/liquidation.py` | Separate module; tested on stock bars by `scripts/research/liquidation_test.py` |
+
+Above one contract the **evaluator** charges impact too, with fixed constants that a setting cannot
+change. They restate the stock estimates of Almgren et al. (2005) and are not calibrated to MNQ, so
+treat results at size as a rough guide. One contract is scored exactly as before.
+
+`reports/drl_mnq/proposals/round7.json` holds the three attempts to run, with their predictions.
+
 ## Splits
 
 | Split | Days | Who sees results |
@@ -71,6 +88,8 @@ python scripts/research/drl_mnq_loop.py root-cause --hypothesis "..." --evidence
 python scripts/research/drl_mnq_loop.py try --root-cause RC2 --parent A0001 --set cost_mult=5 \
     --rationale "..." --predict-sharpe -0.3 --predict "..."
 python scripts/research/drl_mnq_loop.py batch reports/drl_mnq/proposals/round1.json
+python scripts/research/drl_mnq_loop.py batch reports/drl_mnq/proposals/round7.json --no-select
+python scripts/research/drl_mnq_loop.py capacity --id A0016   # the same trades at larger sizes
 python scripts/research/drl_mnq_loop.py gate --id A000N
 python scripts/research/drl_mnq_loop.py lockbox --id A000N --human-ok
 ```

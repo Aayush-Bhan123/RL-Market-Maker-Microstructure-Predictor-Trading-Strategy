@@ -227,3 +227,9 @@ Evidence: A0002 sat in the market 99.8% of minutes; the fuzzy network A0006 was 
 - by year: 2020 +0.19, 2021 -1.17, 2022 -0.46, 2023 -1.82, 2024 -1.06
 - provenance: code 2278205e21ff, data 0a4a7f0c2bff, git 62fd3a2, proposer claude, trial 21
 
+## RC10: Untested network: the full network of Deng et al. was never tried. A0006 used two layers of 32 on 60 days, without pre-training, task-aware training or a validation pick.
+Evidence: A0006 -2.44 (one seed); A0020, a two-layer network on the champion's setup, -0.91 over five seeds
+
+## RC11: Size: every attempt trades one contract, so nothing shows whether the policy survives temporary impact or learns to trade more slowly when liquidity is thin (Assignment 5, Q2).
+Evidence: The evaluator charged only commission and slippage; A0016 grosses $3.67 per contract traded
+

@@ -18,6 +18,7 @@ Usage:
   python scripts/research/drl_mnq_loop.py select A0002 A0003 [--reset-to A0001]
   python scripts/research/drl_mnq_loop.py memory                   # what the proposer may read
   python scripts/research/drl_mnq_loop.py status                   # what the human reads
+  python scripts/research/drl_mnq_loop.py capacity --id A0016      # the same trades at larger sizes
   python scripts/research/drl_mnq_loop.py gate --id A0003          # promotion check on 2025..2026-07
   python scripts/research/drl_mnq_loop.py lockbox --id A0003 --human-ok   # the human opens it, once per day range
 """
@@ -61,7 +62,7 @@ def orb_daily() -> pd.Series:
         s = pd.read_csv(ORB_CACHE, dtype={"day": str}).set_index("day")["net"]
         return s
     spec = importlib.util.spec_from_file_location(
-        "bt", REPO / "scripts" / "futures_orb_vwap_backtest.py"
+        "bt", REPO / "scripts" / "research" / "futures_orb_vwap_backtest.py"
     )
     bt = importlib.util.module_from_spec(spec)
     sys.modules["bt"] = bt
@@ -94,6 +95,20 @@ def parse_sets(sets) -> dict:
     return out
 
 
+def sizing(dd, cfg: Config, days) -> dict:
+    """The evaluator's size arguments for these days; empty for one contract."""
+    if cfg.contracts == 1:
+        return {}
+    i = dd.index_of(days[0])
+    sl = slice(i, i + len(days))
+    return {"contracts": cfg.contracts, "volume": dd.volume[sl], "sigma": dd.sigma[sl]}
+
+
+def net_pnl(delta, price, slip: float, size: dict):
+    pos = E.discrete(delta, size.get("contracts", 1))
+    return E.day_pnl(pos, price, slip, **size)["net"].to_numpy()
+
+
 def run_split(dd, cfg: Config, split: str, n_trials: int, trial_srs=None, after: str = None):
     """Walk forward from the start of the evolve split and summarise only `split` days."""
     if cfg.train_days > MAX_TRAIN_DAYS:
@@ -110,18 +125,16 @@ def run_split(dd, cfg: Config, split: str, n_trials: int, trial_srs=None, after:
     days, delta, price = res["days"][keep], res["delta"][keep], res["price"][keep]
     if len(days) == 0:
         raise SystemExit(f"no {split} days to evaluate")
-    obs = E.summarize(days, delta, price, cfg.slip_ticks, n_trials, trial_srs)
-    obs["pessimistic_sharpe"] = round(
-        E.sharpe(E.day_pnl(E.discrete(delta), price, 2.0)["net"].to_numpy()), 3
-    )
+    size = sizing(dd, cfg, days)
+    obs = E.summarize(days, delta, price, cfg.slip_ticks, n_trials, trial_srs, size=size)
+    obs["pessimistic_sharpe"] = round(E.sharpe(net_pnl(delta, price, 2.0, size)), 3)
     i_first = dd.index_of(days[0])
     orb_pos = dd.X[i_first : i_first + len(days), :, dd.feature_names.index("orb_pos")]
     obs["benchmarks"] = E.benchmarks(days, price, cfg.slip_ticks, orb_daily(), orb_pos)
     if res.get("member_deltas") is not None:  # each seed alone: the seed noise
         keep_m = res["member_deltas"][:, keep]
         obs["member_sharpes"] = [
-            round(E.sharpe(E.day_pnl(E.discrete(m), price, cfg.slip_ticks)["net"].to_numpy()), 3)
-            for m in keep_m
+            round(E.sharpe(net_pnl(m, price, cfg.slip_ticks, size)), 3) for m in keep_m
         ]
     obs["n_params"] = res["n_params"]
     cs = collapse_summary(res.get("collapse"))
@@ -131,12 +144,13 @@ def run_split(dd, cfg: Config, split: str, n_trials: int, trial_srs=None, after:
     return obs, res, days, delta, price
 
 
-def save_run(aid: str, tag: str, cfg: Config, obs: dict, days, delta, price, model=None):
+def save_run(dd, aid: str, tag: str, cfg: Config, obs: dict, days, delta, price, model=None):
     out = RUNS / aid
     out.mkdir(parents=True, exist_ok=True)
     (out / "config.json").write_text(json.dumps(cfg.to_dict(), indent=2))
     (out / f"{tag}_summary.json").write_text(json.dumps(obs, indent=2))
-    pnl = E.day_pnl(E.discrete(delta), price, cfg.slip_ticks)
+    size = sizing(dd, cfg, days)
+    pnl = E.day_pnl(E.discrete(delta, cfg.contracts), price, cfg.slip_ticks, **size)
     pnl.insert(0, "day", days)
     pnl.to_csv(out / f"{tag}_daily.csv", index=False)
     np.savez_compressed(out / f"{tag}_positions.npz", days=days, delta=delta.astype(np.float32))
@@ -226,7 +240,7 @@ def do_try(
             "prediction_error": round(obs["sharpe"] - prediction["sharpe"], 3),
         }
     )
-    save_run(aid, "evolve", cfg, obs, days, delta, price, res["model"])
+    save_run(dd, aid, "evolve", cfg, obs, days, delta, price, res["model"])
     print_obs(f"{aid} evolve", obs)
     return aid, obs
 
@@ -304,6 +318,11 @@ def main() -> int:
     p.add_argument("--reset-to", help="first make this attempt champion")
     sub.add_parser("memory")
     sub.add_parser("status")
+    p = sub.add_parser(
+        "capacity", help="reprice an attempt's saved evolve positions at larger sizes"
+    )
+    p.add_argument("--id", required=True)
+    p.add_argument("--sizes", default="1,2,5,10,25,50,100,250")
     p = sub.add_parser("gate")
     p.add_argument("--id", required=True)
     p = sub.add_parser("lockbox")
@@ -347,6 +366,18 @@ def main() -> int:
         f"({len(dd.dropped_days)} short days dropped), {len(dd.feature_names)} features",
         flush=True,
     )
+
+    if a.cmd == "capacity":  # the same trades at another size: no new trial, evolve days only
+        z = np.load(RUNS / a.id / "evolve_positions.npz")
+        i = dd.index_of(str(z["days"][0]))
+        sl = slice(i, i + len(z["days"]))
+        if not np.array_equal(dd.days[sl], z["days"]):
+            raise SystemExit("the saved positions are from other days than the data")
+        sizes = [int(s) for s in a.sizes.split(",")]
+        t = E.capacity(z["delta"].astype(float), dd.price[sl], dd.volume[sl], dd.sigma[sl], sizes)
+        print(t.round(2).to_string(index=False))
+        print("Impact uses stock estimates, not our own futures fills: read it as a rough guide.")
+        return 0
 
     if a.cmd == "try":
         edit = parse_sets(a.set)
@@ -419,7 +450,7 @@ def main() -> int:
                     "prediction_error": round(obs["sharpe"] - at["prediction"]["sharpe"], 3),
                 }
             )
-            save_run(aid, "evolve", cfg, obs, days, delta, price, res["model"])
+            save_run(dd, aid, "evolve", cfg, obs, days, delta, price, res["model"])
             print_obs(f"{aid} evolve (rescored)", obs)
         return 0
 
@@ -452,15 +483,14 @@ def main() -> int:
             days, delta, price = res["days"][keep], res["delta"][keep], res["price"][keep]
             if len(days) == 0:
                 raise SystemExit("no unused lockbox days")
-            obs = E.summarize(days, delta, price, cfg.slip_ticks, len(prev) + 1, srs)
-            obs["pessimistic_sharpe"] = round(
-                E.sharpe(E.day_pnl(E.discrete(delta), price, 2.0)["net"].to_numpy()), 3
-            )
+            size = sizing(dd, cfg, days)
+            obs = E.summarize(days, delta, price, cfg.slip_ticks, len(prev) + 1, srs, size=size)
+            obs["pessimistic_sharpe"] = round(E.sharpe(net_pnl(delta, price, 2.0, size)), 3)
             obs["benchmarks"] = E.benchmarks(days, price, cfg.slip_ticks, orb_daily())
         else:
             obs, res, days, delta, price = run_split(dd, cfg, "gate", len(prev) + 1, srs)
         led.append({"event": f"{a.cmd}_observed", "id": a.id, "observed": obs})
-        save_run(a.id, a.cmd, cfg, obs, days, delta, price)
+        save_run(dd, a.id, a.cmd, cfg, obs, days, delta, price)
         print_obs(f"{a.id} {a.cmd}", obs)
         print(
             "\nPre-registered bar for paper trading: gate DSR >= 0.95, gate pessimistic-cost Sharpe > 0, "

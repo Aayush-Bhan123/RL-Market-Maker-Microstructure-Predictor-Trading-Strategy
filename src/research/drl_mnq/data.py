@@ -20,6 +20,7 @@ from typing import List, Optional
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 
 REPO = Path(__file__).resolve().parents[3]
 BARS_DIR = REPO / "data" / "futures_bars"
@@ -34,14 +35,17 @@ VOL_LOOKBACK = 20        # days of 1-minute variance used to scale features
 MIN_BARS = 370           # drop half days and gappy days
 CLIP = 5.0
 
-# Opening-range breakout state, matching scripts/futures_orb_vwap_backtest.py (rth_orb):
+# Opening-range breakout state, matching scripts/research/futures_orb_vwap_backtest.py (rth_orb):
 # 15-minute range, first break (long checked first), stop 0.4%, target 1.5R, out by 15:45.
 OR_BARS = 15
 ORB_STOP = 0.004
 ORB_TP_R = 1.5
+# Liquidity inputs (Assignment 5, Q2). They live in DayData.L, apart from the price features. The bars
+# come from a trades tape, so spread, depth and book imbalance are not available.
+LIQ_FEATURES = ["rel_volume", "rel_volume15", "volume_curve", "bar_range", "rv15", "log_eta"]
 ORB_FEATURES = ["or_formed", "or_width", "dist_orh", "dist_orl", "orb_side", "orb_pos"]
 
-# MNQ contract, per side, as in scripts/futures_orb_vwap_backtest.py
+# MNQ contract, per side, as in scripts/research/futures_orb_vwap_backtest.py
 POINT_VALUE = 2.0
 TICK = 0.25
 COMMISSION = 0.62
@@ -64,6 +68,9 @@ class DayData:
     source: np.ndarray        # (D,) "stored" or "ibkr"
     dropped_days: List[str] = field(default_factory=list)
     data_id: str = ""
+    volume: Optional[np.ndarray] = None       # (D, T) contracts traded in each minute
+    vol_fcst: Optional[np.ndarray] = None     # (D, T) usual volume of that minute, earlier days only
+    L: Optional[np.ndarray] = None            # (D, T, len(LIQ_FEATURES)) float32 liquidity inputs
 
     def index_of(self, day: str, side: str = "left") -> int:
         return int(np.searchsorted(self.days, day, side=side))
@@ -81,13 +88,20 @@ class DayData:
         return np.ascontiguousarray(self.X[:, :, idx])
 
 
+def _read_bars(path: Path, cols: List[str]) -> pd.DataFrame:
+    """The columns asked for, plus volume (missing when the file has none)."""
+    have = pq.read_schema(path).names
+    df = pd.read_parquet(path, columns=cols + (["volume"] if "volume" in have else []))
+    return df if "volume" in df else df.assign(volume=np.nan)
+
+
 def load_rth(include_ibkr: bool = True) -> pd.DataFrame:
     cols = ["session_day", "sess_min", "open", "high", "low", "close"]
-    old = pd.read_parquet(STORED, columns=cols)
+    old = _read_bars(STORED, cols)
     old = old[(old["sess_min"] >= OPEN_SM) & (old["sess_min"] <= FLAT_SM)].assign(source="stored")
     frames = [old]
     if include_ibkr and IBKR.exists():
-        new = pd.read_parquet(IBKR, columns=cols)
+        new = _read_bars(IBKR, cols)
         new = new[(new["session_day"] > old["session_day"].max())
                   & (new["sess_min"] >= OPEN_SM) & (new["sess_min"] <= FLAT_SM)].assign(source="ibkr")
         frames.append(new)
@@ -225,6 +239,42 @@ def build_features(price: np.ndarray, open_px: np.ndarray, high: Optional[np.nda
     return ret, sig, X, names, ok
 
 
+def volume_forecast(volume: np.ndarray, lookback: int = VOL_LOOKBACK) -> np.ndarray:
+    """Usual volume of each minute: the mean of that minute over the earlier `lookback` days,
+    smoothed over 5 minutes of the day. At least 1; NaN only where no earlier day has volume."""
+    v = pd.DataFrame(volume)
+    m = v.shift(1).rolling(lookback, min_periods=1).mean()
+    m = m.T.rolling(5, center=True, min_periods=1).mean().T
+    return np.maximum(m.to_numpy(), 1.0)
+
+
+def liquidity_features(price: np.ndarray, open_px: np.ndarray, high: np.ndarray, low: np.ndarray,
+                       volume: np.ndarray, sigma: np.ndarray, beta: float = 0.6):
+    """(vol_fcst, L). Minute t uses bars up to t and earlier days. Unknown volume gives 0."""
+    fc = volume_forecast(volume)
+    ret = np.diff(np.log(price), axis=1, prepend=np.log(open_px)[:, None]) * 1e4
+    s = sigma[:, None]
+    t15 = np.minimum(np.arange(price.shape[1]) + 1, 15)[None, :]
+
+    def last15(a):
+        c = np.cumsum(a, axis=1)
+        return c - _shift_right(c, 15)
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        log_eta = np.log(s) - beta * np.log(fc)      # impact of one contract, up to a constant
+        usual = pd.Series(log_eta.mean(axis=1)).shift(1).rolling(VOL_LOOKBACK, min_periods=1).mean()
+        cols = [
+            np.log(np.maximum(volume, 1.0) / fc),
+            np.log(np.maximum(last15(volume), 1.0) / last15(fc)),
+            np.log(fc / fc.mean(axis=1, keepdims=True)),
+            np.log(np.maximum((high - low) / price * 1e4, 0.05) / s),
+            np.sqrt(last15(ret ** 2) / t15) / s - 1.0,
+            log_eta - usual.to_numpy()[:, None],
+        ]
+    L = np.nan_to_num(np.stack(cols, axis=2), nan=0.0, posinf=0.0, neginf=0.0)
+    return fc, np.clip(L, -CLIP, CLIP).astype(np.float32)
+
+
 def load_days(include_ibkr: bool = True) -> DayData:
     raw = load_rth(include_ibkr)
     close = raw.pivot_table(index="session_day", columns="sess_min", values="close", aggfunc="last")
@@ -242,11 +292,15 @@ def load_days(include_ibkr: bool = True) -> DayData:
     # A missing bar has no range of its own: its high and low are the carried-forward close.
     high = high[keep].where(high[keep].notna(), close).to_numpy(dtype=float)
     low = low[keep].where(low[keep].notna(), close).to_numpy(dtype=float)
+    # A minute with no bar traded nothing; a day without a volume column stays unknown.
+    vol = grid("volume").to_numpy(dtype=float)
+    vol = np.where(np.isnan(vol) & ~np.isnan(vol).all(axis=1, keepdims=True), 0.0, vol)
     days = close.index.to_numpy().astype(str)
     price = close.to_numpy(dtype=float)
     open_px = opens.reindex(close.index).to_numpy(dtype=float)
 
     ret, sig, X, names, ok = build_features(price, open_px, high, low)
+    fc, L = liquidity_features(price, open_px, high, low, vol, sig)
     # The first VOL_LOOKBACK days have no trailing volatility yet: drop them.
     first = int(np.argmax(ok))
     sl = slice(first, None)
@@ -254,4 +308,5 @@ def load_days(include_ibkr: bool = True) -> DayData:
     h.update("|".join(days[sl]).encode()); h.update(np.round(price[sl], 2).tobytes())
     return DayData(days=days[sl], price=price[sl], open_px=open_px[sl], ret_bps=ret[sl], sigma=sig[sl],
                    X=X[sl], feature_names=names, source=source.reindex(close.index).to_numpy()[sl],
-                   dropped_days=dropped, data_id=h.hexdigest()[:12])
+                   dropped_days=dropped, data_id=h.hexdigest()[:12],
+                   volume=vol[sl], vol_fcst=fc[sl], L=L[sl])

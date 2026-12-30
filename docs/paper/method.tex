@@ -47,7 +47,7 @@ The per-minute reward is the position's return net of a linear trading cost,
 \end{equation}
 summed over each session; at one contract the temporary-impact term
 $\eta_t \lvert\Delta\delta\rvert^{1+\beta}$ of the assignment's execution extension is negligible,
-so it is omitted. Each session is an independent episode: the policy starts flat and is forced
+so it is omitted from the attempts reported here. Each session is an independent episode: the policy starts flat and is forced
 flat at 15:45 ET, so training batches across days. The objective over a window of $W$ training
 days is either the mean daily reward (total profit) or its Sharpe ratio. Gradients use
 truncated back-propagation through time of depth $\tau = 2$: an exact no-gradient pass gives the
