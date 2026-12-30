@@ -41,7 +41,8 @@ run these in order:
 | `futures_orb_regime.py` | Can volatility tell the good days from the bad ones in advance? |
 | `futures_orb_risk.py` | How deep and how long are the losing stretches? |
 | `futures_make_report.py` | Puts the findings in a PDF |
-| `futures_orb_real_fills.py` | What does it pay at real bid and ask prices? About 9 ticks a side for a program that checks the price once a second, which is more than the rule earns. Stop orders waiting at the exchange are not tested yet ([results](../../reports/futures_orb_real_fills/README.md)). |
+| `futures_orb_real_fills.py` | What does a program that checks the price once a second pay? About 9 ticks a side, more than the rule earns ([results](../../reports/futures_orb_real_fills/README.md)). |
+| `futures_orb_stop_orders.py` | And the stop orders the bot leaves at the broker? About 4 ticks a side, half of what the rule can bear ([results](../../reports/futures_orb_stop_orders/README.md)). |
 
 `orb_vwap_backtest.py` was the first test of the idea, on SPY and QQQ.
 

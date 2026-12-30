@@ -1,7 +1,8 @@
 # The MNQ opening-range breakout with real bid and ask prices
 
 **A program that checks the price once a second loses the edge.** It pays about 9 ticks a side, and
-the rule breaks even at about 8. Stop orders waiting at the exchange have not been tested yet.
+the rule breaks even at about 8. The repo's bot does not work that way: it leaves stop orders at the
+broker, which pay less than half as much ([that test](../futures_orb_stop_orders/README.md)).
 
 The rule, the two speeds and the pass marks were committed (5da9544) before any result. Script:
 `scripts/research/futures_orb_real_fills.py`. Quotes: Databento, one per second, 29 December 2025 to
@@ -22,12 +23,13 @@ Speed, not the gap between bid and ask. The gap is usually 2 ticks, and buying a
 to an entry. But by the end of the second in which the price broke out of the range, it was already
 11.6 ticks past the edge on average.
 
-## What this does not settle
+## What this does not cover
 
 `scripts/run_orb_live_paper.py` does not watch the price. It leaves stop orders at the broker, which
-trigger on the first trade at the edge and should fill much closer to it. One quote a second cannot
-show those fills; that takes every trade. The test should have been registered for that trader. Until
-it is run, the verdict covers only a program that checks once a second.
+trigger on the first trade at the edge. One quote a second cannot show those fills, so this test
+should have been registered for that trader. The verdict here covers only a program that checks once
+a second. [The next test](../futures_orb_stop_orders/README.md) follows the bot's orders trade by
+trade.
 
 ## Over all the years
 
