@@ -29,9 +29,17 @@ class Alpaca:
 
 
 @pytest.fixture(autouse=True)
-def here(tmp_path, monkeypatch):
+def slept(tmp_path, monkeypatch):
+    """No waiting, and one request after the other. What it would have waited is in the list."""
+    waits = []
     monkeypatch.setattr(H, "OUT", tmp_path)
-    monkeypatch.setattr(H.time, "sleep", lambda s: None)
+    monkeypatch.setattr(H, "WORKERS", 1)
+    monkeypatch.setattr(H.time, "sleep", waits.append)
+    return waits
+
+
+def save(a, symbol, timeframe):
+    return H.save(a, H.Queue(), symbol, timeframe, "end")
 
 
 def test_five_minute_bars_are_paged_and_cut_to_the_session(tmp_path):
@@ -43,7 +51,7 @@ def test_five_minute_bars_are_paged_and_cut_to_the_session(tmp_path):
         {"bars": [bar("2016-07-05T19:55:00Z", 3), bar("2016-07-05T20:00:00Z", 4)]},
     ]
     a = Alpaca(pages)
-    assert H.save(a, "SPY", "5Min", "end") == "2 bars, 2016-01-04 to 2016-07-05"
+    assert save(a, "SPY", "5Min") == "2 bars, 2016-01-04 to 2016-07-05"
     d = pd.read_csv(tmp_path / "5Min" / "SPY.csv.gz")
     assert d["time"].tolist() == ["2016-01-04 09:30", "2016-07-05 15:55"]
     assert d["close"].tolist() == [1, 3]
@@ -55,8 +63,28 @@ def test_five_minute_bars_are_paged_and_cut_to_the_session(tmp_path):
 
 def test_a_file_that_is_there_is_not_fetched_again():
     a = Alpaca([{"bars": [bar("2016-01-04T05:00:00Z", 1)]}])
-    assert H.save(a, "SPY", "1Day", "end") == "1 bars, 2016-01-04 to 2016-01-04"
-    assert H.save(a, "SPY", "1Day", "end") == "already there" and len(a.calls) == 1
+    assert save(a, "SPY", "1Day") == "1 bars, 2016-01-04 to 2016-01-04"
+    assert save(a, "SPY", "1Day") == "already there" and len(a.calls) == 1
+
+
+def test_it_waits_when_there_were_too_many_requests(slept):
+    good = {"bars": [bar("2016-01-04T05:00:00Z", 1)]}
+    a = Alpaca([AlpacaHTTPError("too many requests", 429), good])
+    assert save(a, "SPY", "1Day").startswith("1 bars") and 30 in slept
+    a = Alpaca([AlpacaHTTPError("too many requests", 429)] * 6)
+    assert save(a, "QQQ", "1Day") == "FAILED: too many requests" and not a.answers
+
+
+def test_requests_are_spaced_out(slept, monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(H.time, "monotonic", lambda: clock[0])
+    queue = H.Queue()
+    for _ in range(3):
+        queue.wait()
+    clock[0] = 200.0
+    queue.wait()
+    assert slept == pytest.approx([0, H.PAUSE, 2 * H.PAUSE, 0])
+    assert 60 / H.PAUSE < 200
 
 
 def test_one_bad_symbol_does_not_stop_the_rest(monkeypatch, capsys):
@@ -66,7 +94,7 @@ def test_one_bad_symbol_does_not_stop_the_rest(monkeypatch, capsys):
     monkeypatch.setattr(H, "load_env", lambda: None)
     monkeypatch.setattr(H, "MIN_FREE_GB", 0)
     monkeypatch.setattr(sys, "argv", ["x", "--symbols", "bad,old,spy", "--timeframes", "1Day"])
-    assert H.main() == 0
+    assert H.main() == 1  # worth running again
     assert "Without prices: BAD 1Day, OLD 1Day" in capsys.readouterr().out
     assert (H.OUT / "1Day" / "SPY.csv.gz").exists()
 
