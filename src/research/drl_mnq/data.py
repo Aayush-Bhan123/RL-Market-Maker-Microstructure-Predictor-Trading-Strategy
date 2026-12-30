@@ -20,7 +20,6 @@ from typing import List, Optional
 
 import numpy as np
 import pandas as pd
-import pyarrow.parquet as pq
 
 REPO = Path(__file__).resolve().parents[3]
 BARS_DIR = REPO / "data" / "futures_bars"
@@ -90,6 +89,8 @@ class DayData:
 
 def _read_bars(path: Path, cols: List[str]) -> pd.DataFrame:
     """The columns asked for, plus volume (missing when the file has none)."""
+    import pyarrow.parquet as pq  # here, not at the top: the server tests this code without pyarrow
+
     have = pq.read_schema(path).names
     df = pd.read_parquet(path, columns=cols + (["volume"] if "volume" in have else []))
     return df if "volume" in df else df.assign(volume=np.nan)

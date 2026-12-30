@@ -1,10 +1,12 @@
 """Running the bot on a server: the timers, the updater and the alerts to your phone."""
 
+import ast
 import os
 import pty
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -41,6 +43,60 @@ def test_every_timer_has_its_service_and_the_update_comes_before_the_session():
     when = {n: re.search(r"^OnCalendar=(.+)$", t, re.M)[1] for n, t in timers.items()}
     assert all(w.endswith(" America/New_York") for w in when.values())
     assert when["trading-bot-update"] < when["trading-bot"] < "Mon..Fri 09:00"
+
+
+# ---------------------------------------------------------------- the update's own tests
+# The packages in deploy/server/requirements.txt, by the names they are imported under.
+ON_THE_SERVER = {
+    "gymnasium", "matplotlib", "numpy", "pandas", "pytest", "reportlab", "scipy", "sklearn",
+    "stable_baselines3", "statsmodels", "torch", "xgboost",
+}  # fmt: skip
+
+
+def imports_at_the_top(path):
+    """Dotted names a file imports as soon as it is loaded, up to any pytest.importorskip"""
+    for node in ast.parse(path.read_text()).body:
+        if "importorskip(" in ast.unparse(node):
+            return
+        if isinstance(node, ast.Import):
+            yield from (alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            package = list(path.relative_to(REPO).parts[: -node.level]) if node.level else []
+            base = ".".join(package + ([node.module] if node.module else []))
+            yield from (f"{base}.{alias.name}" for alias in node.names)
+
+
+def our_files(name, near):
+    """The repo's files that importing `name` runs; none if it is not one of ours"""
+    parts = name.split(".")
+    found = []
+    for end in range(1, len(parts) + 1):
+        module = REPO.joinpath(*parts[:end])
+        found += [f for f in (module.with_suffix(".py"), module / "__init__.py") if f.is_file()]
+    if found or (REPO / parts[0]).is_dir():
+        return found
+    siblings = [near.parent / f"{parts[0]}.py", *REPO.glob(f"scripts/**/{parts[0]}.py")]
+    return [f for f in siblings if f.is_file()][:1]
+
+
+@pytest.mark.skipif(sys.version_info < (3, 10), reason="needs sys.stdlib_module_names")
+def test_the_server_can_load_every_test():
+    """The 7:15 update keeps new code only if these tests run there. On Dec 30, 2026 a research
+    file imported pyarrow, which the server lacks, and that kept a loss-limit fix off the server."""
+    provided = ON_THE_SERVER | sys.stdlib_module_names
+    missing, seen, todo = set(), set(), sorted((REPO / "tests").glob("*.py"))
+    while todo:
+        path = todo.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        for name in imports_at_the_top(path):
+            top = name.split(".")[0]
+            ours = our_files(name, path)
+            todo += ours
+            if not ours and top not in provided and not (REPO / top).is_dir():
+                missing.add(f"{path.relative_to(REPO)} imports {top}")
+    assert not missing
 
 
 # ---------------------------------------------------------------- bot keys
