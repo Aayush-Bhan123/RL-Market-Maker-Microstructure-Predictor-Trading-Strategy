@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Databento downloads -> the Micro Nasdaq files the futures tests read.
+"""Databento downloads -> the price files the futures tests read.
 
 Order from databento.com: dataset GLBX.MDP3, symbol MNQ.FUT, encoding DBN. Then:
 
@@ -8,7 +8,8 @@ Order from databento.com: dataset GLBX.MDP3, symbol MNQ.FUT, encoding DBN. Then:
     python scripts/research/futures_from_databento.py quotes ~/Downloads/glbx-mdp3-*.bbo-1s.dbn.zst
 
   bars     MNQ_1min.parquet, one-minute prices, and MNQ_contracts.csv, the contract held each day:
-           the one that traded most the day before, never going back to an earlier one.
+           the one that traded most the day before, never going back to an earlier one. --root NQ
+           does the same for another quarterly index future.
   quotes   MNQ_quotes_1s.parquet: the bid, the ask and the last trade at the end of every second
            from 09:30 to 16:00, for that day's contract. Run "bars" first.
 
@@ -34,7 +35,7 @@ from src.research.drl_mnq.ledger import SPLITS  # noqa: E402
 
 BARS_DIR = REPO / "data" / "futures_bars"
 LAST_DAY = SPLITS["gate"][1]
-FIRST_DAY = "2019-05-06"  # the contract's first day
+FIRST_DAY = {"MNQ": "2019-05-06"}  # its first day of trading
 MONTH = {"H": 3, "M": 6, "U": 9, "Z": 12}
 RTH_START = 9 * 3600 + 30 * 60  # seconds after midnight, New York
 RTH_SECONDS = 23_400
@@ -43,7 +44,7 @@ UNDEFINED = np.iinfo(np.int64).max
 
 def expiry(symbol: str, day: pd.Timestamp) -> int:
     """MNQH7 -> 202703. The last digit repeats every ten years: take the first not yet past."""
-    m = re.fullmatch(r"MNQ([HMUZ])(\d)", symbol)
+    m = re.fullmatch(r"[A-Z]+([HMUZ])(\d)", symbol)
     month, digit = MONTH[m.group(1)], int(m.group(2))
     year = day.year - 1
     while year % 10 != digit or (year, month) < (day.year, day.month):
@@ -69,12 +70,18 @@ def held_contracts(volume: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["session_day", "symbol"])
 
 
-def build_bars(raw: pd.DataFrame) -> tuple:
+def outrights(raw: pd.DataFrame, root: str) -> pd.DataFrame:
+    """The rows of single contracts of this future: no spreads, no other futures."""
+    return raw[raw.symbol.str.fullmatch(root + r"[HMUZ]\d", na=False)]
+
+
+def build_bars(raw: pd.DataFrame, root: str = "MNQ") -> tuple:
     """Bars indexed by UTC time, every contract -> (bars in the repo's layout, contract per day)."""
-    d = raw[raw.symbol.str.fullmatch(r"MNQ[HMUZ]\d")]
+    d = outrights(raw, root)
     d = d.assign(bar_et=d.index.tz_convert("America/New_York").tz_localize(None))
     d["session_day"] = (d.bar_et + pd.Timedelta(hours=6)).dt.normalize()  # opens at 18:00
-    d = d[(d.session_day >= FIRST_DAY) & (d.session_day <= LAST_DAY)].reset_index(drop=True)
+    d = d[(d.session_day >= FIRST_DAY.get(root, "2000")) & (d.session_day <= LAST_DAY)]
+    d = d.reset_index(drop=True)
     held = held_contracts(d.groupby(["session_day", "symbol"]).volume.sum().reset_index())
     d = d.merge(held, on=["session_day", "symbol"]).sort_values("bar_et")
     since_open = d.bar_et - (d.session_day - pd.Timedelta(hours=6))
@@ -114,17 +121,22 @@ def main() -> int:
     )
     ap.add_argument("what", choices=["bars", "quotes"])
     ap.add_argument("files", nargs="+", type=Path)
+    ap.add_argument("--root", default="MNQ", help="which future: MNQ (default), NQ, ES, YM, RTY")
     a = ap.parse_args()
 
     import databento as db  # only this script needs it
 
     BARS_DIR.mkdir(parents=True, exist_ok=True)
-    contracts = BARS_DIR / "MNQ_contracts.csv"
+    contracts = BARS_DIR / f"{a.root}_contracts.csv"
     if a.what == "bars":
-        raw = pd.concat([db.DBNStore.from_file(p).to_df() for p in a.files])
-        bars, held = build_bars(raw)
+        parts = [
+            outrights(chunk, a.root)
+            for p in a.files
+            for chunk in db.DBNStore.from_file(p).to_df(count=2_000_000)
+        ]
+        out, held = build_bars(pd.concat(parts), a.root)
         held.to_csv(contracts, index=False)
-        out, path = bars, BARS_DIR / "MNQ_1min.parquet"
+        path = BARS_DIR / f"{a.root}_1min.parquet"
     else:
         held = pd.read_csv(contracts, dtype=str).set_index("session_day")["symbol"]
         parts = []
@@ -139,7 +151,7 @@ def main() -> int:
             for rec in store.to_ndarray(count=2_000_000):
                 parts.append(tidy_quotes(rec, contract))
         out = pd.concat(parts, ignore_index=True).sort_values(["session_day", "sec"])
-        path = BARS_DIR / "MNQ_quotes_1s.parquet"
+        path = BARS_DIR / f"{a.root}_quotes_1s.parquet"
     out.to_parquet(path, index=False)
     days = out.session_day
     print(f"{path.name}: {len(out):,} rows, {days.nunique()} days, {days.min()} to {days.max()}")
