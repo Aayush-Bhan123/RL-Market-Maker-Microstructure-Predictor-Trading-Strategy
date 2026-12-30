@@ -43,7 +43,7 @@ models/*.pt
 models/*.h5
 data/*.csv
 data/*.parquet
-data/futures_bars/*.parquet
+data/futures_bars/
 *.db
 *.sqlite
 
