@@ -26,7 +26,16 @@ This loop places no orders. It combines three sources:
 - **`extra_features: data.ORB_FEATURES`**: six inputs from the opening-range breakout state (range formed, width, distance to the range high and low, first-break side, the ORB's live position). They match the backtest's trades exactly on 2022-2024. The base 56 inputs are unchanged.
 - **`orb_at_close` benchmark**: the ORB's own position filled at bar closes, like the policy. It scores +0.65 on evolve, against +0.88 with stop orders at the range edge.
 
-## Assignment 5 in full (built 2026-12-29, not yet run on MNQ)
+## Assignment 5 in full (round 7, run 2026-12-30)
+
+| Attempt | Sharpe, Jul 2020 to Dec 2024 | Parent rerun on the same machine |
+|---|---|---|
+| A0025, Deng et al.'s full network | -0.69; collapsed in all five seeds | A0020, small network: -0.76 |
+| A0023, champion at 25 contracts, charged for impact | +0.54 | A0016 at one contract: +0.91 |
+| A0024, the full Q2 design at 25 contracts | -1.12; loses before costs too | A0023: +0.54 |
+
+None replaces the champion. Rounding differences between machines and thread counts moved the
+champion's own score between +0.51 and +0.91, so differences under about 0.4 mean little.
 
 All of it is off by default, and settings without it give the same results as before.
 
@@ -41,7 +50,7 @@ Above one contract the **evaluator** charges impact too, with fixed constants th
 change. They restate the stock estimates of Almgren et al. (2005) and are not calibrated to MNQ, so
 treat results at size as a rough guide. One contract is scored exactly as before.
 
-`reports/drl_mnq/proposals/round7.json` holds the three attempts to run, with their predictions.
+`reports/drl_mnq/proposals/round7.json` holds the three attempts with the predictions made before the run.
 
 ## Splits
 
@@ -71,7 +80,7 @@ treat results at size as a rough guide. One contract is scored exactly as before
 
 ## Status (2026-12-17)
 
-- **Evolve:** 24 trials. The champion is A0016 (linear, ORB features, five seeds), Sharpe +0.58. The ORB on the same days scores +0.88.
+- **Evolve:** 27 trials (three added on 2026-12-30). The champion is A0016 (linear, ORB features, five seeds), Sharpe +0.58. The ORB on the same days scores +0.88.
 - **Gate:** opened once for A0016, at the user's request, after the last round. On 382 sessions it scored Sharpe +0.88 (+$10,244), against +0.34 for the ORB, with a pessimistic Sharpe of +0.79.
   - It fails the paper-trading bar: DSR 0.87 < 0.95.
   - 2025 was +1.79 and 2026 to July was -0.60.

@@ -1,6 +1,6 @@
 # DRL-MNQ research memory (evolve split only)
 
-Champion: A0016.  Evolve trials so far: 24.
+Champion: A0016.  Evolve trials so far: 27.
 
 Evaluator change (2026-12-14, v2): Round 1 compared A0003 (250 training days, scored from 2020-06-23) with attempts scored from 2019-08-29, which include the COVID crash. Every attempt is now scored from 2020-07-01 on the same days; train_days is capped at 250. Found after seeing round-1 results; the fix is about comparability, not about any attempt's number.
 
@@ -10,6 +10,8 @@ Evaluator change (2026-12-14, v2): Round 1 compared A0003 (250 training days, sc
 - N3: Calibration, fixed rule, not a trial: the ORB's own position filled at bar closes (the policy's execution model) scores Sharpe +0.65 ($+6,321) on 2020-07..2024 at 1 tick, +0.53 at 2 ticks; with stop-order fills at the range edge it scores +0.88. Copying the ORB therefore lands near +0.65 here. New inputs (data.ORB_FEATURES) match the backtest's trades on all 745 days of 2022-2024; base inputs unchanged (hash 504ddf3f8d562721).
 - N4: Reproducibility check (2026-12-17): re-running A0003 after the ensemble and ORB-feature changes gave positions up to 0.016 away from the saved run, because the base inputs became a strided view of a wider array (same values, different floating-point summation order). subset_features now always returns contiguous arrays; A0003 then reproduces exactly (max diff 0). Rounds 1-4 all ran on contiguous inputs, so their results stand. Not a trial.
 - N5: Gate opened 2026-12-17 at the user's explicit request (reply 'yes all do this' to 'whether to run any gate'), for the current champion only. The proposer sees the result, so any later round must treat this gate period as used; a fresh holdout would be needed to test a new champion.
+- N6: Round 7 (A0023-A0025) ran on another machine (Linux, one thread per seed) without the IBKR bars, so the data hash differs; evolve prices are the same (the ORB benchmarks match to the dollar). Rounding alone moves results: A0016 with identical settings scored +0.58 originally, +0.51 here with four threads and +0.91 with one, although the code gives bit-identical positions to the December version on the same machine. Compare round 7 with the parents rerun here: A0016 +0.91, A0020 -0.76. Differences under about 0.4 are within this noise. Reruns of a recorded config, not trials.
+- N7: A0025 (Deng et al.'s full network) collapsed in all five seeds: effective rank 1.1-1.5 of 20, so it ignores its inputs and holds one side all day on 66% of days. A0024 (Assignment 5 Q2 in full) lost money before costs, so it lost the signal, not just the impact bill; it changed six settings at once, so the cause is not isolated. No selection was run: the champion stays A0016.
 
 ## RC1: Baseline: does a Moody-Saffell / Deng direct-RL policy (linear, recurrent, Sharpe objective, 45 one-minute lags plus momentum) have any edge on MNQ regular hours after commission and 1 tick of slippage?
 Evidence: Deng et al. 2016 report gains on IF/silver/sugar futures with thin out-of-sample evidence (Assignment 5 review); the ORB on this contract earned Sharpe 0.73 to Jul 2026 and is now decaying
@@ -230,6 +232,34 @@ Evidence: A0002 sat in the market 99.8% of minutes; the fuzzy network A0006 was 
 ## RC10: Untested network: the full network of Deng et al. was never tried. A0006 used two layers of 32 on 60 days, without pre-training, task-aware training or a validation pick.
 Evidence: A0006 -2.44 (one seed); A0020, a two-layer network on the champion's setup, -0.91 over five seeds
 
+### A0025  parent A0020  [observed, improved]
+- edit: `{"activation": "sigmoid", "arch": "fuzzy", "hidden": [128, 128, 128, 20], "pretrain": true, "restarts": 5, "task_aware": 1.0, "val_days": 50}`
+- rationale: The full network of Deng et al.: k-means fuzzy layer, four sigmoid layers started as autoencoders, task-aware training, and the best of five restarts on a validation block. A0020 is the same setup with a small network.
+- predicted: Sharpe -0.6; Pre-training and the validation pick help a little, but every neural variant so far overfit and overtraded; still below the linear champion.
+- observed: Sharpe -0.693 (CI [-1.52, 0.14]), net $-12,728, DSR 0.0 over 27 trials, shuffle p 0.9365, 1.32 contracts/day, max DD $-17,782
+- each seed alone: [-0.278, -0.367, -0.698, -0.485, -0.528]
+- encoder collapse check: {'collapsed_refit_share_by_seed': [1.0, 1.0, 1.0, 1.0, 1.0], 'collapsed_seeds': 5, 'median_erank_by_seed': [1.15, 1.46, 1.08, 1.3, 1.24]}
+- by year: 2020 +0.10, 2021 +1.04, 2022 -0.96, 2023 -2.35, 2024 -1.38
+- provenance: code 251cbc7f8d05, data f9a00c1d76e8, git cd73eed, proposer claude, trial 25
+
 ## RC11: Size: every attempt trades one contract, so nothing shows whether the policy survives temporary impact or learns to trade more slowly when liquidity is thin (Assignment 5, Q2).
 Evidence: The evaluator charged only commission and slippage; A0016 grosses $3.67 per contract traded
+
+### A0023  parent A0016  [observed, neutral]
+- edit: `{"contracts": 25}`
+- rationale: Control: the champion at 25 contracts, trained without knowing about impact but charged for it.
+- predicted: Sharpe 0.0; At about 3,000 contracts a minute the formula charges roughly $2.50 a contract, which eats most of the $3.67 gross per contract.
+- observed: Sharpe 0.541 (CI [-0.29, 1.34]), net $247,361, DSR 0.0 over 25 trials, shuffle p 0.0045, 106.62 contracts/day, max DD $-121,933
+- each seed alone: [0.33, 0.276, 0.294, 0.379, -0.008]
+- by year: 2020 +1.83, 2021 +1.06, 2022 +0.73, 2023 +0.14, 2024 -0.28
+- provenance: code 251cbc7f8d05, data f9a00c1d76e8, git cd73eed, proposer claude, trial 23
+
+### A0024  parent A0016  [observed, regressed]
+- edit: `{"cell": "aimspeed", "contracts": 25, "impact_eta0": 2.8, "impact_range": 0.5, "liquidity": true, "max_participation": 0.02, "speed_feedback": true}`
+- rationale: Assignment 5, Q2 in full: impact in the reward, random impact scenarios, liquidity inputs, aim and speed heads and a participation cap, at the same 25 contracts.
+- predicted: Sharpe 0.2; Beats the control by trading less and more slowly; below the one-contract champion because the aim and speed heads hurt it in A0010.
+- observed: Sharpe -1.118 (CI [-1.88, -0.3]), net $-344,337, DSR 0.0 over 26 trials, shuffle p 0.7296, 110.98 contracts/day, max DD $-398,120
+- each seed alone: [-1.78, -0.612, -1.789, -0.963, -0.987]
+- by year: 2020 +1.20, 2021 -1.14, 2022 -1.46, 2023 -1.69, 2024 -1.45
+- provenance: code 251cbc7f8d05, data f9a00c1d76e8, git cd73eed, proposer claude, trial 24
 

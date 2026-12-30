@@ -52,7 +52,8 @@ Some things it has caught:
 - **The fill rule decides a market-making backtest.** On the same 24 days, the same quotes score
   +2.22 if a touch counts as a fill and −0.86 if the price has to trade through them.
 - **One random seed proves little.** Two identical futures set-ups with different seeds scored 0.66
-  apart, more than most changes were worth. Later attempts average five seeds.
+  apart, more than most changes were worth. Later attempts average five seeds,
+  and even then rounding differences between machines moved the best policy from +0.51 to +0.91.
 - **The pairs rule gets in its own way.** Its cointegration test and its entry signal agreed on
   only 28 days in 2.7 years.
 - **Predictions run hot.** Results came in below the prediction in 77% of the futures attempts.
