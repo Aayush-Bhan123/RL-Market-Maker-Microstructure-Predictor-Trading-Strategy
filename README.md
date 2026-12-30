@@ -24,6 +24,12 @@ The futures policy takes the state of a simple opening-range breakout as an inpu
 rule on the same days (+0.34). But its profit came from 2025 (Sharpe +1.79). The first seven
 months of 2026 lost money (−0.60).
 
+It was then retrained eight times with the same settings on Databento's minute bars, which are
+complete on 18 more days than the first file. The held-out period came out the same: +0.85 on average
+(+0.48 to +1.37). The search period, 2020 to 2024, averaged +0.28 against +0.58 on record, so part of
+that score was probably luck ([all eight runs](reports/drl_mnq/databento_rerun.csv)). At real
+one-second quotes its trades cost 1.0 to 1.3 ticks a side, close to the 1 assumed.
+
 The deflated Sharpe ratio is the probability that the true Sharpe ratio beats what luck alone would
 produce after that many tries.
 
@@ -64,7 +70,8 @@ python scripts/research/alpaca_loop.py mm status          # market making; also:
 ```
 
 The equity loops run on the price data in `data/`. The futures loop also needs MNQ minute bars,
-which are not included.
+which are not included: `scripts/research/futures_from_databento.py` makes them from a Databento
+download.
 
 ## Paper account
 

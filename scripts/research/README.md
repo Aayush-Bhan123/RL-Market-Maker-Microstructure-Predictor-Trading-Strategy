@@ -29,17 +29,19 @@ price signals add nothing. Impact is a formula, not real fills. The code is in
 
 ## Opening-range breakout on futures
 
-These need minute bars built from CME trade files, which are not included. Run them in this order:
+These need minute bars, which are not included. `futures_from_databento.py` makes them from a
+[Databento](https://databento.com) download, and `futures_build_bars.py` from CME trade files. Then
+run these in order:
 
 | Script | Question |
 |---|---|
-| `futures_build_bars.py` | Turns the trade files into minute bars |
 | `futures_orb_vwap_backtest.py` | Does the breakout, or a cross of the average price, make money after costs? |
 | `futures_orb_parameter_sweep.py` | Does it depend on the exact settings? |
 | `futures_orb_fillcheck.py` | How much worse are the fills when the price jumps the entry? |
 | `futures_orb_regime.py` | Can volatility tell the good days from the bad ones in advance? |
 | `futures_orb_risk.py` | How deep and how long are the losing stretches? |
 | `futures_make_report.py` | Puts the findings in a PDF |
+| `futures_orb_real_fills.py` | What does it pay at real bid and ask prices? About 9 ticks a side for a program that checks the price once a second, which is more than the rule earns. Stop orders waiting at the exchange are not tested yet ([results](../../reports/futures_orb_real_fills/README.md)). |
 
 `orb_vwap_backtest.py` was the first test of the idea, on SPY and QQQ.
 
