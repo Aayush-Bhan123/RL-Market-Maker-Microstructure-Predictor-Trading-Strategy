@@ -64,8 +64,10 @@ def load(symbol: str):
 def inputs(z, vol, usual, sigma, T):
     """(days, minutes, F), all known when the minute starts."""
     s = sigma[:, None]
+
     def c(a):
         return np.concatenate([np.zeros((len(a), 1)), np.cumsum(a, axis=1)], axis=1)
+
     m = np.arange(MINUTES)
 
     def last(a, w):  # sum over the w minutes before each minute

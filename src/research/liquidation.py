@@ -136,8 +136,10 @@ def make_orders(
     theta = urgency / T
     v = usual / usual.sum(axis=1, keepdims=True)
     left = np.cumsum(v[:, ::-1], axis=1)[:, ::-1]
+
     def f(a):
         return torch.as_tensor(np.ascontiguousarray(a), dtype=torch.float32)
+
     return Orders(
         z=f(z), h=f(h), eta=f(eta), eta_usual=f(eta_usual), sigma=f(sigma), pace=f(M[:, None] / usual),
         lam=f(lambda_from_theta(theta, sigma, q)), a_ref=f(ac_fractions(T, theta)), a_vwap=f(v / left),
