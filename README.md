@@ -30,6 +30,10 @@ complete on 18 more days than the first file. The held-out period came out the s
 that score was probably luck ([all eight runs](reports/drl_mnq/databento_rerun.csv)). At real
 one-second quotes its trades cost 1.0 to 1.3 ticks a side, close to the 1 assumed.
 
+On 2011 to March 2017, years nothing here had used, the same settings made money in all eight runs:
+Sharpe +0.36 (−0.30 to +1.10), encouraging but not proof. The breakout rule itself failed there
+([both tests](reports/futures_older_years/README.md)).
+
 The deflated Sharpe ratio is the probability that the true Sharpe ratio beats what luck alone would
 produce after that many tries.
 
@@ -111,7 +115,8 @@ script stops if the account is not a paper one (`run_alpaca_paper_pairs.py` has 
 A factor model and a news score publish signals only. Scalping and order flow are off.
 
 **Futures.** `scripts/run_orb_live_paper.py` paper-trades the opening-range breakout on Micro
-Nasdaq futures through Interactive Brokers.
+Nasdaq futures through Interactive Brokers. The rule did not work before 2017, so treat it as an
+exercise.
 
 The schedule, the settings and how to install it: [docs/TRADING_BOT.md](docs/TRADING_BOT.md).
 
