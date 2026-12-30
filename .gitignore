@@ -100,3 +100,6 @@ reports/alpaca/cache/
 # Agent phase 1 output (generated daily)
 reports/agent/
 data/agent_runs/
+
+# Prices from Alpaca, for research on the server
+data/alpaca_history/

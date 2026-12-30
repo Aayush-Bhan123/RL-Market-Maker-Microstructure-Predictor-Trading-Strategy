@@ -47,6 +47,11 @@ run these in order:
 
 `orb_vwap_backtest.py` was the first test of the idea, on SPY and QQQ.
 
+## Stock prices
+
+`alpaca_history.py` downloads daily and 5-minute prices since 2016 for the 138 stocks and ETFs the bot
+looks at. They are free with the bot's own Alpaca keys. Run it after the close.
+
 ## Pairs
 
 | Script | Question |
