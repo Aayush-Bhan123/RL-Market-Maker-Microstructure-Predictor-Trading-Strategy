@@ -27,6 +27,12 @@ schedule, on 30-minute orders in 11 US stocks and ETFs. The learned schedule bea
 price signals add nothing. Impact is a formula, not real fills. The code is in
 `src/research/liquidation.py`; the table is in `reports/liquidation_test.csv`.
 
+## The trading desk's rules
+
+`desk_rules.py` tests five buy rules (breakout, pullback, mean reversion, liquidity sweep and long term) on
+ten years of daily prices. A rule trades on the paper account only if it passes. The marks are set; the
+result is still to come.
+
 ## Opening-range breakout on futures
 
 These need minute bars, which are not included. `futures_from_databento.py` makes them from a
@@ -55,8 +61,8 @@ Three tests asked whether the futures policy should trade on the paper account. 
 - `futures_ai_other_markets.py`: does it work on the S&P 500, the Dow and the Russell 2000, which it had
   never seen, if a run stops after three years? No: it loses money on all three
   ([results](../../reports/futures_ai_other_markets/README.md)).
-- `futures_ai_on_qqq.py`: does it make the same choices on QQQ, which the Alpaca account can trade? The
-  marks are set. Its result no longer decides anything.
+- `futures_ai_on_qqq.py`: can it trade QQQ, which the Alpaca account has? No: begun in April 2017, it loses
+  4.2% a year there ([results](../../reports/futures_ai_qqq/README.md)).
 
 ## Stock prices
 
