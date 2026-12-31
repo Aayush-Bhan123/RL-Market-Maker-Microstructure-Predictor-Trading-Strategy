@@ -5,8 +5,8 @@ Daily bars and 5-minute bars of the regular session since January 2016, with spl
 taken out. One file per symbol goes to data/alpaca_history/, which is git-ignored. It only reads
 prices, with the paper keys in .env. It needs about 25,000 requests, some 180 a symbol, because an
 answer covers 10,000 minutes. Alpaca allows 200 a minute and this uses most of them, so run it after
-the close. All of it takes two to three hours and 0.4 gigabytes. A symbol that already has its file is
-skipped, so a stopped run goes on where it was.
+the close. All of it takes about an hour and a half and 0.4 gigabytes. A symbol that already has its
+file is skipped, so a stopped run goes on where it was.
 
     python scripts/research/alpaca_history.py
     python scripts/research/alpaca_history.py --symbols SPY,QQQ --timeframes 1Day
