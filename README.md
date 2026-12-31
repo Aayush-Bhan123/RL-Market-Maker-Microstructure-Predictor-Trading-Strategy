@@ -114,6 +114,11 @@ script stops if the account is not a paper one (`run_alpaca_paper_pairs.py` has 
 **Other strategies.** Sector rotation, a volatility trade on VXX and an overnight gap fade are on.
 A factor model and a news score publish signals only. Scalping and order flow are off.
 
+**Do they work?** Not so far. Replayed on prices since 2016, the pairs, the gap fade and the sector
+rotation lose money, and make nothing even before costs. The VXX trade came up on 26 days, too few
+to tell ([the test](reports/bot_ten_years/README.md)). Trend following on 16 funds, a candidate to
+replace them, lost as well ([that test](reports/trend_funds/README.md)).
+
 **Futures.** `scripts/run_orb_live_paper.py` paper-trades the opening-range breakout on Micro
 Nasdaq futures through Interactive Brokers. The rule did not work before 2017, so treat it as an
 exercise.

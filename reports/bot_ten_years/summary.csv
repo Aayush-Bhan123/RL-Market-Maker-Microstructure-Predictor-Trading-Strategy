@@ -1,0 +1,9 @@
+rule,first_day,trades,won_pct,gross_bps,net_bps,net_usd,t,verdict
+"gap fade, as it runs",2016-01-05,6557,47.80,-0.27,-10.27,-1346.78,-2.68,SWITCH OFF
+"gap fade, as meant",2016-01-05,5442,49.10,-9.31,-19.31,-2101.32,-2.78,SWITCH OFF
+"sector rotation, as it runs",2016-02-02,1964,48.27,-0.37,-4.37,-257.19,-2.31,SWITCH OFF
+"sector rotation, as meant",2016-02-02,1960,49.18,-4.61,-6.44,-378.70,-1.08,SWITCH OFF
+"VXX short, as it runs",2018-02-15,26,50.00,165.46,155.46,121.26,0.85,NOT PROVEN
+"VXX short, as meant",2018-02-15,12,41.67,288.33,278.33,100.20,0.40,NOT PROVEN
+"pairs, as it runs",2017-01-03,836,42.70,-3.55,-7.55,-325.25,-1.84,SWITCH OFF
+"pairs, as meant",2017-01-03,4709,29.37,-0.59,-4.59,-1317.03,-7.28,SWITCH OFF

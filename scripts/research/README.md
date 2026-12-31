@@ -53,11 +53,12 @@ run these in order:
 looks at. They are free with the bot's own Alpaca keys. It takes about an hour and a half; run it after
 the close.
 
-`bot_ten_years.py` replays the four strategies the bot trades on those prices: pairs, gap fade, sector
-rotation and the VXX short. Its rules and marks are fixed; there are no results yet.
+`bot_ten_years.py` replays the four strategies the bot trades on those prices. The pairs, the gap fade
+and the sector rotation lose money, and the VXX short came up on only 26 days
+([results](../../reports/bot_ten_years/README.md)).
 
 `trend.py` tests trend following on 16 funds with the daily prices: buy what has gone up, sell what has
-gone down. Its rules and marks are fixed as well, without a result yet.
+gone down. It loses 2.5% a year against cash ([results](../../reports/trend_funds/README.md)).
 
 ## Pairs
 

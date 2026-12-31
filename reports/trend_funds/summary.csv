@@ -1,0 +1,5 @@
+rule,pct_a_year,volatility,sharpe,t,worst_fall_pct
+trend,-2.50,9.50,-0.26,-0.84,-34.24
+"trend, buying only",1.01,7.52,0.13,0.43,-21.72
+always held,1.66,6.61,0.25,0.72,-20.18
+SPY,13.27,17.98,0.74,2.36,-33.97
