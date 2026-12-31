@@ -1,0 +1,19 @@
+[Unit]
+Description=The trading desk: ideas after the close, and your answers to them
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=bot
+WorkingDirectory=/home/bot/trading-bot
+ExecStart=/home/bot/trading-bot/.venv/bin/python scripts/live/desk.py run
+Restart=always
+RestartSec=60
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

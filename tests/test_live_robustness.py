@@ -478,6 +478,27 @@ def test_without_pairs_the_ones_left_over_are_closed_at_1550(ms, monkeypatch):
     assert sent == [("EMR", "sell", 1), ("MMM", "buy", 1)]
 
 
+def test_the_trading_desks_trades_stay_open_overnight_but_not_over_the_loss_limit(ms, monkeypatch):
+    clock = [datetime(2026, 12, 30, 15, 51, tzinfo=ms.ET)]
+    monkeypatch.setattr(ms, "now_et", lambda: clock[0])
+    monkeypatch.setattr(ms.desk_book, "symbols", lambda: {"XYZ"})
+    monkeypatch.setattr(ms.halt_flag, "set_halt", lambda *a, **k: None)
+    client, sent = FakeSessionClient(), []
+    client.get_positions = lambda: [
+        {"symbol": s, "qty": "3", "unrealized_pl": "0", "market_value": "100"}
+        for s in ("EMR", "XYZ")
+    ]
+    client.submit_order = lambda symbol, side, qty: sent.append((symbol, side, qty))
+    risk = ms.OvernightRiskConfig(vol_spike_flatten=False)
+    session = ms.MultiPairSession(client, pairs=[], use_regime=False, overnight_risk=risk)
+    session._start_equity = 4153.76
+    session._poll_cycle(1)
+    assert sent == [("EMR", "sell", 3)]
+    session._start_equity = 4153.76 + 201  # down $201 on the day
+    session._poll_cycle(2)
+    assert sent[1:] == [("EMR", "sell", 3), ("XYZ", "sell", 3)]
+
+
 # ---------------------------------------------------------------- the daily loss limit closes everything
 class BookClient(FakeSessionClient):
     """An account that holds `held`; market orders fill at once, except the first one on a

@@ -29,7 +29,9 @@ def test_every_service_runs_a_file_that_exists_as_the_bot_user(unit):
     text = unit.read_text()
     assert "\nUser=bot\n" in text
     assert "\nWorkingDirectory=/home/bot/trading-bot\n" in text
-    script = re.search(r"^ExecStart=/bin/bash (\S+)$", text, re.M)
+    script = re.search(
+        r"^ExecStart=(?:/bin/bash|\S+/\.venv/bin/python) (\S+\.(?:sh|py))\b", text, re.M
+    )
     if script:
         assert (REPO / script[1]).is_file()
     else:

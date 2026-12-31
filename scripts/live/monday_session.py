@@ -28,7 +28,7 @@ from zoneinfo import ZoneInfo
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
-from src.live import halt_flag
+from src.live import desk_book, halt_flag
 from src.live.alpaca_client import AlpacaRestClient, load_env, paper_client
 from src.live.alpaca_paper import AlpacaPairsPaperBot
 from src.live.guardrails import GuardrailConfig, TradingGuardrails
@@ -591,7 +591,10 @@ class MultiPairSession:
             and not self._sleeve_flattened
             and self._minutes_now() >= self._cutoff(orc.weeknight_sleeve_flatten_after)
         ):
-            closed = self._flatten_non_pair_positions(reason="weeknight-sleeve-flatten")
+            # The trading desk holds its trades for days; you said yes to each of them.
+            closed = self._flatten_non_pair_positions(
+                reason="weeknight-sleeve-flatten", keep=desk_book.symbols()
+            )
             if closed:
                 print(
                     f"  [{t}] SLEEVE FLATTEN: closed {closed} non-pair position(s) "
@@ -680,8 +683,8 @@ class MultiPairSession:
             syms.add(pair[1].upper())
         return syms
 
-    def _flatten_non_pair_positions(self, reason: str):
-        """Close every Alpaca position NOT owned by a monday_session pair.
+    def _flatten_non_pair_positions(self, reason: str, keep: set = frozenset()):
+        """Close every Alpaca position NOT owned by a monday_session pair, except the symbols in `keep`.
 
         Sleeves (scalp, gap-fade, sector-rotation, factor-model, order-flow)
         open positions independently and don't know about the pair overnight
@@ -701,7 +704,7 @@ class MultiPairSession:
         for pos in positions:
             sym = str(pos.get("symbol", "")).upper()
             qty = float(pos.get("qty", 0) or 0)
-            if not sym or qty == 0 or sym in pair_syms:
+            if not sym or qty == 0 or sym in pair_syms or sym in keep:
                 continue
             side_close = "sell" if qty > 0 else "buy"
             try:

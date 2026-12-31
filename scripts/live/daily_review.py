@@ -30,6 +30,7 @@ from zoneinfo import ZoneInfo
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
+from src.live import desk_book  # noqa: E402
 from src.live.notify import notify  # noqa: E402
 
 ET = ZoneInfo("America/New_York")
@@ -207,6 +208,7 @@ def build_digest(day: str, log_dir: Path = None, state_path: Path = None) -> dic
         if e["event"] in ("sleeve_flatten", "overnight_flatten")
     ]
     d["positions_at_close"] = [p["symbol"] for p in positions]
+    d["desk"] = sorted(desk_book.symbols())
 
     d["loss_limit"] = next(
         (f"{e['ts_et'][:5]} {e.get('reason', '')}" for e in events if e["event"] == "kill_switch"),
@@ -248,7 +250,9 @@ def run_checks(d: dict) -> list:
     """[{name, ok (True/False/None = not applicable), detail}] for one day's digest."""
     if d.get("holiday"):
         return []
-    s, pos, results = d["session"], d["positions_at_close"], []
+    s, results = d["session"], []
+    # The trading desk holds its trades for days, and you said yes to each of them.
+    pos = [x for x in d["positions_at_close"] if x not in d.get("desk", [])]
 
     def check(name, ok, detail=""):
         results.append({"name": name, "ok": ok, "detail": detail})
