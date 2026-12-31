@@ -79,10 +79,12 @@ header p{font-size:19px;max-width:62ch;margin-top:10px}
 <style>
 #s-desk{background:var(--oak);margin-top:34px;padding:38px 0 46px}
 #s-desk .top{display:flex;flex-wrap:wrap;gap:16px 40px;justify-content:space-between;align-items:center;margin-bottom:22px}
-.cards{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr))}
+.cards{display:grid;gap:20px;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr))}
 .card{background:var(--paper);border-radius:3px;padding:20px 22px 22px;display:flex;flex-direction:column;gap:12px;box-shadow:0 2px 0 var(--oak2)}
 .card .who{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.card .who b{font:700 32px/1 "Barlow Semi Condensed",sans-serif}
 .card .who span{font-weight:500}.card p{font-size:16.5px}
+@media(min-width:800px){.card:only-child{grid-column:1/-1;display:grid;grid-template-columns:1fr 1.15fr;gap:12px 56px;padding:28px 32px;align-content:start}
+.card:only-child .ends{grid-area:1/2/span 4}.card:only-child .three{grid-area:5/2/span 2}.card:only-child .quote{grid-row:4/span 2}.card:only-child .chart{height:200px}}
 .chart{width:100%;height:112px;display:block}.chart text{font:500 13px Barlow,sans-serif;fill:var(--soft)}
 .three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:14.5px;line-height:1.25}.three b{display:block;font:700 23px/1.1 "Barlow Semi Condensed",sans-serif}
 .quote{border-top:1px solid var(--line);padding-top:12px;font-size:15.5px}
@@ -174,7 +176,7 @@ const send = async (text, button) => {
 const histogram = (o, spend) => {
   const w = 340, h = 88, n = o.bars.length, top = Math.max(...o.bars), step = (o.to - o.from) / n, x = v => (v - o.from) / (o.to - o.from) * w;
   const bars = o.bars.map((c, i) => { const mid = o.from + (i + .5) * step, t = Math.max(1.5, Math.sqrt(c / top) * (h - 6)); return `<rect x="${(i * w / n + .8).toFixed(1)}" y="${(h - t).toFixed(1)}" width="${(w / n - 1.6).toFixed(1)}" height="${t.toFixed(1)}" fill="var(--${mid < 0 ? 'down' : 'up'})"/>`; }).join('');
-  return `<svg class="chart" viewBox="0 0 ${w} 110" role="img" aria-label="10,000 outcomes from ${usd(o.from * spend, 1)} to ${usd(o.to * spend, 1)}">${bars}<path d="M0 ${h}h${w}M${x(0).toFixed(1)} 0v${h + 5}" stroke="var(--soft)" stroke-width="1.200"/><text x="0" y="106">${usd(o.from * spend, 1)}</text><text x="${x(0).toFixed(1)}" y="106" text-anchor="middle">$0</text><text x="${w}" y="106" text-anchor="end">${usd(o.to * spend, 1)}</text></svg>`;
+  return `<svg class="chart" viewBox="0 0 ${w} 110" preserveAspectRatio="xMidYMid meet" role="img" aria-label="10,000 outcomes from ${usd(o.from * spend, 1)} to ${usd(o.to * spend, 1)}">${bars}<path d="M0 ${h}h${w}M${x(0).toFixed(1)} 0v${h + 5}" stroke="var(--soft)" stroke-width="1.200"/><text x="0" y="106">${usd(o.from * spend, 1)}</text><text x="${x(0).toFixed(1)}" y="106" text-anchor="middle">$0</text><text x="${w}" y="106" text-anchor="end">${usd(o.to * spend, 1)}</text></svg>`;
 };
 const card = (i, s) => {
   const o = i.outcomes, spend = (i.shares * i.price || i.money) / 100, r = s.rules[i.rule], n = i.news || {stories: 0};
@@ -187,7 +189,7 @@ const card = (i, s) => {
     : `<button class="btn" data-say="buy ${esc(i.id)}" ${topic ? '' : 'disabled'}>Buy</button><button class="btn no" data-say="skip ${esc(i.id)}" ${topic ? '' : 'disabled'}>Skip</button><span class="soft">Paper money</span>`;
   return `<article class="card"><div class="who"><b>${esc(i.symbol)}</b><span>${esc(i.name || '')}</span></div><p><b>${RULE[i.rule]}.</b> ${esc(r.says)}</p>
   <p>${i.shares ? `Buy ${many(i.shares, 'share')} for about ${usd(i.shares * i.price)}.` : `One share costs ${price(i.price)}, more than the desk may spend.`} ${out}</p>
-  <div><p class="soft" style="font-size:15px">How it could end, 10,000 times</p>${histogram(o, spend)}</div>
+  <div class="ends"><p class="soft" style="font-size:15px">How it could end, 10,000 times</p>${histogram(o, spend)}</div>
   <div class="three num"><div><b>${Math.round(o.wins)}%</b>end with a gain</div><div><b class="down">${usd(o.bad * spend, 1)}</b>a bad one</div><div><b class="up">${usd(o.good * spend, 1)}</b>a good one</div></div>
   <p class="quote soft">${n.stories ? `${many(n.stories, 'news story', 'news stories')}, ${mood}. “${esc(n.headline)}”` : 'No news on it since the day before.'}</p><div class="acts">${acts}</div></article>`;
 };
@@ -202,7 +204,7 @@ const show = s => {
   const open = s.trades.filter(t => t.got === null), done = s.trades.filter(t => t.got !== null), say = (id, t) => { $(id).querySelector('.say').textContent = t; };
   say('scan', s.scanned ? `${s.markets} markets, ${many(s.found, 'idea')}` : 'Waiting for the close');
   say('news', s.found ? `${many(s.news.stories || 0, 'story', 'stories')} read on ${s.found === 1 ? 'it' : 'them'}` : 'Nothing to read up on');
-  say('test', s.found ? `10,000 outcomes for each idea` : 'Five rules, ten years of prices');
+  say('test', s.found ? `10,000 outcomes for ${s.found === 1 ? 'it' : 'each idea'}` : 'Five rules, ten years of prices');
   say('risk', s.halted ? 'Trading is stopped' : `${usd(s.today, 1)} today. It stops at −$${s.limit}`);
   say('trade', open.length ? `${many(open.length, 'open trade')}` : 'No open trades');
   say('you', waiting.length ? `${many(waiting.length, 'trade waits', 'trades wait')} for your yes` : s.found ? 'Nothing to decide' : 'Your desk is clear');
