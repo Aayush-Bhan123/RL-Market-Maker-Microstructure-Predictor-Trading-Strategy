@@ -195,7 +195,7 @@ def test_every_block_hands_over_the_policy_that_traded_it():
     cfg = TR.Config(train_days=10, test_days=8, epochs_first=3, epochs=2, restarts=1)
     X, seen = torch.from_numpy(dd.subset_features()), []
     delta = TR._walk_member(
-        dd, cfg, 0, 20, 40, False, lambda model, days: seen.append((days, model.act(X[days])))
+        dd, cfg, 0, 20, 40, False, lambda model, _, days: seen.append((days, model.act(X[days])))
     )[0]
     assert [(days.start, days.stop) for days, _ in seen] == [(20, 28), (28, 36), (36, 40)]
     np.testing.assert_array_equal(np.concatenate([p for _, p in seen]).astype(float), delta)

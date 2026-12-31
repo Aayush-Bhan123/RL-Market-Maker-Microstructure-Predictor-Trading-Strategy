@@ -192,7 +192,7 @@ def _collapse(model: DirectPolicy, X: torch.Tensor, cfg: Config) -> Optional[Dic
 
 def _walk_member(dd: D.DayData, cfg: Config, member: int, i0: int, i1: int, verbose: bool, each=None):
     """One seed's walk-forward: positions for days i0..i1-1, refit before every block.
-    each(model, slice of days), if given, is called with every block's policy and its days."""
+    each(model, optimizer, slice of days), if given, gets every block's policy and its days."""
     Xall = dd.subset_features(cfg.features, cfg.extra_features)
     Iall = _engram_idx(dd, cfg)
     Qall = _liquidity_inputs(dd, cfg)
@@ -238,7 +238,7 @@ def _walk_member(dd: D.DayData, cfg: Config, member: int, i0: int, i1: int, verb
         Qt = _slice(Qall, te)
         deltas.append(model.act(torch.from_numpy(Xall[te]), It, Qt.get("liq"), Qt.get("cap")).numpy().astype(np.float64))
         if each is not None:
-            each(model, te)
+            each(model, opt, te)
         if verbose and (b % 20 == 0 or b == len(blocks) - 1):
             print(f"  block {b + 1}/{len(blocks)}  trading {dd.days[te.start]}  "
                   f"in-sample {cfg.objective} {score:+.3f}  {time.time() - t0:.0f}s", flush=True)

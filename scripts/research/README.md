@@ -47,8 +47,12 @@ run these in order:
 
 `orb_vwap_backtest.py` was the first test of the idea, on SPY and QQQ.
 
-`futures_ai_on_qqq.py` checks whether the futures policy can trade QQQ on the paper account. Its marks
-were set before any result; no result yet.
+Two tests decide whether the futures policy trades on the paper account. Their marks were set before
+any result; no result yet:
+
+- `futures_ai_starts.py`: does it make money whatever day it began to learn? It keeps the character of
+  its first 250 days for years, and its whole record comes from two starting days.
+- `futures_ai_on_qqq.py`: does it make the same choices on QQQ, which the Alpaca account can trade?
 
 ## Stock prices
 

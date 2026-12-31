@@ -29,14 +29,21 @@ Registered 2026-12-31, before any result on QQQ:
                             will be for the bot.
   after    No tuning. Prices after July 24, 2026 stay sealed.
 
-Amended the same night, still before any result: at first, only the days with nearly every minute
-counted for mark 4. On the one exchange that is one day in four, and the bot has to trade on all.
+Amended twice the same night, still before any result:
+  - At first, only the days with nearly every minute counted for mark 4. On the one exchange that is
+    one day in four, and the bot has to trade on all.
+  - The AI turned out to keep the character of the days it first learned on (futures_ai_starts.py).
+    The futures runs that mark 1 was going to use began in June 2020, and these begin in April 2017.
+    So mark 1 uses eight runs on the futures (NQ) that begin on the same day as these.
+Whether the AI makes money whatever day it began is for futures_ai_starts.py to say. The paper
+account needs both.
 
 Also reported, and deciding nothing: the t of the daily result, trading a minute late, six whole
 shares that follow the average of the eight runs, and holding QQQ.
 
     python scripts/research/alpaca_history.py --symbols QQQ --timeframes 1Min
     python scripts/research/alpaca_history.py --symbols QQQ --timeframes 1Min --feed iex
+    python scripts/research/futures_ai_on_qqq.py futures  # mark 1's runs; needs Databento's prices
     python scripts/research/futures_ai_on_qqq.py run      # hours on the small server; can be resumed
     python scripts/research/futures_ai_on_qqq.py score
 """
@@ -110,13 +117,58 @@ def prepare(feed: str) -> None:
 
 
 def load(feed: str) -> D.DayData:
-    files = {name: CACHE / feed / f"{name}.npy" for name in KEPT}
-    arrays = {name: np.load(path, mmap_mode="c") for name, path in files.items()}
+    return load_arrays(CACHE / feed)
+
+
+def load_arrays(folder: Path) -> D.DayData:
+    """The arrays in KEPT, shared between the workers instead of copied."""
+    arrays = {name: np.load(folder / f"{name}.npy", mmap_mode="c") for name in KEPT}
     names = [f"lag{k}" for k in range(D.N_LAGS)]
     names += ["mom15m", "mom60m", "mom180m", "since_open", "prior1d", "prior3d", "prior10d"]
     names += ["rv_today", "tod", "tod2", "first30", *D.ORB_FEATURES]
     assert arrays["X"].shape[2] == len(names)
     return D.DayData(feature_names=names, source=np.array([]), **arrays)
+
+
+def futures_member(job) -> np.ndarray:
+    """One seed's walk on the futures' own prices, from the same day on."""
+    import torch
+
+    from src.research.drl_mnq import train as TR
+
+    run_, m = job
+    out = CACHE / f"NQ_run{run_}_seed{m}.npy"
+    if not out.exists():
+        torch.set_num_threads(1)
+        dd = load("NQ")
+        cfg = TR.Config.from_dict({**Ledger().attempts()["A0016"]["config"], "seed": run_})
+        first = dd.index_of(START)
+        delta = TR._walk_member(dd, cfg, m, first, len(dd.days), False)[0]
+        np.save(out.with_suffix(".tmp.npy"), delta.astype(np.float32))
+        out.with_suffix(".tmp.npy").rename(out)
+        print(out.name, flush=True)
+    return np.load(out)
+
+
+def futures(workers: int) -> int:
+    """Runs the recipe on NQ and keeps the positions, without prices, for mark 1."""
+    if not (CACHE / "NQ" / "X.npy").exists():
+        columns = ["session_day", "sess_min", "open", "high", "low", "close", "volume"]
+        bars = pd.read_parquet(D.BARS_DIR / "NQ_1min.parquet", columns=columns)
+        bars = bars[bars["session_day"].between("2016-01-01", END)].assign(source="NQ")
+        dd = D.from_bars(bars[bars["sess_min"].between(D.OPEN_SM, D.FLAT_SM)])
+        (CACHE / "NQ").mkdir(parents=True, exist_ok=True)
+        for name in KEPT:
+            np.save(CACHE / "NQ" / f"{name}.npy", getattr(dd, name))
+    jobs = [(r, m) for r in range(RUNS) for m in range(SEEDS)]
+    with ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn")) as pool:
+        seeds = np.stack(list(pool.map(futures_member, jobs))).astype(float)
+    runs = seeds.reshape(RUNS, SEEDS, *seeds.shape[1:]).mean(axis=1)
+    days = load("NQ").days.astype(str)[-seeds.shape[1] :]
+    held = np.stack([E.discrete(x) for x in runs]).astype(np.int8)
+    np.savez_compressed(OUT / "futures_positions.npz", days=days, position=held)
+    print(f"{len(days)} days, {days[0]} to {days[-1]}")
+    return 0
 
 
 def member(job) -> str:
@@ -138,7 +190,7 @@ def member(job) -> str:
         first_trade = pd.read_csv(CACHE / "iex" / "first_trade.csv", index_col=0)["first"]
         inputs = seen.subset_features(cfg.features, cfg.extra_features)
 
-        def on_live_prices(model, block):
+        def on_live_prices(model, _, block):
             for i in range(block.start, block.stop):
                 j = row.get(dd.days[i])
                 if j is not None:
@@ -276,10 +328,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("what", choices=["run", "score"])
+    ap.add_argument("what", choices=["futures", "run", "score"])
     ap.add_argument("--workers", type=int, default=2)
     a = ap.parse_args()
-    return run(a.workers) if a.what == "run" else score()
+    return score() if a.what == "score" else {"run": run, "futures": futures}[a.what](a.workers)
 
 
 if __name__ == "__main__":

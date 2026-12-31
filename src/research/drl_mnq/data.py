@@ -303,6 +303,14 @@ def fill_gaps(raw: pd.DataFrame) -> pd.DataFrame:
     return d.reset_index()
 
 
+def level_days(raw: pd.DataFrame, level: float) -> pd.DataFrame:
+    """Every day multiplied by one number, so that it opens at `level`. No input changes, because
+    they are all relative to the day's own prices; the costs become the same share of every price."""
+    raw = raw.sort_values(["session_day", "sess_min"])
+    k = level / raw.groupby("session_day")["open"].transform("first")
+    return raw.assign(**{c: raw[c] * k for c in ("open", "high", "low", "close")})
+
+
 def from_bars(raw: pd.DataFrame) -> DayData:
     """Minute bars of the regular session -> one row a day, with every input. Needs the columns
     session_day, sess_min, open, high, low, close, volume and source."""
