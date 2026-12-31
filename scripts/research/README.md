@@ -30,8 +30,8 @@ price signals add nothing. Impact is a formula, not real fills. The code is in
 ## The trading desk's rules
 
 `desk_rules.py` tests five buy rules (breakout, pullback, mean reversion, liquidity sweep and long term) on
-ten years of daily prices. A rule trades on the paper account only if it passes. The marks are set; the
-result is still to come.
+ten years of daily prices. None of them beats holding the same stocks by more than luck, so none of them
+trades ([results](../../reports/desk_rules/README.md)).
 
 ## Opening-range breakout on futures
 
