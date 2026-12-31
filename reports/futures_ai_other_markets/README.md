@@ -24,3 +24,7 @@ days. The marks were committed (76f73f1) before any result. Script:
 The Nasdaq's line looks good only because the age limit was picked there, after seeing the result. On
 markets that had no part in picking it, nothing is left. Before costs the AI has a little (0.4 to 1.8
 basis points a day), and trading four to eight times a day costs more than that.
+
+A second version of the training and the scoring, written separately, loses on the Russell as well: 2.32
+basis points a day (t -1.63). Small rounding differences grow over the years of training and move the
+numbers a little, not the verdict.
