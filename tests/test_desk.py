@@ -24,10 +24,13 @@ def sessions(start, end):
 
 
 class Broker:
-    """Fills market orders at once, at `price`, and takes each order name once."""
+    """Fills market orders at once, at `price`, and takes each order name once. `trouble` is raised in
+    place of the next orders of a stock."""
+
+    RETRY_STATUS = (429, 500, 502, 503, 504)
 
     def __init__(self):
-        self.price, self.shares, self.orders = {}, {}, {}
+        self.price, self.shares, self.orders, self.trouble = {}, {}, {}, {}
 
     def get_calendar(self, start, end):
         return sessions(start, end)
@@ -50,11 +53,14 @@ class Broker:
         ]
 
     def submit_order(self, symbol, side, qty, client_order_id=None):
+        if self.trouble.get(symbol):
+            raise self.trouble[symbol].pop(0)
         if client_order_id in self.orders:
             raise AlpacaHTTPError("client_order_id must be unique", 422)
         self.shares[symbol] = self.shares.get(symbol, 0) + (qty if side == "buy" else -qty)
         order = {"id": client_order_id, "status": "filled", "side": side, "qty": qty}
-        self.orders[client_order_id] = {**order, "filled_avg_price": str(self.price[symbol])}
+        order.update(filled_avg_price=str(self.price[symbol]), filled_qty=str(qty))
+        self.orders[client_order_id] = order
         return self.orders[client_order_id]
 
 
@@ -267,6 +273,15 @@ def test_too_late_and_after_the_loss_limit(story):
     assert s.phone.alerts[-1][1] == "This idea was for an open that has passed."
 
 
+def test_a_desk_that_was_off_at_the_open_does_not_buy_later(story):
+    s = practice(story(idea()), "buy 2026-12-31-AAA-breakout")
+    s.broker.price["AAA"] = 100
+    s.start()
+    s.at("4 10:30", 2)
+    assert not s.broker.orders
+    assert s.phone.alerts[-1][:2] == ("Not bought: 8 AAA", "The desk was not running at the open.")
+
+
 def test_a_crash_between_the_order_and_the_book(story, monkeypatch):
     s = practice(story(idea()), "buy 2026-12-31-AAA-breakout")
     s.broker.price["AAA"] = 100
@@ -278,6 +293,93 @@ def test_a_crash_between_the_order_and_the_book(story, monkeypatch):
     s.at("4 09:32", 2)
     assert len(s.broker.orders) == 1 and s.broker.shares == {"AAA": 8}
     assert [t["paid"] for t in s.desk.book["trades"]] == [100]
+
+
+def test_a_refused_order_is_reported_and_a_busy_broker_asked_again(story):
+    s = practice(
+        story(idea(), idea("BBB")), *(f"buy 2026-12-31-{x}-breakout" for x in ("AAA", "BBB"))
+    )
+    s.broker.price.update(AAA=100, BBB=100)
+    s.broker.trouble = {
+        "AAA": [AlpacaHTTPError("insufficient buying power", 403)],
+        "BBB": [AlpacaHTTPError("busy", 503), OSError("timed out")],
+    }
+    for minute in range(31, 34):
+        try:
+            s.at(f"4 09:{minute}")
+        except (AlpacaHTTPError, OSError):
+            assert minute < 33
+    assert s.broker.shares == {"BBB": 8}
+    assert ("Not bought: 8 AAA", "Alpaca refused the order (403).", "") in s.phone.alerts
+
+
+def test_one_stuck_sale_does_not_hold_up_the_others(story):
+    s = practice(
+        story(idea(), idea("BBB")), *(f"buy 2026-12-31-{x}-breakout" for x in ("AAA", "BBB"))
+    )
+    s.broker.price.update(AAA=100, BBB=100)
+    s.at("4 09:31")
+    s.broker.price.update(AAA=90, BBB=90)
+    s.broker.trouble = {"AAA": [AlpacaHTTPError("insufficient qty available", 403)] * 2}
+    s.at("4 10:00")
+    assert s.broker.shares == {"AAA": 8, "BBB": 0}
+    s.at("4 10:01", 2)
+    assert s.broker.shares == {"AAA": 0, "BBB": 0}
+
+
+def test_trouble_in_one_room_does_not_stop_the_others(story):
+    s = practice(story(idea()), "buy 2026-12-31-AAA-breakout")
+    s.broker.price["AAA"] = 100
+    s.at("4 09:31")
+    s.broker.price["AAA"] = 90
+
+    def no_answers(url, *rest):
+        if "-yes/json" in url:
+            raise OSError("ntfy is down")
+        return s.phone(url, *rest)
+
+    s.desk.ask = no_answers
+    with pytest.raises(OSError):
+        s.at("4 10:00")
+    assert s.broker.shares == {"AAA": 0} and s.titles[-1] == "AAA: -$80"
+
+
+@pytest.mark.parametrize("filled", [0, 5, 8])
+def test_an_order_that_fills_late_or_in_part(story, monkeypatch, filled):
+    monkeypatch.setattr(D.time, "sleep", lambda s: None)
+    s = practice(story(idea()), "buy 2026-12-31-AAA-breakout")
+    s.broker.price["AAA"] = 100
+    slow = {"id": "x", "status": "new", "filled_qty": "0", "filled_avg_price": None}
+    late = {**slow, "status": "canceled", "filled_qty": str(filled), "filled_avg_price": "100"}
+    cancelled = []
+
+    def cancel(name):
+        cancelled.append(name)
+        s.broker.shares["AAA"] = filled
+        if filled == 8:
+            raise AlpacaHTTPError("order is already filled", 422)
+
+    monkeypatch.setattr(s.broker, "submit_order", lambda *a, **k: slow)
+    monkeypatch.setattr(s.broker, "get_order", lambda x: late if cancelled else slow, raising=False)
+    monkeypatch.setattr(s.broker, "cancel_order", cancel, raising=False)
+    s.at("4 09:31", 2)
+    assert cancelled == ["x"]
+    assert [t["shares"] for t in s.desk.book["trades"]] == ([filled] if filled else [])
+    assert s.titles[-1] == (f"Bought {filled} AAA at $100.00" if filled else "Not bought: 8 AAA")
+
+
+def test_a_holiday_it_did_not_know_of_brings_no_second_round_of_alerts(story):
+    s = story(idea()).at("31 16:45")
+    s.broker.get_calendar = lambda *a: 1 / 0  # so it takes January 1 for a trading day
+    scans = []
+
+    def scan():  # by then Alpaca answers again: the last day is still the 31st
+        scans.append(s.now)
+        return evening(idea())
+
+    s.desk.scan = scan
+    s.at("1 16:45", 30)
+    assert len(scans) == 3 and len(s.titles) == 1
 
 
 def test_the_bots_session_finds_the_book_where_the_desk_keeps_it():
@@ -295,7 +397,7 @@ def test_a_position_that_is_gone_is_closed_in_the_book(story):
     s.at("4 09:31")
     s.broker.shares.clear()  # the daily loss limit, or you
     s.at("4 11:00", 2)
-    assert s.desk.book["trades"][0]["why"] == "sold outside the desk"
+    assert s.desk.book["trades"][0]["why"] == "it was sold outside the desk"
     assert len(s.broker.orders) == 1
 
 
@@ -311,9 +413,9 @@ def test_an_answer_counts_once_and_a_dead_network_only_waits(story):
 
     s.desk.ask = dead
     with pytest.raises(OSError):
-        s.at("31 20:00")
+        s.at("31 20:05")
     s.desk.ask = s.phone
-    s.at("31 20:05").say("buy 2026-12-31-AAA-breakout")
+    s.at("31 20:10").say("buy 2026-12-31-AAA-breakout")
     assert s.titles[-1] == "OK: 8 AAA at the open"
 
 
@@ -389,13 +491,20 @@ def prices(seed, days, end="2026-12-31", move=0.02):
 
 
 def test_ideas_are_what_the_rules_say_on_the_last_day():
-    bars = {f"S{k}": prices(k, 600) for k in range(60)}
-    found = K.ideas(bars, "2026-12-31")
-    said = {(s, r) for s, b in bars.items() for r, x in R.signals(b).iloc[-1].items() if x}
-    mine = {(i["symbol"], i["rule"]) for i in found}
-    assert mine and mine <= said
-    for symbol, rule in said - mine:  # the rule is still in an earlier trade
-        assert R.trades(bars[symbol], rule)[-1].why == "end of prices"
+    bars = {f"S{k}": prices(k, 600) for k in range(40)}
+    ideas = skipped = 0
+    for day in bars["S0"].index[-4:]:
+        until = {s: b.loc[:day] for s, b in bars.items()}
+        said = {(s, r) for s, b in until.items() for r, x in R.signals(b).iloc[-1].items() if x}
+        mine = {(i["symbol"], i["rule"]) for i in K.ideas(until, day)}
+        assert mine <= said
+        for symbol, rule in said:  # left out if the rule is still in an earlier trade
+            earlier = R.trades(until[symbol], rule)
+            busy = bool(earlier) and earlier[-1].why == "end of prices"
+            assert ((symbol, rule) in mine) != busy
+            skipped += busy
+        ideas += len(mine)
+    assert ideas and skipped
     assert K.ideas(bars, "2027-01-04") == []
 
 

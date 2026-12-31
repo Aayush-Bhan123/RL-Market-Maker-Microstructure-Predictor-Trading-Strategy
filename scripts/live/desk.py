@@ -50,6 +50,7 @@ RECORD = REPO / "reports" / "desk_rules" / "summary.csv"
 HISTORY = "2025-01-02"  # daily prices from here on
 OPENED = "2027-01-04"  # the desk's first day: the rules' new record counts trades from here on
 SCAN_AFTER = timedelta(minutes=45)  # after the close, when the prices of all exchanges are free
+BUYING = timedelta(minutes=15)  # after the open; later, an idea is out of date
 ON_SCREEN = 6  # ideas shown in full; the rest are listed
 LOSS_LIMIT = 200  # dollars a day, kept by the bot's session
 NAMES = {
@@ -213,7 +214,7 @@ class Desk:
         self.book = desk_book.read(self.folder)
         self.book["since"] = self.book["since"] or int(clock().timestamp())
         self.rules = rule_book()
-        self.days: Dict[date, tuple] = {}
+        self.days: Dict[str, tuple] = {}
         self.shown = self.heard = self.rest_until = 0.0
 
     # ------------------------------------------------ small things
@@ -266,12 +267,15 @@ class Desk:
             print(f"  no alert: {exc}", flush=True)
 
     def calendar(self) -> tuple:
-        """Today's session, or None, and the last one before today"""
-        day = self.clock().date()
-        if day not in self.days:
-            midnight = datetime(day.year, day.month, day.day, tzinfo=ET)
-            self.days = {day: (trading_day(self.client, day), last_session(self.client, midnight))}
-        return self.days[day]
+        """Today's session, or None, and the last one before today. Asked again every hour, because without
+        an answer from Alpaca it can only guess from the weekday."""
+        now = self.clock()
+        hour = now.strftime("%Y-%m-%d %H")
+        if hour not in self.days:
+            midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            before = last_session(self.client, midnight)
+            self.days = {hour: (trading_day(self.client, now.date()), before)}
+        return self.days[hour]
 
     def today(self) -> Optional[TradingDay]:
         return self.calendar()[0]
@@ -313,7 +317,7 @@ class Desk:
             self.practice(practice == "on")
             return
         idea = next((i for i in self.book["ideas"] if i["id"] == name), None)
-        if not idea or idea["answer"] == verb:
+        if not idea or idea["answer"] in (verb, "done"):
             return
         what = f"{idea['shares']} {idea['symbol']}"
         if verb == "buy":
@@ -367,23 +371,41 @@ class Desk:
     # ------------------------------------------------ the day
 
     def tick(self) -> None:
-        """Whatever is due now"""
-        now, day = self.clock(), self.today()
+        """Whatever is due now. Trouble in one room does not stop the others."""
+        trouble = None
+        for job in (self.hear, self.trade, self.look, self.publish):
+            try:
+                job(self.clock(), self.today())
+            except Exception as exc:
+                trouble = trouble or exc
+        if trouble:
+            raise trouble
+
+    def hear(self, now: datetime, day: Optional[TradingDay]) -> None:
         waiting = any(i["answer"] == "" and not self.why_not(i) for i in self.book["ideas"])
         if now.timestamp() - self.heard >= (15 if waiting else 55):
             self.heard = now.timestamp()
             self.listen()
+
+    def trade(self, now: datetime, day: Optional[TradingDay]) -> None:
         if day and day.open + timedelta(minutes=1) <= now < day.close:
-            if now < day.open + BUYING:
-                self.buy(day)
+            self.buy(day)
             self.watch(day)
+
+    def look(self, now: datetime, day: Optional[TradingDay]) -> None:
         if self.book["scanned"] < self.due() and now.timestamp() >= self.rest_until:
             self.rest_until = now.timestamp() + 600  # if it fails, not again right away
-            self.evening(self.scan())
+            found = self.scan()
+            if found["day"] > self.book["scanned"]:
+                self.evening(found)
+
+    def publish(self, now: datetime, day: Optional[TradingDay]) -> None:
         every = 600 if day and day.open <= now < day.close + SCAN_AFTER else 7200
         if now.timestamp() - self.shown >= every:
+            self.ask(
+                f"{NTFY}/{self.topic()}", desk.pack(self.state()).encode(), {"Priority": "min"}
+            )
             self.shown = now.timestamp()
-            self.show()
 
     def scan_apart(self) -> dict:
         """In a process of its own, so that its memory is free again afterwards"""
@@ -461,7 +483,7 @@ class Desk:
     # ------------------------------------------------ the paper orders
 
     def order(self, symbol: str, side: str, qty: int, name: str) -> Optional[dict]:
-        """Send a market order once, whatever happens, and wait for its fill. None if it did not fill."""
+        """Send a market order once, whatever happens, and wait for its fill. None if nothing filled."""
         try:
             order = self.client.submit_order(symbol, side, qty, client_order_id=name)
         except AlpacaHTTPError as exc:
@@ -474,38 +496,52 @@ class Desk:
                 return order
             time.sleep(1)
             order = self.client.get_order(order["id"])
-        self.client.cancel_order(order["id"])
-        return None
+        try:
+            self.client.cancel_order(order["id"])
+        except AlpacaHTTPError:
+            pass  # it filled just now
+        order = self.client.get_order(order["id"])
+        return order if float(order["filled_qty"] or 0) else None
 
     def buy(self, day: TradingDay) -> None:
         for idea in self.book["ideas"]:
             if idea["answer"] != "buy" or idea["open"] != day.day.isoformat():
                 continue
-            idea["answer"] = "done"
-            what = f"{idea['shares']} {idea['symbol']}"
+            what, order = f"{idea['shares']} {idea['symbol']}", None
             if halt_flag.is_halted():
-                self.tell(
-                    f"Not bought: {what}", "The bot's daily loss limit stopped trading today."
-                )
-                continue
-            order = self.order(idea["symbol"], "buy", idea["shares"], f"desk-{idea['id']}")
+                why = "The bot's daily loss limit stopped trading today."
+            elif self.clock() >= day.open + BUYING:
+                why = "The desk was not running at the open."
+            else:
+                why = "The order did not fill, so it was cancelled."
+                try:
+                    order = self.order(idea["symbol"], "buy", idea["shares"], f"desk-{idea['id']}")
+                except AlpacaHTTPError as exc:
+                    if exc.status in self.client.RETRY_STATUS:
+                        raise  # busy; the next minute tries again
+                    why = f"Alpaca refused the order ({exc.status})."
+                    print(f"  {exc}", flush=True)
+            idea["answer"] = "done"
             if not order:
-                self.note("Trading", f"{what} did not fill, so it was cancelled")
+                self.save()
+                self.note("Trading", f"did not buy {what}")
+                self.tell(f"Not bought: {what}", why)
                 continue
-            paid = float(order["filled_avg_price"])
+            shares, paid = int(float(order["filled_qty"])), float(order["filled_avg_price"])
             stop, target = rules.levels(rules.RULES[idea["rule"]], paid, idea["range"])
-            trade = {k: idea[k] for k in ("id", "symbol", "rule", "shares")}
-            trade.update(day=day.day.isoformat(), paid=paid, stop=stop, target=target, price=paid)
-            trade.update(got=None, why="", leave=False)
+            trade = {k: idea[k] for k in ("id", "symbol", "rule")}
+            trade.update(
+                shares=shares, day=day.day.isoformat(), paid=paid, stop=stop, target=target
+            )
+            trade.update(price=paid, got=None, why="", leave=False)
             self.book["trades"].append(trade)
             self.save()
-            self.note("Trading", f"bought {what} at ${paid:,.2f}")
+            self.note("Trading", f"bought {shares} {idea['symbol']} at ${paid:,.2f}")
             goal = f", target ${target:,.2f}" if target else ""
             self.tell(
-                f"Bought {what} at ${paid:,.2f}",
+                f"Bought {shares} {idea['symbol']} at ${paid:,.2f}",
                 f"It sells at the stop, ${stop:,.2f}{goal}, or when its time is up.",
             )
-        self.save()
 
     def watch(self, day: TradingDay) -> None:
         """Sell what has reached its stop, its target or its time."""
@@ -516,26 +552,35 @@ class Desk:
         for t in mine:
             position = held.get(t["symbol"])
             if not position:
-                self.close(t, t["price"], "sold outside the desk")
+                limit = halt_flag.is_halted()
+                why = "the daily loss limit closed it" if limit else "it was sold outside the desk"
+                self.close(t, t["price"], why)
                 continue
-            price = t["price"] = float(position["current_price"])
-            why = ""
-            if t["leave"] and t["day"] < day.day.isoformat():
-                why = "it is back at its average"
-            elif price <= t["stop"]:
-                why = "it hit its stop"
-            elif t["target"] and price >= t["target"]:
-                why = "it hit its target"
-            elif (
-                self.clock() >= day.close - timedelta(minutes=5)
-                and self.age(t, day) >= rules.RULES[t["rule"]].days
-            ):
-                why = "its time was up"
+            t["price"] = float(position["current_price"] or t["price"])
+            why = self.time_to_sell(t, day)
             if why:
                 qty = min(t["shares"], int(float(position["qty"])))
-                order = self.order(t["symbol"], "sell", qty, f"desk-sell-{t['id']}")
+                name = f"desk-sell-{t['id']}-{self.clock():%m%d%H%M}"
+                try:
+                    order = self.order(t["symbol"], "sell", qty, name)
+                except AlpacaHTTPError as exc:
+                    print(f"  could not sell {t['symbol']}: {exc}", flush=True)
+                    continue  # the next minute tries again
                 if order:
                     self.close(t, float(order["filled_avg_price"]), why)
+
+    def time_to_sell(self, t: dict, day: TradingDay) -> str:
+        """Why a trade is over, or nothing"""
+        if t["leave"]:
+            return "it is back at its average"
+        if t["price"] <= t["stop"]:
+            return "it hit its stop"
+        if t["target"] and t["price"] >= t["target"]:
+            return "it hit its target"
+        if self.clock() >= day.close - timedelta(minutes=5):
+            if self.age(t, day) >= rules.RULES[t["rule"]].days:
+                return "its time was up"
+        return ""
 
     def age(self, trade: dict, day: TradingDay) -> int:
         """Trading days since it was bought, both ends counted"""
@@ -617,9 +662,6 @@ class Desk:
             "log": self.book["log"],
         }
 
-    def show(self) -> None:
-        self.ask(f"{NTFY}/{self.topic()}", desk.pack(self.state()).encode(), {"Priority": "min"})
-
     def run(self) -> int:
         """Until the code changes; then the server starts it again. An update is tested for some minutes
         before it is kept, so the desk waits for that."""
@@ -635,9 +677,6 @@ class Desk:
             time.sleep(5)
             if moved.exists() and version != moved.stat().st_mtime < time.time() - 900:
                 return 0
-
-
-BUYING = timedelta(minutes=15)  # after the open; later, the idea is out of date
 
 
 def main() -> int:
