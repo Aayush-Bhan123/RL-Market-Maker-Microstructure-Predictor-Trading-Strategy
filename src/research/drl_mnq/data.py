@@ -283,6 +283,26 @@ def load_days(include_ibkr: bool = True) -> DayData:
     return from_bars(load_rth(include_ibkr))
 
 
+def fill_gaps(raw: pd.DataFrame) -> pd.DataFrame:
+    """Every minute of every full day, for prices of one exchange, where some minutes have no trade.
+    Such a minute repeats the last price; before the day's first trade, that trade's price. The new
+    column `first` is the minute of the first trade. Early closes (no trade from 15:00 on) go."""
+    raw = raw[raw["sess_min"].between(OPEN_SM, FLAT_SM)]
+    by_day = raw.groupby("session_day")["sess_min"]
+    full = by_day.max() >= FLAT_SM - 45
+    days = full.index[full]
+    every = pd.MultiIndex.from_product([days, range(OPEN_SM, FLAT_SM + 1)], names=["session_day", "sess_min"])
+    d = raw.set_index(["session_day", "sess_min"]).reindex(every)
+    day = d.index.get_level_values(0)
+    last = d["close"].groupby(day).ffill().fillna(d["open"].groupby(day).bfill())
+    for c in ("open", "high", "low", "close"):
+        d[c] = d[c].fillna(last)
+    d["volume"] = d["volume"].fillna(0.0)
+    d["source"] = d["source"].groupby(day).transform("first")
+    d["first"] = by_day.min().reindex(day).to_numpy()
+    return d.reset_index()
+
+
 def from_bars(raw: pd.DataFrame) -> DayData:
     """Minute bars of the regular session -> one row a day, with every input. Needs the columns
     session_day, sess_min, open, high, low, close, volume and source."""

@@ -24,8 +24,13 @@ Registered 2026-12-31, before any result on QQQ:
            4 live prices    As prices happen, the bot sees the trades of one exchange only (IEX).
                             Given those, the same policies hold the same position in at least 90% of
                             the minutes, and the average run still makes money, on all the days that
-                            have them (from July 2020).
+                            have them (from July 2020). A minute without a trade there repeats the
+                            last price, and before the day's first trade there is no position, as it
+                            will be for the bot.
   after    No tuning. Prices after July 24, 2026 stay sealed.
+
+Amended the same night, still before any result: at first, only the days with nearly every minute
+counted for mark 4. On the one exchange that is one day in four, and the bot has to trade on all.
 
 Also reported, and deciding nothing: the t of the daily result, trading a minute late, six whole
 shares that follow the average of the eight runs, and holding QQQ.
@@ -69,7 +74,7 @@ PERIODS = {
 SAME_FUTURES, SAME_LIVE = 0.75, 0.90
 CACHE = A.OUT / "results" / "futures_ai_qqq"  # git-ignored: made from Alpaca's prices
 OUT = REPO / "reports" / "futures_ai_qqq"
-KEPT = ("days", "price", "open_px", "ret_bps", "sigma", "X")
+KEPT = ("days", "price", "open_px", "ret_bps", "sigma", "X")  # what the training reads
 
 
 def read_bars(feed: str) -> pd.DataFrame:
@@ -89,9 +94,16 @@ def prepare(feed: str) -> None:
     folder = CACHE / feed
     if (folder / "X.npy").exists():
         return
-    dd = D.from_bars(read_bars(feed))
-    assert dd.days[-1] <= END
+    bars = read_bars(feed)
     folder.mkdir(parents=True, exist_ok=True)
+    if feed == "iex":
+        traded = len(bars)
+        bars = D.fill_gaps(bars)
+        first = bars.groupby("session_day")["first"].first() - D.OPEN_SM
+        first.to_csv(folder / "first_trade.csv")
+        print(f"{feed}: {traded / len(bars):.1%} of the minutes have a trade", flush=True)
+    dd = D.from_bars(bars)
+    assert dd.days[-1] <= END
     for name in KEPT:  # X last: it says that the others are there
         np.save(folder / f"{name}.npy", getattr(dd, name))
     print(f"{feed}: {len(dd.days)} days, {dd.days[0]} to {dd.days[-1]}", flush=True)
@@ -123,6 +135,7 @@ def member(job) -> str:
         first = max(dd.index_of(START), cfg.train_days)
         live = np.full((len(dd.days), D.T), np.nan, dtype=np.float32)
         row = {day: i for i, day in enumerate(seen.days)}
+        first_trade = pd.read_csv(CACHE / "iex" / "first_trade.csv", index_col=0)["first"]
         inputs = seen.subset_features(cfg.features, cfg.extra_features)
 
         def on_live_prices(model, block):
@@ -130,6 +143,7 @@ def member(job) -> str:
                 j = row.get(dd.days[i])
                 if j is not None:
                     live[i] = model.act(torch.from_numpy(inputs[j : j + 1])).numpy()[0]
+                    live[i, : first_trade[dd.days[i]]] = 0
 
         delta = TR._walk_member(dd, cfg, m, first, len(dd.days), False, on_live_prices)[0]
         tmp = out.with_suffix(".tmp.npz")

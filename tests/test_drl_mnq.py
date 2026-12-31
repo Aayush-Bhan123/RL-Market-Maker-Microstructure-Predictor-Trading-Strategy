@@ -3,6 +3,7 @@
 import json
 
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 
@@ -165,6 +166,30 @@ def test_walk_forward_never_trains_on_the_days_it_trades(monkeypatch):
 
 
 # ---------------------------------------------------------------- ledger
+def test_gaps_of_one_exchange_repeat_the_last_price():
+    def bar(day, clock, price):
+        return {"session_day": day, "sess_min": 360 + clock, "open": price, "high": price + 2.0,
+                "low": price - 2.0, "close": price + 1.0, "volume": 5.0, "source": "x"}  # fmt: skip
+
+    full, short, noon = "2026-01-05", "2026-01-06", 720
+    raw = pd.DataFrame(
+        [
+            bar(full, 572, 100.0),  # first trade at 09:32
+            bar(full, 575, 110.0),
+            bar(full, 945, 120.0),
+            bar(full, 946, 999.0),  # after 15:45
+            bar(short, 570, 100.0),  # an early close
+            bar(short, noon, 100.0),
+        ]
+    )
+    d = D.fill_gaps(raw).set_index("sess_min")
+    assert set(d["session_day"]) == {full} and len(d) == D.T and set(d["first"]) == {932}
+    assert d.loc[930, ["open", "high", "low", "close"]].tolist() == [100.0] * 4  # before any trade
+    assert d.loc[932, ["open", "high", "low", "close"]].tolist() == [100.0, 102.0, 98.0, 101.0]
+    assert d.loc[934, ["open", "high", "low", "close", "volume"]].tolist() == [101.0] * 4 + [0.0]
+    assert d.loc[1304, "close"] == 111.0 and d.loc[1305, "close"] == 121.0
+
+
 def test_every_block_hands_over_the_policy_that_traded_it():
     dd = synthetic_daydata(40)
     cfg = TR.Config(train_days=10, test_days=8, epochs_first=3, epochs=2, restarts=1)
