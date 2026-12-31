@@ -65,6 +65,10 @@ def now_et() -> datetime:
     return datetime.now(ET)
 
 
+def count(n: int, one: str, more: str = "") -> str:
+    return f"{n} {one if n == 1 else more or one + 's'}"
+
+
 def web(url: str, data: Optional[bytes] = None, headers: Optional[dict] = None) -> bytes:
     request = urllib.request.Request(url, data=data, headers=headers or {})
     with urllib.request.urlopen(request, timeout=20) as answer:
@@ -97,10 +101,10 @@ def daily_prices(client, symbols: List[str], day: str) -> desk.Bars:
 
 
 def last_session(client, now: datetime) -> TradingDay:
-    """The last trading day that has closed, long enough ago for its prices to be free."""
+    """The last trading day whose prices are complete and free."""
     for back in range(12):
         day = trading_day(client, now.date() - timedelta(days=back))
-        if day and now >= day.close + timedelta(minutes=20):
+        if day and now >= day.close + SCAN_AFTER:
             return day
     raise RuntimeError("no trading day in the last 12 days")
 
@@ -202,14 +206,15 @@ def scan(client, now: Optional[datetime] = None, news=read_news) -> dict:
 
 
 class Desk:
-    def __init__(self, client, folder: Path = desk_book.FOLDER, clock=now_et, ask=web, scan=None):
-        self.client, self.folder, self.clock, self.ask = client, folder, clock, ask
+    def __init__(self, client, folder: Optional[Path] = None, clock=now_et, ask=web, scan=None):
+        self.client, self.clock, self.ask = client, clock, ask
+        self.folder = folder or desk_book.FOLDER
         self.scan = scan or self.scan_apart
-        self.book = desk_book.read(folder)
+        self.book = desk_book.read(self.folder)
         self.book["since"] = self.book["since"] or int(clock().timestamp())
         self.rules = rule_book()
-        self.days: Dict[date, Optional[TradingDay]] = {}
-        self.shown = self.heard = 0.0
+        self.days: Dict[date, tuple] = {}
+        self.shown = self.heard = self.rest_until = 0.0
 
     # ------------------------------------------------ small things
 
@@ -260,11 +265,24 @@ class Desk:
         except OSError as exc:
             print(f"  no alert: {exc}", flush=True)
 
-    def today(self) -> Optional[TradingDay]:
+    def calendar(self) -> tuple:
+        """Today's session, or None, and the last one before today"""
         day = self.clock().date()
         if day not in self.days:
-            self.days = {day: trading_day(self.client, day)}
+            midnight = datetime(day.year, day.month, day.day, tzinfo=ET)
+            self.days = {day: (trading_day(self.client, day), last_session(self.client, midnight))}
         return self.days[day]
+
+    def today(self) -> Optional[TradingDay]:
+        return self.calendar()[0]
+
+    def due(self) -> str:
+        """The last day that should have been scanned by now. It catches up on an evening it missed, but a
+        new desk starts with today."""
+        today, before = self.calendar()
+        if today and self.clock() >= today.close + SCAN_AFTER:
+            return today.day.isoformat()
+        return before.day.isoformat() if self.book["scanned"] else ""
 
     def may_trade(self, idea: dict) -> bool:
         return self.rules[idea["rule"]]["seat"] or self.book["practice"]
@@ -275,7 +293,8 @@ class Desk:
     # ------------------------------------------------ your answers
 
     def listen(self) -> None:
-        url = f"{NTFY}/{self.topic()}-yes/json?poll=1&since={self.book['since']}"
+        # A message can show up some seconds late, so it looks back a minute further than it needs to.
+        url = f"{NTFY}/{self.topic()}-yes/json?poll=1&since={self.book['since'] - 60}"
         for line in self.ask(url).decode().splitlines():
             m = json.loads(line)
             if m.get("event") != "message" or m["id"] in self.book["seen"]:
@@ -358,7 +377,8 @@ class Desk:
             if now < day.open + BUYING:
                 self.buy(day)
             self.watch(day)
-        if day and now >= day.close + SCAN_AFTER and self.book["scanned"] < day.day.isoformat():
+        if self.book["scanned"] < self.due() and now.timestamp() >= self.rest_until:
+            self.rest_until = now.timestamp() + 600  # if it fails, not again right away
             self.evening(self.scan())
         every = 600 if day and day.open <= now < day.close + SCAN_AFTER else 7200
         if now.timestamp() - self.shown >= every:
@@ -381,10 +401,13 @@ class Desk:
         book["news"], book["markets"], book["next"] = found["news"], found["markets"], found["next"]
         self.leave_on_average(found)
         n, news = len(found["ideas"]), found["news"]
-        self.note("Scanning", f"looked at {found['markets']} markets, found {n} ideas")
+        self.note("Scanning", f"looked at {found['markets']} markets, found {count(n, 'idea')}")
         if n:
-            self.note("News", f"read {news['stories']} stories, scored by {news['by']}")
-            self.note("Testing", f"played out 10,000 outcomes for each of the {n} ideas")
+            stories = count(news["stories"], "story", "stories")
+            self.note("News", f"read {stories}, scored by {news['by']}")
+            self.note(
+                "Testing", f"played out 10,000 outcomes for {'it' if n == 1 else 'each of them'}"
+            )
         self.save()
         if self.offer():
             return
@@ -394,11 +417,12 @@ class Desk:
             self.tell("Desk: no ideas today", "None of the rules says buy.")
         elif book["practice"]:
             self.tell(
-                f"Desk: {n} ideas, nothing to buy", f"{names}{more}. None of them fits right now."
+                f"Desk: {count(n, 'idea')}, nothing to buy",
+                f"{names}{more}. None of them fits right now.",
             )
         else:
             self.tell(
-                f"Desk: {n} ideas, nothing to buy",
+                f"Desk: {count(n, 'idea')}, nothing to buy",
                 f"{names}{more}. No rule has passed its test, so the desk only watches.",
                 self.button("Practice", "practice on"),
             )
@@ -423,7 +447,7 @@ class Desk:
                 mood = (
                     "good" if news["score"] > 0.15 else "bad" if news["score"] < -0.15 else "mixed"
                 )
-                text += f" News: {news['stories']} stories, {mood}."
+                text += f" News: {count(news['stories'], 'story', 'stories')}, {mood}."
             self.tell(
                 f"Buy {idea['shares']} {idea['symbol']}?",
                 text,
@@ -431,7 +455,7 @@ class Desk:
                 self.button("Skip", f"skip {idea['id']}"),
             )
         if asked:
-            self.note("Risk", f"sized {asked} trades, each risking 1% of the account")
+            self.note("Risk", f"sized {count(asked, 'trade')}, each risking 1% of the account")
         return asked
 
     # ------------------------------------------------ the paper orders

@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from typing import Set
+from typing import Optional, Set
 
 FOLDER = Path(__file__).resolve().parents[2] / "data" / "desk"
 
@@ -25,22 +25,23 @@ def new() -> dict:
     }
 
 
-def read(folder: Path = FOLDER) -> dict:
+def read(folder: Optional[Path] = None) -> dict:
     try:
-        return {**new(), **json.loads((folder / "book.json").read_text())}
+        return {**new(), **json.loads(((folder or FOLDER) / "book.json").read_text())}
     except FileNotFoundError:
         return new()
 
 
-def write(book: dict, folder: Path = FOLDER) -> None:
+def write(book: dict, folder: Optional[Path] = None) -> None:
+    folder = folder or FOLDER
     folder.mkdir(parents=True, exist_ok=True)
     part = folder / "book.part"
     part.write_text(json.dumps(book, indent=1))
     os.replace(part, folder / "book.json")
 
 
-def symbols(folder: Path = FOLDER) -> Set[str]:
-    """The stocks in the desk's open trades. None if there is no readable book."""
+def symbols(folder: Optional[Path] = None) -> Set[str]:
+    """The stocks in the desk's open trades; none if there is no readable book"""
     try:
         return {t["symbol"] for t in read(folder)["trades"] if t["got"] is None}
     except (OSError, ValueError, KeyError):

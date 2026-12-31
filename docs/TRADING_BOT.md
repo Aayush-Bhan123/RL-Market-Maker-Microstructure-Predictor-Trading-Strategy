@@ -35,8 +35,35 @@ The pairs, the sector rotation and the gap fade are off since December 31, 2026,
 [lose money on ten years of prices](../reports/bot_ten_years/README.md).
 
 If the day's loss reaches $200, every position closes within a minute or two, and nothing new opens
-until the next day. On other days, positions outside the pairs close at 15:50. With the pairs off,
-that is every position.
+until the next day. On other days, positions outside the pairs close at 15:50, except those of the
+[trading desk](#the-trading-desk).
+
+## The trading desk
+
+`scripts/live/desk.py` looks for trades that last days, and buys nothing without your yes. You are the head
+trader; the rooms do the rest, 45 minutes after every close:
+
+| Room | What it does |
+|---|---|
+| Scanning | Which of 113 stocks and 31 funds do five fixed rules want to buy at the next open? |
+| News | What was written about them since the day before, and is it good or bad? |
+| Testing | 10,000 ways each trade could end, made of the stock's own days of the last two years. And how the rules do since January 4, 2027, against simply holding the same stocks |
+| Risk | The size: a trade that hits its stop costs 1% of the account, five trades at most, a fifth of the money each |
+| Trading | Buys at the next open what you said yes to, and sells it at the rule's stop, target or time limit |
+
+A rule may trade once it has passed [the ten-year test](../reports/desk_rules/README.md). None of the five
+has, so the desk watches and keeps score. Switch **practice** on to say yes to their ideas anyway, with paper
+money.
+
+Alerts come to your phone, with buttons to buy, to skip or to switch practice on. The screen, one page with
+all the rooms, is `docs/desk/index.html`. To open it from your phone, switch on GitHub Pages for the repo
+(Settings, Pages, branch `main`, folder `/docs`); from then on every alert has a link to it. The page holds no
+data. The link ends in a secret name, under which the desk sends what the page shows, and reads your answers,
+through ntfy.sh. Anyone with the link can see the desk and answer it, so keep it to yourself.
+
+Its trades stay open overnight: the 15:50 close leaves them alone. The daily loss limit closes them too.
+
+The desk runs on the server, all day. On a Mac, `python scripts/live/desk.py run` does the same.
 
 ## Change a setting
 
@@ -80,6 +107,7 @@ None of these are in git.
 |---|---|
 | `data/live_sessions/` | Logs: `autorun_<date>.log` for the whole day, `session_<date>.jsonl` for the pairs bot, and one for each other strategy |
 | `data/strategy_state/` | What has to survive a restart, such as open gap trades |
+| `data/desk/` | The trading desk's book, with its ideas and trades, and the secret name of its screen |
 | `models/rl/`, `models/factor_model.json` | The trained models |
 | `reports/session_report_<day>.pdf`, `reports/agent/` | The daily report and brief |
 | `reports/factor_signal_latest.csv`, `reports/news_signal_latest.csv` | The latest rankings |

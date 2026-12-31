@@ -83,6 +83,7 @@ models/*.zip
 # Written by the bot every day
 data/live_sessions/
 data/strategy_state/
+data/desk/
 models/factor_model*.json
 models/rl/
 reports/factor_signal_latest.csv

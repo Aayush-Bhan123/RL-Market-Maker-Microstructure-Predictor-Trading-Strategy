@@ -75,6 +75,7 @@ class Phone:
             self.screens.append(K.unpack(data.decode()))
         elif "-yes/json?poll=1&since=" in url:
             since = int(url.split("since=")[1])
+            assert since > 1.7e9
             return "\n".join(json.dumps(a) for a in self.answers if a["time"] >= since).encode()
         else:
             raise AssertionError(url)
@@ -125,8 +126,8 @@ class Story:
         self.desk = D.Desk(self.broker, self.folder, lambda: self.now, self.phone, self.scan)
 
     def scan(self):
-        found, self.found = self.found, evening(day=self.now.date().isoformat())
-        return found
+        found, self.found = self.found, None
+        return found or evening(day=self.desk.due())
 
     def at(self, when, minutes=1):
         """The clock moves to `when` (day of month and time); the desk works for some minutes."""
@@ -161,7 +162,7 @@ def test_without_a_seat_it_only_watches(story):
     assert not s.titles
     s.at("31 16:45")
     title, text, buttons = s.phone.alerts[0]
-    assert title == "Desk: 1 ideas, nothing to buy" and "AAA (breakout)" in text
+    assert title == "Desk: 1 idea, nothing to buy" and "AAA (breakout)" in text
     assert "body=practice on" in buttons
     s.say("buy 2026-12-31-AAA-breakout")
     assert s.titles[-1] == "Not buying AAA"
@@ -180,7 +181,7 @@ def practice(s, *answers):
 
 def test_a_yes_buys_at_the_next_open_and_the_stop_sells(story):
     s = practice(story(idea()), "buy 2026-12-31-AAA-breakout")
-    assert s.titles == ["Desk: 1 ideas, nothing to buy", "Buy 8 AAA?", "OK: 8 AAA at the open"]
+    assert s.titles == ["Desk: 1 idea, nothing to buy", "Buy 8 AAA?", "OK: 8 AAA at the open"]
     _, text, buttons = s.phone.alerts[1]
     assert "which failed its test" in text and "News: 3 stories, good" in text
     assert "body=buy 2026-12-31-AAA-breakout" in buttons and "body=skip" in buttons
@@ -195,6 +196,7 @@ def test_a_yes_buys_at_the_next_open_and_the_stop_sells(story):
     s.broker.price["AAA"] = 97.5
     s.at("4 12:00", 3)
     assert s.broker.shares == {"AAA": 8}
+    s.at("4 16:45")
     s.broker.price["AAA"] = 96.9
     s.at("5 09:31", 3)  # the next day
     assert s.broker.shares == {"AAA": 0} and s.titles[-1] == "AAA: -$33"
@@ -278,6 +280,15 @@ def test_a_crash_between_the_order_and_the_book(story, monkeypatch):
     assert [t["paid"] for t in s.desk.book["trades"]] == [100]
 
 
+def test_the_bots_session_finds_the_book_where_the_desk_keeps_it():
+    assert desk_book.symbols() == set()
+    trades = [{"symbol": "AAA", "got": None}, {"symbol": "BBB", "got": 10.0}]
+    desk_book.write({**desk_book.new(), "trades": trades})
+    assert desk_book.symbols() == {"AAA"} and D.Desk(Broker()).book["trades"] == trades
+    (desk_book.FOLDER / "book.json").write_text("{ broken")
+    assert desk_book.symbols() == set()
+
+
 def test_a_position_that_is_gone_is_closed_in_the_book(story):
     s = practice(story(idea()), "buy 2026-12-31-AAA-breakout")
     s.broker.price["AAA"] = 100
@@ -304,6 +315,45 @@ def test_an_answer_counts_once_and_a_dead_network_only_waits(story):
     s.desk.ask = s.phone
     s.at("31 20:05").say("buy 2026-12-31-AAA-breakout")
     assert s.titles[-1] == "OK: 8 AAA at the open"
+
+
+def test_an_evening_it_missed_is_caught_up(story):
+    s = story(idea()).at("31 16:20", 3)
+    assert not s.titles  # a new desk does not look at the days before
+    s.at("31 16:45")
+    s.found = evening(idea("BBB", day="2027-01-04"), day="2027-01-04")
+    s.start()
+    s.at("5 10:00", 3)  # it was off on the evening of the 4th
+    assert [i["symbol"] for i in s.desk.book["ideas"]] == ["BBB"] and len(s.titles) == 2
+    s.at("9 10:00", 3)  # a Saturday: Friday's evening
+    assert s.desk.book["scanned"] == "2027-01-08" and len(s.titles) == 3
+
+
+def test_a_failed_scan_is_tried_again_ten_minutes_later(story):
+    s, tries = story(), []
+
+    def broken():
+        tries.append(s.now)
+        raise RuntimeError("no prices")
+
+    s.desk.scan = broken
+    s.now = datetime(2026, 12, 31, 16, 45, tzinfo=ET)
+    for _ in range(25):
+        try:
+            s.desk.tick()
+        except RuntimeError:
+            pass
+        s.now += timedelta(minutes=1)
+    assert [t.minute for t in tries] == [45, 55, 5]
+
+
+def test_an_answer_that_shows_up_late_still_counts(story):
+    s = practice(story(idea(), idea("BBB")))
+    s.say("buy 2026-12-31-AAA-breakout")
+    late = {"event": "message", "id": "late", "time": s.phone.answers[-1]["time"] - 20}
+    s.phone.answers.append({**late, "message": "buy 2026-12-31-BBB-breakout"})
+    s.at("31 18:00")
+    assert [i["answer"] for i in s.desk.book["ideas"]] == ["buy", "buy"]
 
 
 def test_the_message_to_the_screen_fits(story):
@@ -461,8 +511,8 @@ def test_the_last_session_knows_weekends_and_waits_for_the_prices():
     def day(*when):
         return D.last_session(b, datetime(*when, tzinfo=ET)).day.isoformat()
 
-    assert day(2026, 12, 31, 16, 19) == "2026-12-30"
-    assert day(2026, 12, 31, 16, 20) == "2026-12-31"
+    assert day(2026, 12, 31, 16, 44) == "2026-12-30"
+    assert day(2026, 12, 31, 16, 45) == "2026-12-31"
     assert day(2027, 1, 3, 12, 0) == "2026-12-31"
 
 

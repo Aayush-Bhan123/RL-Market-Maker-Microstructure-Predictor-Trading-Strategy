@@ -126,6 +126,12 @@ tell whether it works. Sector rotation, an overnight gap fade, scalping and orde
 factor model and a news score publish signals only. Trend following on 16 funds was a candidate to
 replace them, and lost money as well ([that test](reports/trend_funds/README.md)).
 
+**The trading desk.** After every close, five fixed rules look for trades that last days in 144 stocks
+and funds. The desk reads the news on them, plays out 10,000 outcomes for each, works out the size, and
+asks you on your phone; nothing is bought without your yes. None of the five rules beat simply holding
+the same stocks over ten years ([the test](reports/desk_rules/README.md)), so for now it only watches
+and keeps score. [How it works](docs/TRADING_BOT.md#the-trading-desk).
+
 **Futures.** `scripts/run_orb_live_paper.py` paper-trades the opening-range breakout on Micro
 Nasdaq futures through Interactive Brokers. The rule did not work before 2017, so treat it as an
 exercise.
