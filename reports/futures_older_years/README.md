@@ -26,6 +26,11 @@ was not there before. At the costs of the time it would have done worse still. Y
 
 ## The futures policy: open
 
+**Update, December 31, 2026.** These eight runs all began in July 2011, and the policy turned out to
+keep the character of the days it first learned on. July 2011 was a good day to begin. Averaged over
+all the starts tested since, it lost 0.3 basis points a day in these years
+([that test](../futures_ai_starts/README.md)). What follows stands as it was measured, for that start.
+
 The settings of A0016, refit every 20 days as on record, over 1,428 days from July 2011 to March
 2017. All eight runs made money: Sharpe +0.14 to +0.46. Their average has Sharpe +0.36 (95% interval
 -0.30 to +1.10) and t = 0.86, where 1.65 was needed. Five of the seven calendar years were positive.

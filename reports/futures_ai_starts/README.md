@@ -35,5 +35,5 @@ Everything known about it came from two starts, July 2011 and June 2020. So this
   same day. That is why they agreed.
 
 Runs in their first three years did better (t 1.84 in the first year, 1.93 in the next two) than older
-ones (0.93). That was seen after the fact, so it proves nothing here. It is tested on other markets in
-`scripts/research/futures_ai_other_markets.py`.
+ones (0.93). That was seen after the fact, so it proved nothing here. Tested on three other markets, it
+[failed on all of them](../futures_ai_other_markets/README.md).

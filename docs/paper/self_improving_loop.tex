@@ -228,6 +228,12 @@ luckiest draw. The memory also records why each idea failed, and those reasons c
   \item The pairs replay omits the RL policy, minute-level polling and the news overlay, and it
         covers only one live pair.
   \item The live attribution works by symbol membership, so it is approximate.
+  \item Every MNQ attempt began its walk-forward on the same day. We found later that a warm-started
+        policy keeps the character of its first training window for years: two walks of A0016 that
+        begin 17 months apart hold the same position in only about half of the minutes. Thirty-one
+        walks that begin 120 sessions apart, on 15 years of Nasdaq futures, make 2.3\% a year on
+        average with $t = 1.07$; 11 of them lose money. The start date used here was a good one, so
+        the MNQ results overstate the recipe.
   \item Each gate was opened once, after the proposer had stopped proposing. Any further round
         would be informed by these results, so a new champion would need fresh held-out data. Only
         the MNQ lockbox is still untouched.

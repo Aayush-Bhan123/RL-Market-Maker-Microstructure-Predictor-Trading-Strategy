@@ -6,8 +6,9 @@ bot that paper-trades a few of them.
 In the research loop, every change to a strategy is written down with a predicted result before it
 runs. A fixed evaluator scores it, and the failures stay on the record.
 
-**No strategy has passed yet.** The best one made money on data it had never seen, but not
-convincingly enough to meet the bar set for it in advance. The paper account has lost 17%.
+**No strategy has passed yet.** The best one, a futures policy, made money on data it had never seen.
+But that leaned on the day it happened to begin learning: begun on 31 different days, it is not clearly
+better than luck, and it loses money on three other markets. The paper account has lost 17%.
 
 ## Held-out results
 
@@ -30,9 +31,12 @@ complete on 18 more days than the first file. The held-out period came out the s
 that score was probably luck ([all eight runs](reports/drl_mnq/databento_rerun.csv)). At real
 one-second quotes its trades cost 1.0 to 1.3 ticks a side, close to the 1 assumed.
 
-On 2011 to March 2017, years nothing here had used, the same settings made money in all eight runs:
-Sharpe +0.36 (−0.30 to +1.10), encouraging but not proof. The breakout rule itself failed there
-([both tests](reports/futures_older_years/README.md)).
+**The futures policy is finished.** It keeps the character of the first days it learned on for years, and
+every run so far had begun on one of two days. Begun on 31 days since 2011, it made 2.3% a year on
+average (t = 1.07, needed 1.65), and 11 of the 31 lost money
+([the test](reports/futures_ai_starts/README.md)). On S&P 500, Dow and Russell 2000 futures, which it had
+never seen, it lost money on all three ([that test](reports/futures_ai_other_markets/README.md)). The
+breakout rule it builds on fails before 2017 ([that one](reports/futures_older_years/README.md)).
 
 The deflated Sharpe ratio is the probability that the true Sharpe ratio beats what luck alone would
 produce after that many tries.
@@ -64,6 +68,8 @@ Some things it has caught:
 - **One random seed proves little.** Two identical futures set-ups with different seeds scored 0.66
   apart, more than most changes were worth. Later attempts average five seeds,
   and even then rounding differences between machines moved the best policy from +0.51 to +0.91.
+- **Many seeds of one start prove little either.** Eight reruns of the best futures policy agreed,
+  because they all began to learn on the same day. Other days gave other answers.
 - **The pairs rule gets in its own way.** Its cointegration test and its entry signal agreed on
   only 28 days in 2.7 years.
 - **Predictions run hot.** Results came in below the prediction in 77% of the futures attempts.

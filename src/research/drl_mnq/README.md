@@ -78,7 +78,15 @@ treat results at size as a rough guide. One contract is scored exactly as before
 
   Live money is a separate decision.
 
-## Status (2026-12-17)
+## Status (2026-12-31): A0016 is finished
+
+A warm-started policy keeps the character of its first 250 days for years, and every attempt here began on
+the same day. Begun on 31 days since 2011, A0016 makes 2.3% a year on average with a t of 1.07
+([reports/futures_ai_starts](../../../reports/futures_ai_starts/README.md)); on three other index futures
+it loses money ([reports/futures_ai_other_markets](../../../reports/futures_ai_other_markets/README.md)).
+Score new attempts over several starting days.
+
+## Status before that (2026-12-17)
 
 - **Evolve:** 27 trials (three added on 2026-12-30). The champion is A0016 (linear, ORB features, five seeds), Sharpe +0.58. The ORB on the same days scores +0.88.
 - **Gate:** opened once for A0016, at the user's request, after the last round. On 382 sessions it scored Sharpe +0.88 (+$10,244), against +0.34 for the ORB, with a pessimistic Sharpe of +0.79.
