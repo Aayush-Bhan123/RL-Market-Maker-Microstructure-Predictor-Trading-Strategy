@@ -55,11 +55,14 @@ A rule may trade once it has passed [the ten-year test](../reports/desk_rules/RE
 has, so the desk watches and keeps score. Switch **practice** on to say yes to their ideas anyway, with paper
 money.
 
-Alerts come to your phone, with buttons to buy, to skip or to switch practice on. The screen, one page with
-all the rooms, is `docs/desk/index.html`. To open it from your phone, switch on GitHub Pages for the repo
-(Settings, Pages, branch `main`, folder `/docs`); from then on every alert has a link to it. The page holds no
-data. The link ends in a secret name, under which the desk sends what the page shows, and reads your answers,
-through ntfy.sh. Anyone with the link can see the desk and answer it, so keep it to yourself.
+You answer with the buttons in the alerts on your phone: buy, skip, or switch practice on or off. On an
+iPhone, hold an alert down to see its buttons.
+
+The screen, one page with all the rooms, is `docs/desk/index.html`. GitHub Pages puts it online (Settings,
+Pages, branch `main`, folder `/docs`), and every alert has a link to it. It only shows: ntfy.sh takes no
+messages from pages on github.io. The page itself holds no data. The link ends in a secret name, under which
+the desk sends what the page shows and reads your answers. Anyone with the link can see the desk, and could
+answer it, so keep it to yourself.
 
 Its trades stay open overnight: the 15:50 close leaves them alone. The daily loss limit closes them too.
 

@@ -175,7 +175,8 @@ def test_without_a_seat_it_only_watches(story):
     s.at("4 09:31", 5)
     assert not s.broker.orders
     screen = s.phone.screens[-1]
-    assert screen["ideas"][0]["no"] and screen["equity"] == 4160 and screen["curve"] == [4100, 4150]
+    assert screen["ideas"][0]["no"] and screen["equity"] == 4160
+    assert screen["curve"] == [4100, 4150, 4160]
 
 
 def practice(s, *answers):
@@ -187,8 +188,13 @@ def practice(s, *answers):
 
 def test_a_yes_buys_at_the_next_open_and_the_stop_sells(story):
     s = practice(story(idea()), "buy 2026-12-31-AAA-breakout")
-    assert s.titles == ["Desk: 1 idea, nothing to buy", "Buy 8 AAA?", "OK: 8 AAA at the open"]
-    _, text, buttons = s.phone.alerts[1]
+    assert s.titles == [
+        "Desk: 1 idea, nothing to buy",
+        "Practice is on",
+        "Buy 8 AAA?",
+        "OK: 8 AAA at the open",
+    ]
+    _, text, buttons = s.phone.alerts[2]
     assert "which failed its test" in text and "News: 3 stories, good" in text
     assert "body=buy 2026-12-31-AAA-breakout" in buttons and "body=skip" in buttons
     s.broker.price["AAA"] = 101.0
@@ -208,6 +214,22 @@ def test_a_yes_buys_at_the_next_open_and_the_stop_sells(story):
     assert s.broker.shares == {"AAA": 0} and s.titles[-1] == "AAA: -$33"
     assert trade["why"] == "it hit its stop" and desk_book.symbols(s.folder) == set()
     assert len(s.broker.orders) == 2
+
+
+def test_practice_goes_on_and_off_from_the_phone(story):
+    s = practice(story())
+    title, _, button = s.phone.alerts[-1]
+    assert title == "Practice is on" and "-yes, method=POST, body=practice off" in button
+    s.say("practice off")
+    title, _, button = s.phone.alerts[-1]
+    assert title == "Practice is off" and "-yes, method=POST, body=practice on" in button
+    assert not s.desk.book["practice"]
+
+
+def test_the_curve_ends_with_what_the_account_is_worth_now(story):
+    s = story()
+    s.broker.get_account = lambda: {"equity": "4150.20", "last_equity": "4150.00"}
+    assert s.desk.state()["curve"] == [4100, 4150]  # after the day is in the history: not twice
 
 
 def test_target_time_and_average(story):
@@ -245,7 +267,7 @@ def test_target_time_and_average(story):
 def test_what_it_refuses(story):
     ideas = [idea(f"S{k}") for k in range(6)] + [idea("S0", "pullback"), idea("DEAR", shares=0)]
     s = practice(story(*ideas))
-    assert s.titles.count("Buy 8 S0?") == 1 and len(s.titles) == 6  # five at most
+    assert s.titles.count("Buy 8 S0?") == 1 and len(s.titles) == 7  # five at most
     for i in ideas[:5]:
         s.say(f"buy {i['id']}")
     s.say(f"buy {ideas[5]['id']}")

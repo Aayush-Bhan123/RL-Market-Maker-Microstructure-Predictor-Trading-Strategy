@@ -9,8 +9,9 @@ A rule may trade if it has a seat, which takes a pass in the ten-year test (repo
 one, so the desk watches and keeps score. If you switch practice on, you may say yes to their ideas too.
 All of it is paper money.
 
-It reaches you through ntfy.sh, like the bot's alerts. Two more topics with secret names carry what the
-screen (docs/desk/index.html) shows, and your answers. Nothing on the server is open to the internet.
+It reaches you through ntfy.sh, like the bot's alerts, and you answer with the buttons in them. Two more
+topics with secret names carry your answers and what the screen (docs/desk/index.html) shows. Nothing on
+the server is open to the internet.
 
 A trade is bought at the next open and sold by the rule's own stop, target or time limit, looked at once a
 minute. It is held overnight, so the bot's 15:50 close leaves it alone. The daily loss limit does not.
@@ -356,17 +357,22 @@ class Desk:
             return
         self.book["practice"] = on
         self.note("Head trader", f"practice {'on' if on else 'off'}")
-        if not on:
-            for idea in self.book["ideas"]:
-                if idea["answer"] == "buy" and not self.may_trade(idea):
-                    idea["answer"] = ""
+        if on:
             self.tell(
-                "Practice is off", "The desk only watches again. Open trades run to their end."
+                "Practice is on",
+                "The ideas come with a Buy button now. Paper money only.",
+                self.button("Switch it off", "practice off"),
             )
-        elif not self.offer():
-            self.tell(
-                "Practice is on", "From the next ideas on, you get a Buy button. Paper money only."
-            )
+            self.offer()
+            return
+        for idea in self.book["ideas"]:
+            if idea["answer"] == "buy" and not self.may_trade(idea):
+                idea["answer"] = ""
+        self.tell(
+            "Practice is off",
+            "The desk only watches again. Open trades run to their end.",
+            self.button("Switch it on", "practice on"),
+        )
 
     # ------------------------------------------------ the day
 
@@ -620,6 +626,9 @@ class Desk:
         account = self.client.get_account()
         history = self.client.get("/v2/account/portfolio/history", period="3M", timeframe="1D")
         equity, last = float(account["equity"]), float(account["last_equity"])
+        curve = [round(float(x)) for x in history.get("equity") or [] if x]
+        if curve[-1:] != [round(equity)]:
+            curve.append(round(equity))  # during the day, the history ends with the day before
         ideas = []
         for i in self.book["ideas"][:ON_SCREEN]:
             keep = ("id", "symbol", "name", "rule", "shares", "answer", "open", "outcomes", "news")
@@ -654,7 +663,7 @@ class Desk:
             "today": round(equity - last, 2),
             "limit": LOSS_LIMIT,
             "halted": halt_flag.is_halted(),
-            "curve": [round(float(x)) for x in history.get("equity") or [] if x][-60:],
+            "curve": curve[-60:],
             "positions": [
                 [p["symbol"], float(p["qty"]), round(float(p["unrealized_pl"]), 2)]
                 for p in self.client.get_positions()

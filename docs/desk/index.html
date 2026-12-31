@@ -89,18 +89,12 @@ header p{font-size:19px;max-width:62ch;margin-top:10px}
 .three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:14.5px;line-height:1.25}.three b{display:block;font:700 23px/1.1 "Barlow Semi Condensed",sans-serif}
 .quote{border-top:1px solid var(--line);padding-top:12px;font-size:15.5px}
 .acts{display:flex;gap:10px;margin-top:auto;align-items:center;flex-wrap:wrap}
-.btn{border:0;border-radius:4px;min-height:46px;padding:0 24px;font-size:19px;font-weight:600;cursor:pointer;background:var(--up);color:light-dark(#fff,#0c1a13)}
-.btn.no{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--soft)}.btn:disabled{opacity:.55;cursor:default}
 .stamp{display:inline-block;font:700 18px/1 "Barlow Semi Condensed",sans-serif;color:var(--down);border:2.5px solid;border-radius:4px;padding:8px 12px;transform:rotate(-2deg)}
-.stamp.yes{color:var(--up)}
-.switch{display:flex;gap:12px;align-items:center;max-width:470px;font-size:16px;line-height:1.3;cursor:pointer;color:light-dark(#1b1d2a,#fff)}
-.switch input{appearance:none;flex:none;width:54px;height:32px;border-radius:16px;background:light-dark(#8b6330,#3d2a15);position:relative;margin:0;cursor:pointer;transition:background .15s}
-.switch input::after{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#fff;left:4px;top:4px;transition:left .15s}
-.switch input:checked{background:#0b7a4b}.switch input:checked::after{left:26px}.empty{font-size:19px;max-width:60ch}
+.stamp.yes{color:var(--up)}.stamp.ask{color:var(--ink)}
+#practice{max-width:56ch;font-size:16.5px;line-height:1.35}.empty{font-size:19px;max-width:60ch}
 </style>
 <section id="s-desk" hidden><div class="wrap">
-  <div class="top"><h2 id="deskhead">On your desk</h2>
-  <label class="switch" id="practice"><input type="checkbox" id="practice-on"><span><b>Practice.</b> Let me buy the ideas of rules that failed their test, too. Paper money.</span></label></div>
+  <div class="top"><h2 id="deskhead">On your desk</h2><p id="practice"></p></div>
   <div class="cards" id="cards"></div>
 </div></section>
 
@@ -163,15 +157,6 @@ const scenes = {
 };
 const draw = (id, n) => { $(id).querySelector('svg')?.remove(); $(id).insertAdjacentHTML('beforeend', `<svg viewBox="0 0 240 112" aria-hidden="true">${scenes[id](n)}</svg>`); };
 
-// ---------------------------------------------------------------- your answers
-const topic = /^#desk-[0-9a-f]{32}$/.test(location.hash) ? location.hash.slice(1) : '';
-const sent = {};
-const send = async (text, button) => {
-  button.disabled = true;
-  try { if (!(await fetch(`https://ntfy.sh/${topic}-yes`, {method: 'POST', body: text})).ok) throw 0; sent[text] = 1; $('sub').textContent = 'Sent. The desk confirms within a minute.'; }
-  catch { button.disabled = false; $('sub').textContent = 'That did not go through. Are you online?'; }
-};
-
 // ---------------------------------------------------------------- the page
 const histogram = (o, spend) => {
   const w = 340, h = 88, n = o.bars.length, top = Math.max(...o.bars), step = (o.to - o.from) / n, x = v => (v - o.from) / (o.to - o.from) * w;
@@ -186,7 +171,7 @@ const card = (i, s) => {
     : i.answer === 'skip' ? '<span class="stamp">You said no</span>'
     : i.answer === 'done' ? '<span class="stamp yes">Done</span>'
     : i.no ? `<span class="stamp">${/not passed/.test(i.no) ? 'Watching only' : 'Not now'}</span><span class="soft">${esc(/not passed/.test(i.no) ? 'Its rule failed the test.' : i.no)}</span>`
-    : `<button class="btn" data-say="buy ${esc(i.id)}" ${topic ? '' : 'disabled'}>Buy</button><button class="btn no" data-say="skip ${esc(i.id)}" ${topic ? '' : 'disabled'}>Skip</button><span class="soft">Paper money</span>`;
+    : '<span class="stamp ask">Buy or skip?</span><span class="soft">Answer in its alert on your phone.</span>';
   return `<article class="card"><div class="who"><b>${esc(i.symbol)}</b><span>${esc(i.name || '')}</span></div><p><b>${RULE[i.rule]}.</b> ${esc(r.says)}</p>
   <p>${i.shares ? `Buy ${many(i.shares, 'share')} for about ${usd(i.shares * i.price)}.` : `One share costs ${price(i.price)}, more than the desk may spend.`} ${out}</p>
   <div class="ends"><p class="soft" style="font-size:15px">How it could end, 10,000 times</p>${histogram(o, spend)}</div>
@@ -197,7 +182,7 @@ const show = s => {
   const waiting = s.ideas.filter(i => !i.no && !i.answer), yes = s.ideas.filter(i => i.answer === 'buy'), seats = Object.values(s.rules).filter(r => r.seat).length;
   $('head').textContent = s.halted ? 'Stopped for today' : waiting.length ? `${many(waiting.length, 'trade waits', 'trades wait')} for your yes` : yes.length ? `${many(yes.length, 'trade')} ready for the open` : s.found ? 'Nothing to decide' : 'No ideas today';
   const found = `After ${day(s.scanned)}’s close the rules found ${many(s.found, 'idea')} in ${s.markets} markets`;
-  $('sub').textContent = !s.scanned ? 'The first scan comes 45 minutes after the next close.' : s.halted ? `The account lost more than $${s.limit} today, so nothing new is bought.` : waiting.length || yes.length ? `Bought at the open on ${day(s.next, 1)}, if you say yes. It is all paper money.` : !s.found ? `The rules looked at ${s.markets} markets after ${day(s.scanned)}’s close. None says buy.` : seats || s.practice ? found + '.' : `${found}, but no rule has passed its test yet. So the desk watches and keeps score.`;
+  $('sub').textContent = !s.scanned ? 'The first scan comes 45 minutes after the next close.' : s.halted ? `The account lost more than $${s.limit} today, so nothing new is bought.` : waiting.length ? `Tap Buy or Skip in the alerts on your phone. A yes is bought at the open on ${day(s.next, 1)}, with paper money.` : yes.length ? `Bought at the open on ${day(s.next, 1)}, with paper money.` : !s.found ? `The rules looked at ${s.markets} markets after ${day(s.scanned)}’s close. None says buy.` : seats || s.practice ? found + '.' : `${found}, but no rule has passed its test yet. So the desk watches and keeps score.`;
   $('note').hidden = !s.note; $('note').textContent = s.note || '';
   $('money').hidden = false; $('money').innerHTML = `<b>${price(s.equity)}</b><span><span class="${s.today < 0 ? 'down' : 'up'}">${usd(s.today, 1)}</span> today, paper money</span>`;
 
@@ -213,7 +198,8 @@ const show = s => {
 
   for (const id of ['s-desk', 'rooms']) $(id).hidden = false;
   $('deskhead').textContent = s.found ? `On your desk: ${many(s.found, 'idea')}` : 'Your desk is clear';
-  $('practice').hidden = seats === 5; $('practice-on').checked = s.practice; $('practice-on').disabled = !topic;
+  $('practice').hidden = seats === 5;
+  $('practice').innerHTML = s.practice ? '<b>Practice is on.</b> You are asked about the ideas of rules that failed their test, too. It is all paper money.' : '<b>Practice is off.</b> The desk only watches the ideas of rules that failed their test. To buy them with paper money, tap Practice in the next alert with ideas.';
   $('cards').innerHTML = s.ideas.length ? s.ideas.map(i => card(i, s)).join('') : '<p class="empty">On most days a few of the rules find something. New ideas come 45 minutes after the close.</p>';
 
   $('testhead').textContent = seats ? `${many(seats, 'rule')} of five passed` : 'No rule has passed yet';
@@ -245,11 +231,11 @@ const show = s => {
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.to) $(b.dataset.to).scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'});
-  if (b.dataset.say) send(b.dataset.say, b);
 });
-$('practice-on').addEventListener('change', e => send(`practice ${e.target.checked ? 'on' : 'off'}`, e.target).then(() => { e.target.disabled = false; }));
 
 // ---------------------------------------------------------------- the news from the server
+// It only listens. ntfy.sh refuses messages sent from pages on github.io, so you answer with the buttons in the alerts.
+const topic = /^#desk-[0-9a-f]{32}$/.test(location.hash) ? location.hash.slice(1) : '';
 const unpack = async text => JSON.parse(await new Response(new Blob([Uint8Array.from(atob(text), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
 const SNAPSHOT = null;
 if (SNAPSHOT) show(SNAPSHOT);
