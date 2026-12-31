@@ -127,6 +127,16 @@ def read_news(symbols: List[str], hours: int) -> dict:
     return {"stories": len(articles), "by": by, "stocks": stocks}
 
 
+def company(client, symbol: str) -> str:
+    """'Netflix, Inc. Common Stock' -> 'Netflix'"""
+    try:
+        name = client.get(f"/v2/assets/{symbol}")["name"]
+    except (AlpacaHTTPError, OSError, KeyError):
+        return ""
+    name = re.split(r" (?:Common|Ordinary|Class|Capital|American Dep|Depositary)\b", name)[0]
+    return re.sub(r",? (?:Inc|Incorporated|Corp|Corporation|Co|Company|plc|Ltd)\.?$", "", name)[:60]
+
+
 def rule_book() -> Dict[str, dict]:
     """Each rule in words, its ten-year record and whether it has a seat."""
     with open(RECORD) as f:
@@ -171,6 +181,7 @@ def scan(client, now: Optional[datetime] = None, news=read_news) -> dict:
             outcomes=desk.summary(results, how),
             news=stories["stocks"].get(idea["symbol"]),
             open=day.next_session.isoformat(),
+            name=company(client, idea["symbol"]),
         )
     return {
         "day": today,
@@ -179,7 +190,9 @@ def scan(client, now: Optional[datetime] = None, news=read_news) -> dict:
         "ideas": found,
         "news": {k: stories[k] for k in ("stories", "by")},
         "above": [
-            s for s, b in prices.items() if b["close"].iat[-1] >= b["close"].iloc[-20:].mean()
+            s
+            for s, b in prices.items()
+            if b.index[-1] == today and b["close"].iat[-1] >= b["close"].iloc[-20:].mean()
         ],
         "record": desk.record(by_group, test.COST, OPENED),
     }
@@ -540,8 +553,8 @@ class Desk:
         equity, last = float(account["equity"]), float(account["last_equity"])
         ideas = []
         for i in self.book["ideas"][:ON_SCREEN]:
-            keep = ("id", "symbol", "rule", "shares", "answer", "open", "outcomes", "news")
-            ideas.append({k: i[k] for k in keep})
+            keep = ("id", "symbol", "name", "rule", "shares", "answer", "open", "outcomes", "news")
+            ideas.append({k: i.get(k) for k in keep})
             ideas[-1].update({k: desk.rounded(i[k]) for k in ("price", "stop", "target", "money")})
             ideas[-1]["no"] = self.why_not(i)
         trades = self.open_trades() + [t for t in self.book["trades"] if t["got"] is not None][-5:]

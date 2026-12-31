@@ -38,6 +38,8 @@ class Broker:
     def get(self, path, **params):
         if path.endswith("history"):
             return {"equity": [None, 4100.4, 4150.0]}
+        if path.startswith("/v2/assets/"):
+            return {"name": f"{path[11:]} Holdings, Inc. Class A Common Stock"}
         return self.orders[params["client_order_id"]]
 
     def get_positions(self):
@@ -448,11 +450,8 @@ def test_the_scan_puts_it_together(monkeypatch):
     t = [D.rule_book()[i["rule"]]["t"] for i in found["ideas"]]
     assert t == sorted(t, reverse=True)
     for i in found["ideas"]:
-        assert (
-            i["open"] == "2027-01-04"
-            and i["news"]["stories"] == 1
-            and len(i["outcomes"]["bars"]) == 24
-        )
+        assert i["open"] == "2027-01-04" and i["news"]["stories"] == 1
+        assert i["name"] == f"{i['symbol']} Holdings" and len(i["outcomes"]["bars"]) == 24
     json.dumps(found)
 
 
@@ -465,6 +464,26 @@ def test_the_last_session_knows_weekends_and_waits_for_the_prices():
     assert day(2026, 12, 31, 16, 19) == "2026-12-30"
     assert day(2026, 12, 31, 16, 20) == "2026-12-31"
     assert day(2027, 1, 3, 12, 0) == "2026-12-31"
+
+
+@pytest.mark.parametrize(
+    "asset, name",
+    [
+        ("Netflix, Inc. Common Stock", "Netflix"),
+        ("VISA Inc.", "VISA"),
+        ("Alphabet Inc. Class A Common Stock", "Alphabet"),
+        ("Accenture plc Class A Ordinary Shares (Ireland)", "Accenture"),
+        (
+            "State Street SPDR S&P Regional Banking ETF",
+            "State Street SPDR S&P Regional Banking ETF",
+        ),
+        ("Morgan Stanley Common Stock", "Morgan Stanley"),
+    ],
+)
+def test_company_names_are_short(asset, name):
+    broker = Broker()
+    broker.get = lambda path: {"name": asset}
+    assert D.company(broker, "X") == name
 
 
 def test_the_rule_book_matches_the_ten_year_test():

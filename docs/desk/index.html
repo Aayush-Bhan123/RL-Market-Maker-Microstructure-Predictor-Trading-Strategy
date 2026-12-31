@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trading desk</title>
+<meta name="claude:search" content="A trading desk on one screen, drawn as an office floor with a room for each job: scanning, news, testing, risk and trading. Shows the day's trade ideas with 10,000 simulated outcomes each, the rules' records and the paper account. The head trader says yes or no to each trade.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14151d);--ink:light-dark(#1b1d2a,#f1eee8);--soft:light-dark(#565a6b,#a9abb8);--line:light-dark(#dcdde3,#33353f);
+--paper:light-dark(#fff,#23252f);--wall:light-dark(#1b1d2a,#05060a);--up:light-dark(#0b7a4b,#4fcb91);--down:light-dark(#b3261e,#ff8a7d);
+--scan:#1f7a74;--news:#a8620b;--test:#5f4b8f;--risk:#a8392f;--trade:#2b5797;--oak:light-dark(#e2b16f,#7a5630);--oak2:light-dark(#d6a25c,#6d4b28)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.sign,.num,button{font-family:"Barlow Semi Condensed",Barlow,system-ui,sans-serif}
+h1{font-size:clamp(34px,5vw,54px);line-height:1.04;font-weight:700;margin:0;text-wrap:balance}
+h2{font-size:clamp(26px,3vw,34px);line-height:1.1;font-weight:700;margin:0}
+h3{font-size:22px;line-height:1.15;font-weight:700;margin:0}p{margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}.soft{color:var(--soft)}.up{color:var(--up)}.down{color:var(--down)}
+.num{font-variant-numeric:tabular-nums}:focus-visible{outline:3px solid var(--trade);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:26px 0 22px}
+header .wrap{display:flex;flex-wrap:wrap;gap:18px 40px;align-items:end;justify-content:space-between}
+header p{font-size:19px;max-width:62ch;margin-top:10px}
+.money{text-align:right;flex:none}.money b{display:block;font-size:40px;line-height:1;font-weight:700}
+.money span{font-size:17px}
+@media(max-width:700px){header{padding-top:20px}.money{text-align:left;flex:1 1 100%}.money b{display:inline;font-size:28px;margin-right:8px}}
+</style>
+<header><div class="wrap">
+  <div><h1 id="head">Trading desk</h1><p class="soft" id="sub">Looking for your desk…</p></div>
+  <div class="money num" id="money" hidden></div>
+</div></header>
+
+<style>
+.floor{background:var(--wall);padding:10px;display:grid;gap:10px;grid:"scan news test" 292px "trade you risk" 292px / 1fr 1fr 1fr;border-radius:4px}
+.room{appearance:none;border:0;color:#fff;text-align:left;font:inherit;padding:16px 18px;position:relative;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start}
+.room .sign{font-size:25px;font-weight:700;line-height:1;display:block}.room .say{display:block;font-size:16px;line-height:1.3;margin-top:6px;max-width:32ch;font-family:Barlow,system-ui,sans-serif}
+.room svg{position:absolute;inset:auto 0 0 0;width:100%;height:62%;display:block}
+.room:hover .sign{text-decoration:underline;text-underline-offset:4px}
+#scan{grid-area:scan;background:var(--scan)}#news{grid-area:news;background:var(--news)}#test{grid-area:test;background:var(--test)}
+#risk{grid-area:risk;background:var(--risk)}#trade{grid-area:trade;background:var(--trade)}
+#you{grid-area:you;color:#1b1d2a;background:repeating-linear-gradient(90deg,#e2b16f 0 46px,#dba963 46px 48px)}
+.door{position:absolute;z-index:2;width:12px;height:52px;background:#f3e3c8;right:-11px;top:44%}
+.door::after{content:"";position:absolute;width:20px;height:14px;background:#fff;border-radius:1px;left:-4px;top:19px;opacity:0;box-shadow:0 1px 3px #0006}
+.busy .door::after{animation:slip 3.6s ease-in-out infinite}
+@keyframes slip{0%{transform:translateX(-34px);opacity:0}20%,80%{opacity:1}100%{transform:translateX(34px);opacity:0}}
+#news .door::after{animation-delay:.6s}#test .door::after{animation-delay:1.2s}#risk .door::after{animation-delay:1.8s}#you .door::after{animation-delay:2.4s}
+#test .door{right:auto;left:47%;top:auto;bottom:-31px;transform:rotate(90deg)}
+#risk .door,#you .door{right:auto;left:-11px;transform:rotate(180deg)}
+@media(max-width:760px){.floor{gap:8px;padding:8px;grid:"scan news" 214px "risk test" 214px "you trade" 214px / 1fr 1fr;border-radius:0;margin-inline:-20px}
+.room{padding:12px}.room .sign{font-size:22px}.room .say{font-size:14.5px;line-height:1.25}.room svg{height:50%}
+.door{width:10px;height:44px;right:-9px}#news .door,#risk .door{right:auto;left:46%;top:auto;bottom:-26px;transform:rotate(90deg)}
+#test .door{left:-9px;bottom:auto;top:44%;transform:rotate(180deg)}#you .door{left:auto;right:-9px;top:44%;transform:none}}
+.sweep{transform-origin:120px 62px;animation:spin 5s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
+.nod{animation:nod 4s ease-in-out infinite alternate}@keyframes nod{to{transform:translate(1.5px,1px)}}
+.blink{animation:blink 2.4s steps(2) infinite}@keyframes blink{50%{opacity:.35}}
+</style>
+<main class="wrap">
+<div class="floor" id="floor" aria-label="The office, from above">
+  <button class="room" id="scan" data-to="s-scan"><span class="sign">Scanning</span><span class="say"></span><i class="door"></i></button>
+  <button class="room" id="news" data-to="s-desk"><span class="sign">News</span><span class="say"></span><i class="door"></i></button>
+  <button class="room" id="test" data-to="s-test"><span class="sign">Testing</span><span class="say"></span><i class="door"></i></button>
+  <button class="room" id="trade" data-to="s-trade"><span class="sign">Trading</span><span class="say"></span></button>
+  <button class="room" id="you" data-to="s-desk"><span class="sign">You, the head trader</span><span class="say"></span><i class="door"></i></button>
+  <button class="room" id="risk" data-to="s-risk"><span class="sign">Risk</span><span class="say"></span><i class="door"></i></button>
+</div>
+</main>
+
+<style>
+#s-desk{background:var(--oak);margin-top:34px;padding:38px 0 46px}
+#s-desk .top{display:flex;flex-wrap:wrap;gap:16px 40px;justify-content:space-between;align-items:center;margin-bottom:22px}
+.cards{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr))}
+.card{background:var(--paper);border-radius:3px;padding:20px 22px 22px;display:flex;flex-direction:column;gap:12px;box-shadow:0 2px 0 var(--oak2)}
+.card .who{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.card .who b{font:700 32px/1 "Barlow Semi Condensed",sans-serif}
+.card .who span{font-weight:500}.card p{font-size:16.5px}
+.chart{width:100%;height:112px;display:block}.chart text{font:500 13px Barlow,sans-serif;fill:var(--soft)}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:14.5px;line-height:1.25}.three b{display:block;font:700 23px/1.1 "Barlow Semi Condensed",sans-serif}
+.quote{border-top:1px solid var(--line);padding-top:12px;font-size:15.5px}
+.acts{display:flex;gap:10px;margin-top:auto;align-items:center;flex-wrap:wrap}
+.btn{border:0;border-radius:4px;min-height:46px;padding:0 24px;font-size:19px;font-weight:600;cursor:pointer;background:var(--up);color:light-dark(#fff,#0c1a13)}
+.btn.no{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--soft)}.btn:disabled{opacity:.55;cursor:default}
+.stamp{display:inline-block;font:700 18px/1 "Barlow Semi Condensed",sans-serif;color:var(--down);border:2.5px solid;border-radius:4px;padding:8px 12px;transform:rotate(-2deg)}
+.stamp.yes{color:var(--up)}
+.switch{display:flex;gap:12px;align-items:center;max-width:470px;font-size:16px;line-height:1.3;cursor:pointer;color:light-dark(#1b1d2a,#fff)}
+.switch input{appearance:none;flex:none;width:54px;height:32px;border-radius:16px;background:light-dark(#8b6330,#3d2a15);position:relative;margin:0;cursor:pointer;transition:background .15s}
+.switch input::after{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#fff;left:4px;top:4px;transition:left .15s}
+.switch input:checked{background:#0b7a4b}.switch input:checked::after{left:26px}.empty{font-size:19px;max-width:60ch}
+</style>
+<section id="s-desk" hidden><div class="wrap">
+  <div class="top"><h2 id="deskhead">On your desk</h2>
+  <label class="switch" id="practice"><input type="checkbox" id="practice-on"><span><b>Practice.</b> Let me buy the ideas of rules that failed their test, too. Paper money.</span></label></div>
+  <div class="cards" id="cards"></div>
+</div></section>
+
+<style>
+.two{display:grid;gap:44px 56px;grid-template-columns:1.25fr 1fr;padding-top:46px}@media(max-width:900px){.two{grid-template-columns:1fr}}
+.lead{font-size:18px;margin-top:8px;max-width:62ch}.tag{display:inline-block;color:#fff;font:700 18px/1 "Barlow Semi Condensed",sans-serif;padding:7px 11px;border-radius:3px;margin-bottom:12px}
+.rule{padding:16px 0;border-top:1px solid var(--line)}.rule:first-of-type{margin-top:18px}
+.rule .row{display:flex;justify-content:space-between;gap:14px;align-items:baseline;flex-wrap:wrap}
+.bar{display:grid;grid-template-columns:118px 1fr 46px;gap:10px;align-items:center;font-size:15px;margin-top:6px}.bar i{height:14px;border-radius:2px;display:block}
+.bar b{font-family:"Barlow Semi Condensed",sans-serif;font-size:17px;text-align:right}
+.rule small{font-size:15px;color:var(--soft);display:block;margin-top:8px}
+.plot{width:100%;height:170px;display:block;margin-top:16px}.plot text{font:500 14px Barlow,sans-serif;fill:var(--soft)}
+.trades{display:grid;gap:16px;margin-top:18px}.trade{border-top:1px solid var(--line);padding-top:14px}
+.trade .row{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.trade b.big{font:700 22px/1 "Barlow Semi Condensed",sans-serif}
+.track{position:relative;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--down),var(--line) 45% 55%,var(--up));margin:14px 0 6px}
+.track i{position:absolute;top:-5px;width:4px;height:20px;background:var(--ink);border-radius:2px;margin-left:-2px}.track+div{display:flex;justify-content:space-between;font-size:14.5px;color:var(--soft)}
+.log{list-style:none;margin:18px 0 0;padding:0;font-size:16px}.log li{display:grid;grid-template-columns:72px 1fr;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.log b{font-weight:600}.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.chips span{border:1.5px solid var(--line);border-radius:3px;padding:4px 10px;font-size:15px}
+footer{margin-top:56px;background:light-dark(#1b1d2a,#05060a);color:#e9e7e1;padding:30px 0 38px;font-size:15.5px}footer a{color:#fff}footer p{max-width:86ch}
+.stack{display:grid;gap:44px;align-content:start}
+dl{margin:16px 0 0;display:grid;grid-template-columns:1fr auto;gap:0 16px}dt,dd{margin:0;padding:9px 0;border-top:1px solid var(--line)}dd{text-align:right;font-weight:600}
+</style>
+<div class="wrap" id="rooms" hidden>
+<div class="two">
+  <section id="s-test"><span class="tag" style="background:var(--test)">Testing</span><h2 id="testhead"></h2>
+    <p class="lead soft">What $1,000 made on an average day in a trade, in cents, after costs. Prices from 2017 to July 2026.</p><div id="rules"></div></section>
+  <div class="stack">
+  <section id="s-risk"><span class="tag" style="background:var(--risk)">Risk</span><h2 id="riskhead"></h2><svg class="plot" id="plot" role="img" aria-label="The paper account over the last months"></svg><dl id="limits"></dl></section>
+  <section id="s-trade"><span class="tag" style="background:var(--trade)">Trading</span><h2 id="tradehead"></h2><div class="trades" id="trades"></div></section>
+  <section id="s-scan"><span class="tag" style="background:var(--scan)">Scanning</span><h2>What the rooms did</h2><div class="chips" id="rest"></div><ul class="log" id="log"></ul></section>
+  </div>
+</div>
+</div>
+<footer><div class="wrap"><p id="foot">Paper money only. The ideas come from five fixed rules, written after the descriptions in <a href="https://github.com/Jakeschincariol/quant-os">QuantOS</a>, not from an AI. The 10,000 outcomes are made of each stock's own past days with its average rise taken out: they show how rough the ride can be, not where the price will go. None of this is advice.</p></div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd = (x, sign) => (x < 0 ? '−' : sign ? '+' : '') + '$' + Math.abs(x).toLocaleString('en-US', Math.abs(x) >= 10 ? {maximumFractionDigits: 0} : {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const price = x => '$' + x.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const day = (d, long) => new Date(d + 'T12:00').toLocaleDateString('en-US', long ? {weekday: 'long', month: 'long', day: 'numeric'} : {weekday: 'long'});
+const clock = t => { const [h, m] = t.slice(11).split(':'); return `${h % 12 || 12}:${m} ${h < 12 ? 'AM' : 'PM'}`; };
+const many = (n, one, more) => n + ' ' + (n === 1 ? one : more || one + 's');
+const RULE = {breakout: 'Breakout', pullback: 'Pullback', mean_reversion: 'Dip', liquidity_sweep: 'Sweep', long_term: 'Long-term'};
+
+// ---------------------------------------------------------------- the office, drawn
+const person = (x, y, turn, shirt, hair) => `<g transform="translate(${x} ${y}) rotate(${turn})"><g class="nod" style="animation-delay:-${(x * 7 + y) % 40 / 10}s"><path d="M-10 -2q-1 -9 4 -13M10 -2q1 -9 -4 -13" stroke="${shirt}" stroke-width="5" stroke-linecap="round" fill="none"/><ellipse rx="14" ry="7.5" fill="${shirt}"/><circle r="7" cy="-1" fill="${hair}"/></g></g>`;
+const table = (x, y, w, h) => `<rect x="${x}" y="${y + 2}" width="${w}" height="${h}" rx="3" fill="#0003"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f3e3c8"/>`;
+const screen = (x, y, w, c) => `<path d="M${x} ${y + 4}l-4 11h${w + 8}l-4 -11z" fill="${c}" opacity=".35"/><rect x="${x}" y="${y}" width="${w}" height="4" rx="1.5" fill="#1b1d2a"/>`;
+const plant = (x, y) => `<g transform="translate(${x} ${y})"><circle r="9" fill="#7b4a2b"/>${[0, 60, 120, 180, 240, 300].map(a => `<ellipse rx="4.4" ry="10" cy="-8" fill="${a % 120 ? '#3f8f5b' : '#2f7a4a'}" transform="rotate(${a})"/>`).join('')}</g>`;
+const sheet = (x, y, a, w = 15, h = 20) => `<g transform="translate(${x} ${y}) rotate(${a})"><rect width="${w}" height="${h}" rx="1" fill="#fff"/><path d="M3 5h${w - 6}M3 8.5h${w - 6}M3 12h${w - 9}" stroke="#9a9dab" stroke-width="1.3"/></g>`;
+const scenes = {
+  scan: () => `<circle cx="120" cy="64" r="43" fill="#0003"/><circle cx="120" cy="62" r="43" fill="#f3e3c8"/><circle cx="120" cy="62" r="36" fill="#0d2f33"/><g fill="none" stroke="#5fd3c4" stroke-opacity=".5"><circle cx="120" cy="62" r="24"/><circle cx="120" cy="62" r="12"/><path d="M84 62h72M120 26v72"/></g><path class="sweep" d="M120 62V26a36 36 0 0 1 25.500 10.500z" fill="#5fd3c4" opacity=".55"/><g fill="#ffd27a"><circle class="blink" cx="134" cy="48" r="2.600"/><circle cx="104" cy="72" r="2.200"/><circle class="blink" cx="110" cy="44" r="2"/></g>${person(62, 62, 90, '#f0a04b', '#3b2417')}${person(178, 60, -90, '#e8e4da', '#1b1d2a')}${table(8, 84, 42, 20)}${screen(16, 87, 24, '#8ff0e2')}${plant(222, 94)}`,
+  news: () => `${table(48, 40, 144, 38)}${sheet(58, 47, -8, 22, 27)}${sheet(88, 46, 5, 22, 27)}${sheet(122, 48, -4, 22, 27)}${sheet(154, 45, 9, 22, 27)}${person(80, 92, 0, '#2b5797', '#c98a3c')}${person(150, 93, 0, '#f3e3c8', '#1b1d2a')}${person(116, 26, 180, '#1f7a74', '#6b3a1e')}${[0, 1, 2, 3].map(i => `<rect x="${206 - i}" y="${74 - i * 3}" width="24" height="30" rx="1" fill="${i % 2 ? '#fff' : '#ece7dc'}"/>`).join('')}${plant(18, 92)}`,
+  test: () => `<rect x="66" y="16" width="108" height="86" rx="4" fill="#0003"/><rect x="66" y="13" width="108" height="86" rx="4" fill="#f3e3c8"/>${[0, 1, 2, 3, 4].map(r => Array.from({length: r + 5}, (_, i) => `<circle cx="${120 + (i - (r + 4) / 2) * 10}" cy="${22 + r * 8}" r="1.700" fill="#5f4b8f"/>`).join('')).join('')}${[6, 13, 21, 27, 24, 16, 9, 4].map((h, i) => `<rect x="${78 + i * 10.6}" y="${93 - h}" width="9" height="${h}" fill="${i < 3 ? '#c8553d' : '#2f7a4a'}"/>`).join('')}<circle class="blink" cx="125" cy="30" r="2.800" fill="#e08a1e"/>${person(42, 58, 90, '#e8e4da', '#2a1a12')}${person(198, 52, -90, '#d96c4f', '#d9b36c')}${plant(222, 96)}`,
+  risk: () => `<circle cx="66" cy="62" r="42" fill="#0003"/><circle cx="66" cy="59" r="42" fill="#c9ccd6"/><circle cx="66" cy="59" r="34" fill="#8f94a5"/>${[0, 45, 90, 135, 180, 225, 270, 315].map(a => `<circle cx="66" cy="21" r="2.600" fill="#5b6072" transform="rotate(${a} 66 59)"/>`).join('')}<g stroke="#1b1d2a" stroke-width="5" stroke-linecap="round">${[0, 60, 120].map(a => `<path d="M66 41v36" transform="rotate(${a} 66 59)"/>`).join('')}</g><circle cx="66" cy="59" r="8" fill="#e2b16f"/>${table(134, 36, 86, 30)}${screen(148, 40, 26, '#ffd7cf')}${screen(182, 40, 26, '#ffd7cf')}${person(178, 84, 0, '#1b1d2a', '#e6e1d6')}`,
+  trade: () => `${[16, 92, 168].map((x, i) => table(x, 34, 62, 28) + screen(x + 5, 38, 23, '#a9ccff') + screen(x + 34, 38, 23, '#a9ccff') + person(x + 31, 80, 0, ['#e8e4da', '#f0a04b', '#1f7a74'][i], ['#1b1d2a', '#6b3a1e', '#c98a3c'][i])).join('')}<path d="M18 16h204" stroke="#1b1d2a" stroke-width="5" stroke-linecap="round"/><path class="blink" d="M24 21l20 5 20 -3 24 6 22 -5 26 4 24 -7 28 3 26 -6" stroke="#a9ccff" stroke-width="2" fill="none"/>`,
+  you: n => `<rect x="34" y="36" width="172" height="46" rx="6" fill="#0003"/><rect x="34" y="33" width="172" height="46" rx="6" fill="#7b4a2b"/><rect x="38" y="37" width="164" height="38" rx="4" fill="#8f5a36"/>${Array.from({length: Math.min(n, 5)}, (_, i) => sheet(84 + i * 15, 41 + (i * 7) % 5, [-9, 6, -4, 10, -6][i], 19, 25)).join('')}<circle cx="54" cy="52" r="7" fill="#fff"/><circle cx="54" cy="52" r="4.600" fill="#4a2a17"/><circle cx="188" cy="50" r="11" fill="#ffe9ad" opacity=".85"/><circle cx="188" cy="50" r="6" fill="#1f7a74"/><path d="M96 104q0 -20 24 -20t24 20z" fill="#1b1d2a"/>${person(120, 96, 0, '#fff', '#2a1a12')}`,
+};
+const draw = (id, n) => { $(id).querySelector('svg')?.remove(); $(id).insertAdjacentHTML('beforeend', `<svg viewBox="0 0 240 112" aria-hidden="true">${scenes[id](n)}</svg>`); };
+
+// ---------------------------------------------------------------- your answers
+const topic = /^#desk-[0-9a-f]{32}$/.test(location.hash) ? location.hash.slice(1) : '';
+const sent = {};
+const send = async (text, button) => {
+  button.disabled = true;
+  try { if (!(await fetch(`https://ntfy.sh/${topic}-yes`, {method: 'POST', body: text})).ok) throw 0; sent[text] = 1; $('sub').textContent = 'Sent. The desk confirms within a minute.'; }
+  catch { button.disabled = false; $('sub').textContent = 'That did not go through. Are you online?'; }
+};
+
+// ---------------------------------------------------------------- the page
+const histogram = (o, spend) => {
+  const w = 340, h = 88, n = o.bars.length, top = Math.max(...o.bars), step = (o.to - o.from) / n, x = v => (v - o.from) / (o.to - o.from) * w;
+  const bars = o.bars.map((c, i) => { const mid = o.from + (i + .5) * step, t = Math.max(1.5, Math.sqrt(c / top) * (h - 6)); return `<rect x="${(i * w / n + .8).toFixed(1)}" y="${(h - t).toFixed(1)}" width="${(w / n - 1.6).toFixed(1)}" height="${t.toFixed(1)}" fill="var(--${mid < 0 ? 'down' : 'up'})"/>`; }).join('');
+  return `<svg class="chart" viewBox="0 0 ${w} 110" role="img" aria-label="10,000 outcomes from ${usd(o.from * spend, 1)} to ${usd(o.to * spend, 1)}">${bars}<path d="M0 ${h}h${w}M${x(0).toFixed(1)} 0v${h + 5}" stroke="var(--soft)" stroke-width="1.200"/><text x="0" y="106">${usd(o.from * spend, 1)}</text><text x="${x(0).toFixed(1)}" y="106" text-anchor="middle">$0</text><text x="${w}" y="106" text-anchor="end">${usd(o.to * spend, 1)}</text></svg>`;
+};
+const card = (i, s) => {
+  const o = i.outcomes, spend = (i.shares * i.price || i.money) / 100, r = s.rules[i.rule], n = i.news || {stories: 0};
+  const mood = n.score > .15 ? 'mostly good' : n.score < -.15 ? 'mostly bad' : 'mixed';
+  const out = i.target ? `It sells at ${price(i.stop)} or ${price(i.target)}, or after a month.` : i.rule === 'long_term' ? `It sells at ${price(i.stop)}, or after a year.` : `It sells at ${price(i.stop)}, once it is back at its average, or after a month.`;
+  const acts = i.answer === 'buy' ? `<span class="stamp yes">You said yes</span><span class="soft">Bought at the open on ${day(i.open)}</span>`
+    : i.answer === 'skip' ? '<span class="stamp">You said no</span>'
+    : i.answer === 'done' ? '<span class="stamp yes">Done</span>'
+    : i.no ? `<span class="stamp">${/not passed/.test(i.no) ? 'Watching only' : 'Not now'}</span><span class="soft">${esc(/not passed/.test(i.no) ? 'Its rule failed the test.' : i.no)}</span>`
+    : `<button class="btn" data-say="buy ${esc(i.id)}" ${topic ? '' : 'disabled'}>Buy</button><button class="btn no" data-say="skip ${esc(i.id)}" ${topic ? '' : 'disabled'}>Skip</button><span class="soft">Paper money</span>`;
+  return `<article class="card"><div class="who"><b>${esc(i.symbol)}</b><span>${esc(i.name || '')}</span></div><p><b>${RULE[i.rule]}.</b> ${esc(r.says)}</p>
+  <p>${i.shares ? `Buy ${many(i.shares, 'share')} for about ${usd(i.shares * i.price)}.` : `One share costs ${price(i.price)}, more than the desk may spend.`} ${out}</p>
+  <div><p class="soft" style="font-size:15px">How it could end, 10,000 times</p>${histogram(o, spend)}</div>
+  <div class="three num"><div><b>${Math.round(o.wins)}%</b>end with a gain</div><div><b class="down">${usd(o.bad * spend, 1)}</b>a bad one</div><div><b class="up">${usd(o.good * spend, 1)}</b>a good one</div></div>
+  <p class="quote soft">${n.stories ? `${many(n.stories, 'news story', 'news stories')}, ${mood}. “${esc(n.headline)}”` : 'No news on it since the day before.'}</p><div class="acts">${acts}</div></article>`;
+};
+const show = s => {
+  const waiting = s.ideas.filter(i => !i.no && !i.answer), yes = s.ideas.filter(i => i.answer === 'buy'), seats = Object.values(s.rules).filter(r => r.seat).length;
+  $('head').textContent = s.halted ? 'Stopped for today' : waiting.length ? `${many(waiting.length, 'trade waits', 'trades wait')} for your yes` : yes.length ? `${many(yes.length, 'trade')} ready for the open` : s.found ? 'Nothing to decide' : 'No ideas today';
+  const found = `After ${day(s.scanned)}’s close the rules found ${many(s.found, 'idea')} in ${s.markets} markets`;
+  $('sub').textContent = !s.scanned ? 'The first scan comes 45 minutes after the next close.' : s.halted ? `The account lost more than $${s.limit} today, so nothing new is bought.` : waiting.length || yes.length ? `Bought at the open on ${day(s.next, 1)}, if you say yes. It is all paper money.` : !s.found ? `The rules looked at ${s.markets} markets after ${day(s.scanned)}’s close. None says buy.` : seats || s.practice ? found + '.' : `${found}, but no rule has passed its test yet. So the desk watches and keeps score.`;
+  $('money').hidden = false; $('money').innerHTML = `<b>${price(s.equity)}</b><span><span class="${s.today < 0 ? 'down' : 'up'}">${usd(s.today, 1)}</span> today, paper money</span>`;
+
+  const open = s.trades.filter(t => t.got === null), done = s.trades.filter(t => t.got !== null), say = (id, t) => { $(id).querySelector('.say').textContent = t; };
+  say('scan', s.scanned ? `${s.markets} markets, ${many(s.found, 'idea')}` : 'Waiting for the close');
+  say('news', s.found ? `${many(s.news.stories || 0, 'story', 'stories')} read on ${s.found === 1 ? 'it' : 'them'}` : 'Nothing to read up on');
+  say('test', s.found ? `10,000 outcomes for each idea` : 'Five rules, ten years of prices');
+  say('risk', s.halted ? 'Trading is stopped' : `${usd(s.today, 1)} today. It stops at −$${s.limit}`);
+  say('trade', open.length ? `${many(open.length, 'open trade')}` : 'No open trades');
+  say('you', waiting.length ? `${many(waiting.length, 'trade waits', 'trades wait')} for your yes` : s.found ? 'Nothing to decide' : 'Your desk is clear');
+  for (const id in scenes) draw(id, s.found);
+  $('floor').classList.toggle('busy', s.found > 0);
+
+  for (const id of ['s-desk', 'rooms']) $(id).hidden = false;
+  $('deskhead').textContent = s.found ? `On your desk: ${many(s.found, 'idea')}` : 'Your desk is clear';
+  $('practice').hidden = seats === 5; $('practice-on').checked = s.practice; $('practice-on').disabled = !topic;
+  $('cards').innerHTML = s.ideas.length ? s.ideas.map(i => card(i, s)).join('') : '<p class="empty">On most days a few of the rules find something. New ideas come 45 minutes after the close.</p>';
+
+  $('testhead').textContent = seats ? `${many(seats, 'rule')} of five passed` : 'No rule has passed yet';
+  const top = Math.max(...Object.values(s.rules).flatMap(r => [r.day, r.holding]));
+  $('rules').innerHTML = Object.entries(s.rules).sort((a, b) => b[1].t - a[1].t).map(([k, r]) => {
+    const n = s.record[k] || {}, total = (n.open || 0) + (n.done || 0);
+    return `<div class="rule"><div class="row"><h3>${RULE[k]}</h3><b class="${r.seat ? 'up' : 'down'}">${r.seat ? 'Passed' : Math.round(r.day * 10) === Math.round(r.holding * 10) ? 'No better than holding' : r.day > r.holding ? 'Better, but no more than luck' : 'Holding did better'}</b></div>
+    <div class="bar num"><span>The rule</span><i style="width:${(r.day / top * 100).toFixed(1)}%;background:var(--test)"></i><b>${Math.round(r.day * 10)}¢</b></div>
+    <div class="bar num"><span>Just holding</span><i style="width:${(r.holding / top * 100).toFixed(1)}%;background:var(--oak2)"></i><b>${Math.round(r.holding * 10)}¢</b></div>
+    <small>${esc(r.says)} ${r.trades.toLocaleString('en-US')} trades, ${Math.round(r.won)}% won. ${total ? `Since ${day(s.since, 1).replace(/^\w+, /, '')}: ${many(total, 'trade')}, ${n.average > 0 ? '+' : ''}${n.average}% each; holding made ${n.holding > 0 ? '+' : ''}${n.holding}%.` : ''}</small></div>`;
+  }).join('');
+
+  $('riskhead').textContent = `The account: ${price(s.equity)}`;
+  const c = s.curve, svg = $('plot');
+  if (c.length > 1) { const w = svg.clientWidth || 460, h = 170, lo = Math.min(...c), hi = Math.max(...c), X = i => i / (c.length - 1) * (w - 70), Y = v => 14 + (hi - v) / (hi - lo || 1) * (h - 48), p = c.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.innerHTML = `<path d="${p}L${X(c.length - 1)} ${h - 22}L0 ${h - 22}z" fill="var(--risk)" opacity=".12"/><path d="${p}" fill="none" stroke="var(--risk)" stroke-width="2.500" stroke-linejoin="round"/><circle cx="${X(c.length - 1)}" cy="${Y(c.at(-1))}" r="4.500" fill="var(--risk)"/><text x="${X(c.length - 1) + 9}" y="${Y(c.at(-1)) + 5}">$${c.at(-1).toLocaleString('en-US')}</text><text x="0" y="${h - 4}">${c.length} trading days ago</text>`; } else svg.innerHTML = '';
+  $('limits').innerHTML = [['Today', `<span class="${s.today < 0 ? 'down' : 'up'}">${usd(s.today, 1)}</span>`], ['Stops for the day at', `−$${s.limit}`], ['Lost at most, if a trade hits its stop', '1%'], ['Trades at once', 'five, a fifth of the money each']].map(([a, b]) => `<dt>${a}</dt><dd class="num">${b}</dd>`).join('');
+
+  $('tradehead').textContent = open.length ? many(open.length, 'open trade') : 'No open trades';
+  const row = t => { const made = ((t.got ?? t.price) - t.paid) * t.shares, hi = t.target || t.paid + (t.paid - t.stop) * 2, at = Math.max(0, Math.min(100, (t.price - t.stop) / (hi - t.stop) * 100));
+    return `<div class="trade"><div class="row"><b class="big">${esc(t.shares)} ${esc(t.symbol)}</b><b class="big num ${made < 0 ? 'down' : 'up'}">${usd(made, 1)}</b></div>` + (t.got === null
+      ? `<div class="track"><i style="left:${at.toFixed(1)}%"></i></div><div class="num"><span>stop ${price(t.stop)}</span><span>now ${price(t.price)}</span><span>${t.target ? 'target ' + price(t.target) : ''}</span></div>` : `<p class="soft">Sold at ${price(t.got)}, because ${esc(t.why)}.</p>`) + '</div>'; };
+  const other = s.positions.filter(p => !open.some(t => t.symbol === p[0]));
+  $('trades').innerHTML = (open.concat(done).map(row).join('') || '<p class="lead soft">The desk buys nothing without your yes.</p>') + (other.length ? `<p class="soft">The bot also holds ${other.map(p => `${Math.abs(p[1])} ${esc(p[0])}${p[1] < 0 ? ' (sold short)' : ''}`).join(', ')}.</p>` : '');
+  $('rest').innerHTML = s.rest.map(([a, r]) => `<span>${esc(a)}, ${RULE[r]}</span>`).join('');
+  $('log').innerHTML = s.log.slice().reverse().map(([t, room, text]) => `<li><span class="soft num">${esc(clock(t))}</span><span><b>${esc(room)}</b> ${esc(text)}</span></li>`).join('');
+};
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.to) $(b.dataset.to).scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'});
+  if (b.dataset.say) send(b.dataset.say, b);
+});
+$('practice-on').addEventListener('change', e => send(`practice ${e.target.checked ? 'on' : 'off'}`, e.target).then(() => { e.target.disabled = false; }));
+
+// ---------------------------------------------------------------- the news from the server
+const unpack = async text => JSON.parse(await new Response(new Blob([Uint8Array.from(atob(text), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+const SNAPSHOT = null;
+if (SNAPSHOT) show(SNAPSHOT);
+else if (!topic) $('sub').textContent = 'Open it from the link in an alert on your phone. The link holds the secret name of your desk.';
+else {
+  for (const id in scenes) draw(id, 0);
+  new EventSource(`https://ntfy.sh/${topic}/sse?since=latest`).onmessage = async e => { const m = JSON.parse(e.data); if (m.event === 'message') show(await unpack(m.message)); };
+}
+}
+</script>
+</body>
+</html>
