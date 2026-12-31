@@ -47,12 +47,15 @@ run these in order:
 
 `orb_vwap_backtest.py` was the first test of the idea, on SPY and QQQ.
 
-Two tests decide whether the futures policy trades on the paper account. Their marks were set before
-any result; no result yet:
+Three tests decide whether the futures policy trades on the paper account:
 
-- `futures_ai_starts.py`: does it make money whatever day it began to learn? It keeps the character of
-  its first 250 days for years, and its whole record comes from two starting days.
-- `futures_ai_on_qqq.py`: does it make the same choices on QQQ, which the Alpaca account can trade?
+- `futures_ai_starts.py`: does it make money whatever day it began to learn? A little, but not clearly
+  more than luck: its earlier results came from two good starting days
+  ([results](../../reports/futures_ai_starts/README.md)). So it does not trade.
+- `futures_ai_other_markets.py`: does it work on the S&P 500, the Dow and the Russell 2000, which it has
+  never seen, if a run stops after three years? The marks are set; no result yet.
+- `futures_ai_on_qqq.py`: does it make the same choices on QQQ, which the Alpaca account can trade? The
+  marks are set; no result yet.
 
 ## Stock prices
 

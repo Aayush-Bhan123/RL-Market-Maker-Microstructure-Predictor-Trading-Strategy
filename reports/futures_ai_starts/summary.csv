@@ -1,0 +1,6 @@
+period,days,bought or sold a day,bps a day before costs,after costs,percent a year,sharpe,t,"worst fall, percent","worst day, percent"
+older: Jul 2011 to Mar 2017,1428.0,4.27,1.32,-0.29,-0.74,-0.09,-0.2,15.62,-2.86
+new: Apr 2017 to Jun 2020,805.0,4.54,3.43,1.71,4.32,0.62,1.11,6.64,-1.91
+chosen on: Jul 2020 to 2024,1124.0,5.84,3.45,1.24,3.12,0.39,0.82,7.28,-1.69
+checked on: 2025 to Jul 2026,387.0,5.89,4.92,2.69,6.78,0.75,0.93,5.48,-1.55
+all,3744.0,4.97,2.78,0.91,2.28,0.28,1.07,15.62,-2.86

@@ -145,22 +145,22 @@ def score() -> int:
     average = np.nanmean(table[:, :, firsts[0] :], axis=1)  # every run that has begun, one vote
     when = days[firsts[0] :]
 
-    def line(k):
+    def period(k):
         r = describe(average[0][None, k], average[1][None, k], average[2][None, k])
         r.pop("runs that made money")
         return r
 
-    s = pd.DataFrame({n: line((when >= a) & (when <= b)) for n, (a, b) in PERIODS.items()}).T
+    s = pd.DataFrame({n: period((when >= a) & (when <= b)) for n, (a, b) in PERIODS.items()}).T
     y = pd.Series(average[1], when).groupby(lambda d: d[:4]).agg(["mean", "count"])
     age = np.arange(len(days))[None] - np.array(firsts)[:, None]
     ages = {n: np.nanmean(np.where((age >= a) & (age < b), table[1], np.nan), axis=0)
             for n, (a, b) in AGES.items()}  # fmt: skip
-    ages = pd.DataFrame({n: _line(x[~np.isnan(x)]) for n, x in ages.items()}).T
+    ages = pd.DataFrame({n: line(x[~np.isnan(x)]) for n, x in ages.items()}).T
     each = {}
     for j, first in enumerate(firsts):
         x = table[1, j, first:]
         others = average[1][first - firsts[0] :]
-        each[days[first]] = {**_line(x), "average of all runs, same days": others.mean()}
+        each[days[first]] = {**line(x), "average of all runs, same days": others.mean()}
     each = pd.DataFrame(each).T
 
     pd.set_option("display.width", 220, "display.max_columns", 30, "display.max_rows", 60)
@@ -184,7 +184,7 @@ def score() -> int:
     return 0
 
 
-def _line(x: np.ndarray) -> dict:
+def line(x: np.ndarray) -> dict:
     return {"days": len(x), "bps a day": x.mean(), "t": x.mean() / x.std(ddof=1) * len(x) ** 0.5}
 
 
