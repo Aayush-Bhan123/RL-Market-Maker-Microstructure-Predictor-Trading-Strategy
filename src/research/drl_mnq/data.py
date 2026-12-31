@@ -236,7 +236,10 @@ def build_features(price: np.ndarray, open_px: np.ndarray, high: Optional[np.nda
     feats.append(pos); names.append("orb_pos")
     assert names[-len(ORB_FEATURES):] == ORB_FEATURES
 
-    X = np.clip(np.stack(feats, axis=2), -CLIP, CLIP).astype(np.float32)
+    X = np.empty((D, T, len(feats)), dtype=np.float32)          # one input at a time: the server has 2 GB
+    for i, f in enumerate(feats):
+        X[:, :, i] = np.clip(f, -CLIP, CLIP)
+        feats[i] = None
     return ret, sig, X, names, ok
 
 
@@ -277,7 +280,12 @@ def liquidity_features(price: np.ndarray, open_px: np.ndarray, high: np.ndarray,
 
 
 def load_days(include_ibkr: bool = True) -> DayData:
-    raw = load_rth(include_ibkr)
+    return from_bars(load_rth(include_ibkr))
+
+
+def from_bars(raw: pd.DataFrame) -> DayData:
+    """Minute bars of the regular session -> one row a day, with every input. Needs the columns
+    session_day, sess_min, open, high, low, close, volume and source."""
     close = raw.pivot_table(index="session_day", columns="sess_min", values="close", aggfunc="last")
     close = close.reindex(columns=range(OPEN_SM, FLAT_SM + 1))
     grid = lambda col: raw.pivot_table(index="session_day", columns="sess_min", values=col,

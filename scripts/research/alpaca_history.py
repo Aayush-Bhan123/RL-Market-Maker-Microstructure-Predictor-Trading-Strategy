@@ -10,6 +10,10 @@ file is skipped, so a stopped run goes on where it was.
 
     python scripts/research/alpaca_history.py
     python scripts/research/alpaca_history.py --symbols SPY,QQQ --timeframes 1Day
+    python scripts/research/alpaca_history.py --symbols QQQ --timeframes 1Min --feed iex
+
+`--feed iex` gets the trades of one exchange, which is what the free plan shows as it happens. They
+start in July 2020 and go to a folder of their own.
 
 The list is today's. Companies that failed or were bought since 2016 are not on it, so a test on
 these files looks better than the past really was.
@@ -89,9 +93,13 @@ def ask(client, queue: Queue, url: str, params: dict, tries: int = 6) -> dict:
         time.sleep(30)
 
 
-def pages(client, queue, symbol: str, timeframe: str, end: str) -> Iterator[pd.DataFrame]:
+def folder(timeframe: str, feed: str = "sip") -> Path:
+    return OUT / (timeframe if feed == "sip" else f"{timeframe}_{feed}")
+
+
+def pages(client, queue, symbol, timeframe: str, end: str, feed="sip") -> Iterator[pd.DataFrame]:
     params = {"timeframe": timeframe, "start": START, "end": end, "limit": 10000}
-    params.update(feed="sip", adjustment="all")
+    params.update(feed=feed, adjustment="all")
     url = f"{client.config.data_base_url}/v2/stocks/{symbol}/bars"
     while True:
         got = ask(client, queue, url, params)
@@ -102,16 +110,16 @@ def pages(client, queue, symbol: str, timeframe: str, end: str) -> Iterator[pd.D
         params["page_token"] = got["next_page_token"]
 
 
-def save(client, queue, symbol: str, timeframe: str, end: str) -> str:
+def save(client, queue, symbol: str, timeframe: str, end: str, feed: str = "sip") -> str:
     """Downloads one file. Returns what happened, for the log."""
-    path = OUT / timeframe / f"{symbol}.csv.gz"
+    path = folder(timeframe, feed) / f"{symbol}.csv.gz"
     if path.exists():
         return "already there"
     free = shutil.disk_usage(REPO).free / 1e9
     if free < MIN_FREE_GB:
         return f"FAILED: only {free:.1f} GB of disk left, and the bot needs some"
     try:
-        parts = list(pages(client, queue, symbol, timeframe, end))
+        parts = list(pages(client, queue, symbol, timeframe, end, feed))
     except (AlpacaHTTPError, OSError) as exc:
         return f"FAILED: {exc}"
     d = pd.concat(parts) if parts else pd.DataFrame()
@@ -130,6 +138,7 @@ def main() -> int:
     )
     ap.add_argument("--symbols", help="comma-separated (default: everything the bot looks at)")
     ap.add_argument("--timeframes", default=",".join(TIMEFRAMES))
+    ap.add_argument("--feed", choices=["sip", "iex"], default="sip", help="sip: all exchanges")
     a = ap.parse_args()
     symbols = a.symbols.upper().split(",") if a.symbols else bot_symbols()
     load_env()
@@ -139,7 +148,7 @@ def main() -> int:
     queue, missing, failed = Queue(), [], False
     jobs = [(s, timeframe) for timeframe in a.timeframes.split(",") for s in symbols]
     with ThreadPoolExecutor(WORKERS) as pool:
-        notes = pool.map(lambda job: save(client, queue, *job, end), jobs)
+        notes = pool.map(lambda job: save(client, queue, *job, end, a.feed), jobs)
         for i, ((symbol, timeframe), note) in enumerate(zip(jobs, notes), 1):
             print(f"{i}/{len(jobs)} {symbol} {timeframe}: {note}", flush=True)
             failed |= note.startswith("FAILED")

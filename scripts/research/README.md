@@ -47,6 +47,9 @@ run these in order:
 
 `orb_vwap_backtest.py` was the first test of the idea, on SPY and QQQ.
 
+`futures_ai_on_qqq.py` checks whether the futures policy can trade QQQ on the paper account. Its marks
+were set before any result; no result yet.
+
 ## Stock prices
 
 `alpaca_history.py` downloads daily and 5-minute prices since 2016 for the 138 stocks and ETFs the bot

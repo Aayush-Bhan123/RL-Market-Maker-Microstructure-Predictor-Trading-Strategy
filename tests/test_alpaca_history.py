@@ -112,3 +112,15 @@ def test_the_list_covers_every_strategy():
     names = H.bot_symbols()
     assert {"SPY", "QQQ", "VXX", "XLK", "TLT", "SNAP", "NVDA"} <= set(names)
     assert len(names) == len(set(names)) > 100
+
+
+def test_the_one_exchange_the_bot_sees_goes_to_its_own_folder(tmp_path):
+    a = Alpaca(
+        [{"bars": [bar("2020-07-27T13:31:00Z", 1)]}, {"bars": [bar("2020-07-27T13:30:00Z", 2)]}]
+    )
+    queue = H.Queue()
+    for feed in ("iex", "sip"):
+        H.save(a, queue, "QQQ", "1Min", "end", feed)
+    assert [call[2]["feed"] for call in a.calls] == ["iex", "sip"]
+    assert pd.read_csv(tmp_path / "1Min_iex" / "QQQ.csv.gz")["close"].tolist() == [1]
+    assert pd.read_csv(tmp_path / "1Min" / "QQQ.csv.gz")["close"].tolist() == [2]
