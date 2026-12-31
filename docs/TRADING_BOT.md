@@ -21,18 +21,22 @@ These jobs use the paths of those three files, so leave them where they are.
 | Step | Script | What it does |
 |---|---|---|
 | 1 | `premarket_check.py` | Checks the account, the market calendar, git, disk and battery, and runs the tests. It warns, and never stops the day. |
-| 2 | `pretrain_rl.py` | Trains the models for every pair that passes the cointegration test |
-| 3 | `sector_rotation.py` | Mondays: buys the two strongest sector ETFs and shorts the two weakest |
+| 2 | `pretrain_rl.py` | Off with the pairs. Trains the models for every pair that passes the cointegration test |
+| 3 | `sector_rotation.py` | Off. Mondays: buys the two strongest sector ETFs and shorts the two weakest |
 | | `vol_meanrev.py` | Shorts VXX when it is 30% above its 20-day average |
-| | `gap_fade.py` | Bets against overnight gaps of 5% or more; checks every 15 minutes until the close |
+| | `gap_fade.py` | Off. Bets against overnight gaps of 5% or more; checks every 15 minutes until the close |
 | | `factor_model.py` | Ranks stocks by predicted return; retrains on Mondays. Places no orders. |
 | | `news_signal.py` | Scores the news on each stock. Places no orders. |
-| 4 | `monday_session.py` | The pairs bot, from the open to the close. Despite its name, it runs every day. |
+| 4 | `monday_session.py` | Watches the daily loss limit and closes positions at the end of the day. Trades the pairs when they are on. Despite its name, it runs every day. |
 | 5 | `generate_daily_report.py` | Writes the day's PDF report |
 | 6 | `daily_review.py` | Checks the logs for known problems, writes a short brief, and shows a notification |
 
+The pairs, the sector rotation and the gap fade are off since December 31, 2026, because they
+[lose money on ten years of prices](../reports/bot_ten_years/README.md).
+
 If the day's loss reaches $200, every position closes within a minute or two, and nothing new opens
-until the next day. On other days, positions outside the pairs close at 15:50.
+until the next day. On other days, positions outside the pairs close at 15:50. With the pairs off,
+that is every position.
 
 ## Change a setting
 
@@ -40,7 +44,7 @@ The settings are at the top of `daily_autorun.sh`, with a comment on each. The s
 defaults written there. To change one for a single run, set it on the command line:
 
 ```bash
-GAP_FADE=0 bash scripts/daily_autorun.sh
+VOL_MEANREV=0 bash scripts/daily_autorun.sh
 ```
 
 | Setting | Default | |
@@ -48,7 +52,8 @@ GAP_FADE=0 bash scripts/daily_autorun.sh
 | `SIGNAL_MODE` | `hybrid` | `zscore` uses no model, `rl` only the model |
 | `ZSCORE_OVERRIDE` | 2.0 | Enter without the model from this many standard deviations; 0 turns it off |
 | `MAX_HOLDING_DAYS` | 7 | Close older pairs |
-| `SECTOR_ROTATION`, `VOL_MEANREV`, `GAP_FADE` | 1 | 0 turns the strategy off |
+| `PAIRS`, `SECTOR_ROTATION`, `GAP_FADE` | 0 | Off since December 31, 2026; 1 turns the strategy on |
+| `VOL_MEANREV` | 1 | 0 turns the VXX trade off |
 | `INTRADAY_SCALP`, `ORDER_FLOW` | 0 | Off since July 18 |
 | `FACTOR_TRADE`, `NEWS_OVERLAY` | 0 | 1 lets the factor ranking, or the news score, affect trades |
 | `WEEKEND_FLATTEN` | 1 | Close everything before a weekend or holiday |

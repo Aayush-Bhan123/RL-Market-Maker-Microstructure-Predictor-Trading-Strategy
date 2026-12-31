@@ -109,6 +109,15 @@ def test_a_clean_day_passes_every_check(dr, tmp_path):
     assert d["pnl"]["day"] == 1.0 and d["pnl"]["since_start"] == 1.0
 
 
+def test_a_strategy_that_is_off_needs_no_log(dr, tmp_path):
+    line = "On (1) or off (0): pairs 0, sector rotation 0, VXX short 1, gap fade 0\n"
+    _write_day(tmp_path, "2026-12-21", _snapshots(), gap_log="", autorun=line, pairs=())
+    (tmp_path / "rotation_2026-12-21.log").unlink()
+    assert _failed(dr, "2026-12-21") == set()
+    (tmp_path / "vol_meanrev_2026-12-21.log").unlink()  # this one was on
+    assert _failed(dr, "2026-12-21") == {"Side strategies wrote their logs"}
+
+
 def test_the_bugs_of_this_month_are_flagged(dr, tmp_path):
     events = (
         _snapshots(skip=[("09:40", "11:21")])

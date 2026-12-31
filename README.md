@@ -97,7 +97,11 @@ These come from the account equity in the session logs, day by day in
 script stops if the account is not a paper one (`run_alpaca_paper_pairs.py` has an explicit
 `--allow-live` override).
 
-**Pairs.** It trades the pairs in `config/selected_pairs.json`, refreshed by a weekly scan.
+The pairs, the sector rotation and the gap fade are **off since December 31, 2026**. Replayed on
+prices since 2016 they lose money, and make nothing even before costs
+([the test](reports/bot_ten_years/README.md)). `PAIRS=1` and the like switch them back on.
+
+**Pairs (off).** It trades the pairs in `config/selected_pairs.json`, refreshed by a weekly scan.
 
 - **Eligible:** once a day, the pair must pass a cointegration test (Engle-Granger, p < 0.20) on
   its last 252 daily closes.
@@ -111,13 +115,10 @@ script stops if the account is not a paper one (`run_alpaca_paper_pairs.py` has 
   entries pause when SPY or QQQ moves 2% and positions close at 2.5%. At −$200 for the day,
   everything closes and trading stops until the next day.
 
-**Other strategies.** Sector rotation, a volatility trade on VXX and an overnight gap fade are on.
-A factor model and a news score publish signals only. Scalping and order flow are off.
-
-**Do they work?** Not so far. Replayed on prices since 2016, the pairs, the gap fade and the sector
-rotation lose money, and make nothing even before costs. The VXX trade came up on 26 days, too few
-to tell ([the test](reports/bot_ten_years/README.md)). Trend following on 16 funds, a candidate to
-replace them, lost as well ([that test](reports/trend_funds/README.md)).
+**Other strategies.** A volatility trade on VXX is on. It came up on 26 days since 2018, too few to
+tell whether it works. Sector rotation, an overnight gap fade, scalping and order flow are off. A
+factor model and a news score publish signals only. Trend following on 16 funds was a candidate to
+replace them, and lost money as well ([that test](reports/trend_funds/README.md)).
 
 **Futures.** `scripts/run_orb_live_paper.py` paper-trades the opening-range breakout on Micro
 Nasdaq futures through Interactive Brokers. The rule did not work before 2017, so treat it as an

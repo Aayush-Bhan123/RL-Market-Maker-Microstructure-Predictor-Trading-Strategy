@@ -224,7 +224,12 @@ def build_digest(day: str, log_dir: Path = None, state_path: Path = None) -> dic
                 last = next((ln for ln in lines[i + 1 :] if ln and not ln.startswith(" ")), "")
                 errors.append(f"{name}: traceback ({last[:200]})")
     d["errors"] = [redact(x) for x in errors[:10]]
-    d["side_logs_missing"] = [n for n, t in logs.items() if not t.strip()]
+    # daily_autorun.sh writes which strategies are on. One that is off has no log.
+    switches = next((ln for ln in autorun.splitlines() if ln.startswith("On (1) or off (0)")), "")
+    off = {"gap_fade": "gap fade 0", "vol_meanrev": "VXX short 0", "rotation": "sector rotation 0"}
+    d["side_logs_missing"] = [
+        n for n, t in logs.items() if not t.strip() and off[n] not in switches
+    ]
 
     state = {}
     try:

@@ -46,6 +46,13 @@ LOG_DIR="$PROJ_DIR/data/live_sessions"
 DATE=$(TZ="America/New_York" date +%Y-%m-%d)
 RUN_LOG="$LOG_DIR/autorun_${DATE}.log"
 
+# ─── What trades ───
+# Off since Dec 31, 2026: on ten years of prices these three lose money, even before costs
+# (reports/bot_ten_years/README.md). 1 switches one back on.
+PAIRS="${PAIRS:-0}"
+SECTOR_ROTATION="${SECTOR_ROTATION:-0}"
+GAP_FADE="${GAP_FADE:-0}"
+
 # ─── Tunables (override via environment when launching manually) ───
 SIGNAL_MODE="${SIGNAL_MODE:-hybrid}"   # zscore | rl | hybrid
 RL_TIMESTEPS="${RL_TIMESTEPS:-50000}"  # PPO timesteps per pair during pretrain
@@ -94,7 +101,6 @@ SCALP_EXIT_Z="${SCALP_EXIT_Z:-0.5}"                 # exit when |z| reverts belo
 SCALP_MAX_HOLD_MIN="${SCALP_MAX_HOLD_MIN:-60}"      # max minutes to hold any scalp
 
 # ─── Tier-2: Sector ETF rotation (weekly) ───
-SECTOR_ROTATION="${SECTOR_ROTATION:-1}"             # 1 = enable weekly sector momentum rotation
 ROTATION_NOTIONAL="${ROTATION_NOTIONAL:-300}"       # $ per leg
 ROTATION_TOP="${ROTATION_TOP:-2}"                   # # of top-momentum ETFs to long
 ROTATION_BOTTOM="${ROTATION_BOTTOM:-2}"             # # of bottom-momentum ETFs to short
@@ -107,7 +113,6 @@ VOL_SPIKE_PCT="${VOL_SPIKE_PCT:-0.30}"              # VXX must be this % above i
 VOL_STOP_LOSS_PCT="${VOL_STOP_LOSS_PCT:-0.10}"      # cover if VXX rises this % from entry
 
 # ─── Tier-2: Overnight gap fade (continuous) ───
-GAP_FADE="${GAP_FADE:-1}"                           # 1 = run gap-fade loop in background
 GAP_NOTIONAL="${GAP_NOTIONAL:-200}"                 # $ per fade trade
 GAP_THRESHOLD="${GAP_THRESHOLD:-0.05}"              # min |overnight gap| to fade
 GAP_STOP_LOSS_PCT="${GAP_STOP_LOSS_PCT:-0.03}"      # adverse stop
@@ -159,6 +164,7 @@ mkdir -p "$LOG_DIR"
 
 echo "═══════════════════════════════════════════════" >> "$RUN_LOG"
 echo "Daily Autorun — $DATE" >> "$RUN_LOG"
+echo "On (1) or off (0): pairs $PAIRS, sector rotation $SECTOR_ROTATION, VXX short $VOL_MEANREV, gap fade $GAP_FADE" >> "$RUN_LOG"
 echo "Signal mode: $SIGNAL_MODE | RL timesteps: $RL_TIMESTEPS | RL tf: $RL_TIMEFRAME" >> "$RUN_LOG"
 echo "Multi-tf: $MULTI_TIMEFRAME (intraday $INTRADAY_TIMEFRAME) | Overnight: flatten if P&L below $OVERNIGHT_FLATTEN_PNL after $OVERNIGHT_CHECK_AFTER ET (hard=$HARD_FLATTEN, weekend=$WEEKEND_FLATTEN@$WEEKEND_FLATTEN_AFTER, sleeve=$WEEKNIGHT_SLEEVE_FLATTEN@$WEEKNIGHT_SLEEVE_FLATTEN_AFTER, late-entry-cutoff=$SLEEVE_LATE_ENTRY_CUTOFF)" >> "$RUN_LOG"
 echo "Started: $(TZ='America/New_York' date '+%H:%M:%S ET')" >> "$RUN_LOG"
@@ -170,8 +176,8 @@ if [ "${PREMARKET_CHECK:-1}" = "1" ]; then
         echo "  [WARN] pre-market check found problems; see above." >> "$RUN_LOG"
 fi
 
-# ─── Step 1: Pre-train RL models (skip for pure z-score mode) ───
-if [ "$SIGNAL_MODE" != "zscore" ]; then
+# ─── Step 1: Pre-train RL models (only for pairs, and not in pure z-score mode) ───
+if [ "$PAIRS" = "1" ] && [ "$SIGNAL_MODE" != "zscore" ]; then
     if [ "$MULTI_TIMEFRAME" = "1" ]; then
         echo "[1/3] Pre-training MULTI-TIMEFRAME RL models ($RL_TIMESTEPS steps/pair; daily + $INTRADAY_TIMEFRAME)..." >> "$RUN_LOG"
         # Don't abort the whole day if a single pair fails to train.
@@ -193,7 +199,7 @@ if [ "$SIGNAL_MODE" != "zscore" ]; then
             echo "  [WARN] pretrain step had errors; continuing with any cached models." >> "$RUN_LOG"
     fi
 else
-    echo "[1/3] Skipping RL pretrain (zscore mode)." >> "$RUN_LOG"
+    echo "[1/3] Skipping RL pretrain (pairs off, or zscore mode)." >> "$RUN_LOG"
 fi
 
 # ─── Step 2: Run the session (waits for market open, runs until close) ───
@@ -217,6 +223,9 @@ if [ "$WEEKNIGHT_SLEEVE_FLATTEN" = "0" ]; then
 fi
 MOM_FLAG=""
 if [ "$MOMENTUM_FILTER" = "1" ]; then MOM_FLAG="--momentum-filter"; fi
+# The session runs without pairs too: it enforces the daily loss limit and the 15:50 close.
+PAIRS_FLAG=""
+if [ "$PAIRS" != "1" ]; then PAIRS_FLAG="--no-pairs"; fi
 
 # ─── Step 2a: Launch intraday scalp loop in background ALONGSIDE main session ───
 SCALP_PID=""
@@ -369,6 +378,7 @@ fi
 
 # Don't let a session crash skip the end-of-day report.
 python3 scripts/live/monday_session.py \
+    $PAIRS_FLAG \
     --signal-mode "$SIGNAL_MODE" \
     $MTF_FLAG \
     --zscore-override="$ZSCORE_OVERRIDE" \

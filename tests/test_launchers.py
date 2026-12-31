@@ -41,6 +41,24 @@ def test_the_launcher_runs_in_the_repo_it_belongs_to(launcher):
     assert Path(found.stdout.strip()).resolve() == REPO
 
 
+def test_the_strategies_that_lose_money_are_off():
+    text = (REPO / "scripts/daily_autorun.sh").read_text()
+    on = dict(re.findall(r'^(\w+)="\$\{\1:-([01])\}"', text, re.M))
+    off = {"PAIRS", "SECTOR_ROTATION", "GAP_FADE", "INTRADAY_SCALP", "ORDER_FLOW", "FACTOR_TRADE"}
+    assert {name for name in off if on[name] != "0"} == set()
+    assert on["VOL_MEANREV"] == "1"
+    # the off switch reaches the session, and the launch line prints what is on
+    line = next(ln for ln in text.splitlines() if ln.startswith('echo "On (1) or off (0)'))
+    values = "PAIRS=0 SECTOR_ROTATION=0 VOL_MEANREV=1 GAP_FADE=0 RUN_LOG=/dev/stdout"
+    said = subprocess.run(["bash", "-c", f"{values}; {line}"], capture_output=True, text=True)
+    assert "pairs 0, sector rotation 0, VXX short 1, gap fade 0" in said.stdout
+    assert ("scripts/live/monday_session.py", "--no-pairs") in {
+        (script, option)
+        for script, options in commands(REPO / "scripts/daily_autorun.sh")
+        for option in options
+    }
+
+
 def test_the_daily_job_runs_the_whole_day():
     scripts = [Path(script).stem for script, _ in commands(REPO / "scripts/daily_autorun.sh")]
     assert scripts[0] == "premarket_check"

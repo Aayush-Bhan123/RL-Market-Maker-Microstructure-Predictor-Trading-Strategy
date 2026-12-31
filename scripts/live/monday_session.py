@@ -345,7 +345,7 @@ class MultiPairSession:
         print("=" * 72)
         print("  MONDAY FULL-DAY TRADING SESSION")
         print("=" * 72)
-        print(f"  Pairs: {', '.join(f'{a}/{b}' for a, b in [p for p, _ in self.bots])}")
+        print(f"  Pairs: {', '.join(f'{a}/{b}' for (a, b), _ in self.bots) or 'off'}")
         print(f"  Mode: {'DRY RUN' if self.dry_run else 'LIVE PAPER'}")
         sig_desc = {
             "zscore": "Z-score (entry=1.5)",
@@ -1032,9 +1032,15 @@ def main():
         default="15:50",
         help="ET HH:MM for the sleeve flatten (default 15:50; moved earlier with an early close)",
     )
+    parser.add_argument(
+        "--no-pairs",
+        action="store_true",
+        help="Trade no pairs. The session still enforces the daily loss limit, and at 15:50 it "
+        "closes every position, including pairs left from an earlier day",
+    )
     args = parser.parse_args()
 
-    pairs = choose_pairs(args.pairs)
+    pairs = [] if args.no_pairs else choose_pairs(args.pairs)
 
     client = paper_client("the session")
 

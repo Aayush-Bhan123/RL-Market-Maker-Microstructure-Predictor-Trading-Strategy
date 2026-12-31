@@ -458,6 +458,26 @@ def test_weeknight_sleeve_flatten_is_retried_when_positions_cannot_be_listed(ms,
     assert session._sleeve_flattened
 
 
+def test_without_pairs_the_ones_left_over_are_closed_at_1550(ms, monkeypatch):
+    clock = [datetime(2026, 12, 30, 15, 49, tzinfo=ms.ET)]
+    monkeypatch.setattr(ms, "now_et", lambda: clock[0])
+    client, sent = FakeSessionClient(), []
+    client.get_positions = lambda: [
+        {"symbol": s, "qty": q, "unrealized_pl": "0", "market_value": "100"}
+        for s, q in (("EMR", "1"), ("MMM", "-1"))
+    ]
+    client.submit_order = lambda symbol, side, qty: sent.append((symbol, side, qty))
+    risk = ms.OvernightRiskConfig(vol_spike_flatten=False)
+    session = ms.MultiPairSession(client, pairs=[], use_regime=False, overnight_risk=risk)
+    session._start_equity = 4153.76
+    session._poll_cycle(1)
+    assert sent == []
+    clock[0] = clock[0].replace(minute=50)
+    session._poll_cycle(2)
+    session._poll_cycle(3)
+    assert sent == [("EMR", "sell", 1), ("MMM", "buy", 1)]
+
+
 # ---------------------------------------------------------------- the daily loss limit closes everything
 class BookClient(FakeSessionClient):
     """An account that holds `held`; market orders fill at once, except the first one on a
