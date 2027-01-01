@@ -16,6 +16,10 @@ FOLDER = Path(__file__).resolve().parents[2] / "data" / "desk"
 def new() -> dict:
     return {
         "practice": False,  # may you buy the ideas of rules without a seat?
+        "bonds": True,  # buy bonds for the end of every month? You said yes on January 1, 2027
+        "month": "",  # the last month end you were told about,
+        "month_try": "",  # the last one it tried to buy,
+        "month_done": "",  # and the last one that is settled
         "scanned": "",  # the last trading day that was looked at
         "ideas": [],
         "trades": [],  # one with got = None is open

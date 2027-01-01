@@ -40,8 +40,9 @@ until the next day. On other days, positions outside the pairs close at 15:50, e
 
 ## The trading desk
 
-`scripts/live/desk.py` looks for trades that last days, and buys nothing without your yes. You are the head
-trader; the rooms do the rest, 45 minutes after every close:
+`scripts/live/desk.py` looks for trades that last days. Except for the [month-end bonds](#month-end-bonds)
+it buys nothing without your yes. You are the head trader; the rooms do the rest, 45 minutes after every
+close:
 
 | Room | What it does |
 |---|---|
@@ -62,11 +63,23 @@ The screen, one page with all the rooms, is `docs/desk/index.html`. GitHub Pages
 Pages, branch `main`, folder `/docs`), and every alert has a link to it. It only shows: ntfy.sh takes no
 messages from pages on github.io. The page itself holds no data. The link ends in a secret name, under which
 the desk sends what the page shows and reads your answers. Anyone with the link can see the desk, and could
-answer it, so keep it to yourself.
+answer it, so keep it to yourself. The live prices at the top come with your Alpaca key, from one exchange
+(IEX), every three minutes while the market is open.
 
 Its trades stay open overnight: the 15:50 close leaves them alone. The daily loss limit closes them too.
 
 The desk runs on the server, all day. On a Mac, `python scripts/live/desk.py run` does the same.
+
+### Month-end bonds
+
+The one rule that passed its tests, [on futures and on funds](../reports/futures_classics/README.md). It
+buys TLT, a fund of US government bonds of 20 years and more. Three minutes before the close that comes
+before the last three trading days of a month, the desk buys it with 90% of the account, but never with
+borrowed money. Three minutes before the month's last close it sells. There is no stop, because the rule was
+tested without one; the daily loss limit still applies.
+
+You said yes to the rule on January 1, 2027, so the desk does not ask every month. On the day it buys, an
+alert comes in the morning with a button that switches the rule off. It can be switched on again the same way.
 
 ## Change a setting
 

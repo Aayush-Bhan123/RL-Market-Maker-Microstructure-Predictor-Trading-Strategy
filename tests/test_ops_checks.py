@@ -270,12 +270,13 @@ class Client:
         return [{"date": "2026-12-23"}, {"date": "2026-12-24"}]
 
 
-def test_premarket_flags_leftover_positions_and_an_unfinished_yesterday(tmp_path):
+def test_premarket_flags_leftover_positions_and_an_unfinished_yesterday(tmp_path, monkeypatch):
     pm = premarket_check
+    monkeypatch.setattr(pm.desk_book, "symbols", lambda: {"NFLX"})  # held by the desk for days
     pairs = tmp_path / "pairs.json"
     pairs.write_text(json.dumps({"pairs": [{"symbol1": "TLT", "symbol2": "IEF"}]}))
     results = pm.account_checks(
-        Client(["TLT", "IEF", "LYFT"]),
+        Client(["TLT", "IEF", "LYFT", "NFLX"]),
         "https://paper-api.alpaca.markets",
         date(2026, 12, 28),
         pairs_file=pairs,

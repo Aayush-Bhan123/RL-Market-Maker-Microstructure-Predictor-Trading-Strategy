@@ -15,6 +15,10 @@ the server is open to the internet.
 
 A trade is bought at the next open and sold by the rule's own stop, target or time limit, looked at once a
 minute. It is held overnight, so the bot's 15:50 close leaves it alone. The daily loss limit does not.
+
+One rule has passed and trades without asking each time, because you said yes to the rule itself: long US
+government bonds for the last three trading days of every month (reports/futures_classics). An alert comes
+on the day it buys, with a button that switches it off.
 """
 
 from __future__ import annotations
@@ -48,12 +52,19 @@ from src.strategies import desk_rules as rules  # noqa: E402
 NTFY = "https://ntfy.sh"
 PAGE = "https://aayush-bhan123.github.io/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/desk/"
 RECORD = REPO / "reports" / "desk_rules" / "summary.csv"
+BOND_RECORD = REPO / "reports" / "futures_classics" / "funds.csv"
 HISTORY = "2025-01-02"  # daily prices from here on
 OPENED = "2027-01-04"  # the desk's first day: the rules' new record counts trades from here on
 SCAN_AFTER = timedelta(minutes=45)  # after the close, when the prices of all exchanges are free
 BUYING = timedelta(minutes=15)  # after the open; later, an idea is out of date
 ON_SCREEN = 6  # ideas shown in full; the rest are listed
 LOSS_LIMIT = 200  # dollars a day, kept by the bot's session
+BONDS = "month_end"  # the bond rule's name in the book
+FUND = "TLT"  # US government bonds of 20 years and more
+BOND_DAYS = 3  # held for the last trading days of a month
+BOND_SHARE = 0.9  # of the account
+LAST_CALL = timedelta(minutes=3)  # before the close: when the bonds are bought and sold
+TAPE = ["SPY", "QQQ", "IWM", "TLT", "GLD", "USO"]  # the live prices on the screen
 NAMES = {
     "breakout": "breakout",
     "pullback": "pullback",
@@ -163,6 +174,15 @@ def rule_book() -> Dict[str, dict]:
     return book
 
 
+def bond_record() -> dict:
+    """The same for the bond rule. It is compared with the month's other days."""
+    with open(BOND_RECORD) as f:
+        r = next(r for r in csv.DictReader(f) if r["fund"] == FUND)
+    numbers = {k: float(r[k]) for k in ("won", "average", "day", "holding", "t")}
+    says = "Long US government bonds for the last three trading days of every month."
+    return {"says": says, "trades": int(r["months"]), **numbers, "seat": r["passed"] == "1"}
+
+
 def scan(client, now: Optional[datetime] = None, news=read_news) -> dict:
     """The rooms' work of one evening."""
     now = now or now_et()
@@ -216,6 +236,7 @@ class Desk:
         self.book["since"] = self.book["since"] or int(clock().timestamp())
         self.rules = rule_book()
         self.days: Dict[str, tuple] = {}
+        self.ahead: Dict[str, List[str]] = {}
         self.shown = self.heard = self.rest_until = 0.0
 
     # ------------------------------------------------ small things
@@ -295,6 +316,9 @@ class Desk:
     def open_trades(self) -> List[dict]:
         return [t for t in self.book["trades"] if t["got"] is None]
 
+    def slots_used(self) -> int:
+        return sum(t["rule"] != BONDS for t in self.open_trades())
+
     # ------------------------------------------------ your answers
 
     def listen(self) -> None:
@@ -310,12 +334,12 @@ class Desk:
             self.save()
 
     def answer(self, text: str) -> None:
-        found = re.fullmatch(r"(buy|skip) (\S+)|practice (on|off)", text)
+        found = re.fullmatch(r"(buy|skip) (\S+)|(practice|bonds) (on|off)", text)
         if not found:
             return
-        verb, name, practice = found.groups()
-        if practice:
-            self.practice(practice == "on")
+        verb, name, switch, to = found.groups()
+        if switch:
+            (self.practice if switch == "practice" else self.switch_bonds)(to == "on")
             return
         idea = next((i for i in self.book["ideas"] if i["id"] == name), None)
         if not idea or idea["answer"] in (verb, "done"):
@@ -346,7 +370,7 @@ class Desk:
         if not idea["shares"]:
             return "One share costs more than the desk may spend on a trade."
         waiting = [i for i in self.book["ideas"] if i["answer"] == "buy" and i is not idea]
-        if len(self.open_trades()) + len(waiting) >= desk.SLOTS:
+        if self.slots_used() + len(waiting) >= desk.SLOTS:
             return f"The desk holds {desk.SLOTS} trades at most."
         if any(x["symbol"] == idea["symbol"] for x in [*self.open_trades(), *waiting]):
             return f"The desk already has {idea['symbol']}."
@@ -379,7 +403,7 @@ class Desk:
     def tick(self) -> None:
         """Whatever is due now. Trouble in one room does not stop the others."""
         trouble = None
-        for job in (self.hear, self.trade, self.look, self.publish):
+        for job in (self.hear, self.trade, self.bonds, self.look, self.publish):
             try:
                 job(self.clock(), self.today())
             except Exception as exc:
@@ -406,7 +430,7 @@ class Desk:
                 self.evening(found)
 
     def publish(self, now: datetime, day: Optional[TradingDay]) -> None:
-        every = 600 if day and day.open <= now < day.close + SCAN_AFTER else 7200
+        every = 180 if day and day.open <= now < day.close + SCAN_AFTER else 7200
         if now.timestamp() - self.shown >= every:
             self.ask(
                 f"{NTFY}/{self.topic()}", desk.pack(self.state()).encode(), {"Priority": "min"}
@@ -451,7 +475,7 @@ class Desk:
         else:
             self.tell(
                 f"Desk: {count(n, 'idea')}, nothing to buy",
-                f"{names}{more}. No rule has passed its test, so the desk only watches.",
+                f"{names}{more}. None of these rules has passed its test, so the desk only watches.",
                 self.button("Practice", "practice on"),
             )
 
@@ -459,7 +483,7 @@ class Desk:
         """Ask you about the ideas that may trade. Returns how many."""
         asked = 0
         for idea in self.book["ideas"]:
-            if asked + len(self.open_trades()) >= desk.SLOTS:
+            if asked + self.slots_used() >= desk.SLOTS:
                 break
             if idea["answer"] or self.why_not(idea):
                 continue
@@ -509,24 +533,28 @@ class Desk:
         order = self.client.get_order(order["id"])
         return order if float(order["filled_qty"] or 0) else None
 
+    def try_to_buy(self, symbol: str, shares: int, name: str) -> tuple:
+        """The filled order, or None and the reason. If Alpaca is busy it raises, and the next minute tries
+        again."""
+        if halt_flag.is_halted():
+            return None, "The bot's daily loss limit stopped trading today."
+        try:
+            order = self.order(symbol, "buy", shares, name)
+        except AlpacaHTTPError as exc:
+            if exc.status in self.client.RETRY_STATUS:
+                raise
+            print(f"  {exc}", flush=True)
+            return None, f"Alpaca refused the order ({exc.status})."
+        return order, "The order did not fill, so it was cancelled."
+
     def buy(self, day: TradingDay) -> None:
         for idea in self.book["ideas"]:
             if idea["answer"] != "buy" or idea["open"] != day.day.isoformat():
                 continue
-            what, order = f"{idea['shares']} {idea['symbol']}", None
-            if halt_flag.is_halted():
-                why = "The bot's daily loss limit stopped trading today."
-            elif self.clock() >= day.open + BUYING:
-                why = "The desk was not running at the open."
-            else:
-                why = "The order did not fill, so it was cancelled."
-                try:
-                    order = self.order(idea["symbol"], "buy", idea["shares"], f"desk-{idea['id']}")
-                except AlpacaHTTPError as exc:
-                    if exc.status in self.client.RETRY_STATUS:
-                        raise  # busy; the next minute tries again
-                    why = f"Alpaca refused the order ({exc.status})."
-                    print(f"  {exc}", flush=True)
+            what = f"{idea['shares']} {idea['symbol']}"
+            order, why = None, "The desk was not running at the open."
+            if self.clock() < day.open + BUYING:
+                order, why = self.try_to_buy(idea["symbol"], idea["shares"], f"desk-{idea['id']}")
             idea["answer"] = "done"
             if not order:
                 self.save()
@@ -577,6 +605,10 @@ class Desk:
 
     def time_to_sell(self, t: dict, day: TradingDay) -> str:
         """Why a trade is over, or nothing"""
+        if t["rule"] == BONDS:
+            today = day.day.isoformat()
+            late = today == t["until"] and self.clock() >= day.close - LAST_CALL
+            return "the month is over" if late or today > t["until"] else ""
         if t["leave"]:
             return "it is back at its average"
         if t["price"] <= t["stop"]:
@@ -602,8 +634,107 @@ class Desk:
     def leave_on_average(self, found: dict) -> None:
         """A dip trade is over once the stock closes above its 20-day average; it is sold at the next open."""
         for t in self.open_trades():
-            if rules.RULES[t["rule"]].back_to_average and t["symbol"] in found["above"]:
+            rule = rules.RULES.get(t["rule"])
+            if rule and rule.back_to_average and t["symbol"] in found["above"]:
                 t["leave"] = True
+
+    # ------------------------------------------------ bonds at the end of the month
+
+    def month_end(self, day: date) -> Dict[str, str]:
+        """The next time the bonds are bought, and when they are sold again. On the day they are bought,
+        that is today."""
+        today = day.isoformat()
+        if today not in self.ahead:
+            rows = self.client.get_calendar(today, (day + timedelta(days=75)).isoformat())
+            self.ahead = {today: [str(r["date"])[:10] for r in rows]}
+        months: Dict[str, List[str]] = {}
+        for d in self.ahead[today]:
+            months.setdefault(d[:7], []).append(d)
+        for days in list(months.values())[:-1]:  # the last one may not be complete
+            if len(days) > BOND_DAYS:
+                return {"buy": days[-BOND_DAYS - 1], "sell": days[-1]}
+        raise RuntimeError("Alpaca's calendar ends too early")
+
+    def bonds(self, now: datetime, day: Optional[TradingDay]) -> None:
+        """Buy them three minutes before the close that comes before the month's last three days. watch()
+        sells them."""
+        if not day or not day.open + timedelta(minutes=1) <= now < day.close:
+            return
+        plan, today = self.month_end(day.day), day.day.isoformat()
+        name = f"{BONDS}-{plan['sell']}"
+        if self.book["month_try"] not in (self.book["month_done"], name):
+            self.book["month_done"] = self.book["month_try"]
+            self.save()
+            self.tell(f"Not bought: {FUND}", "Alpaca did not answer before the close.")
+        if not self.book["bonds"] or name == self.book["month_done"]:
+            return
+        if not self.book["month"]:
+            self.book["month"] = "told"
+            self.save()
+            self.tell_bonds(plan)
+        if today != plan["buy"]:
+            return
+        if self.book["month"] != name:
+            self.book["month"] = name
+            self.save()
+            self.tell(
+                "Buying bonds at today's close",
+                f"Long US government bonds ({FUND}), sold again on {self.when(plan['sell'])}. The rule "
+                "passed its test, so the desk does not ask each time.",
+                self.button("Switch it off", "bonds off"),
+            )
+        if now >= day.close - LAST_CALL:
+            self.book["month_try"] = name
+            self.save()
+            self.buy_bonds(name, today, plan["sell"])
+
+    def buy_bonds(self, name: str, today: str, until: str) -> None:
+        account, last = self.client.get_account(), self.client.fetch_latest_trade(FUND)
+        if not last:
+            raise RuntimeError(f"no price for {FUND}")
+        money = min(BOND_SHARE * float(account["equity"]), float(account["cash"]))
+        shares = int(money / last["price"])
+        order, why = None, "There is not enough cash in the account."
+        if shares > 0:
+            order, why = self.try_to_buy(FUND, shares, f"desk-{name}")
+        self.book["month_done"] = name
+        if not order:
+            self.save()
+            self.note("Trading", f"did not buy {FUND}")
+            self.tell(f"Not bought: {FUND}", why)
+            return
+        shares, paid = int(float(order["filled_qty"])), float(order["filled_avg_price"])
+        trade = {"id": name, "symbol": FUND, "rule": BONDS, "shares": shares, "day": today}
+        trade.update(paid=paid, stop=None, target=None, price=paid, got=None, why="", leave=False)
+        self.book["trades"].append({**trade, "until": until})
+        self.save()
+        self.note("Trading", f"bought {shares} {FUND} at ${paid:,.2f}")
+        self.tell(
+            f"Bought {shares} {FUND} at ${paid:,.2f}",
+            f"Bonds for the end of the month. They are sold on {self.when(until)}, just before the close.",
+        )
+
+    def tell_bonds(self, plan: Dict[str, str]) -> None:
+        self.tell(
+            "Month-end bonds are on",
+            f"The desk buys them on {self.when(plan['buy'])} and sells them on {self.when(plan['sell'])}, "
+            "just before the close. Paper money only.",
+            self.button("Switch it off", "bonds off"),
+        )
+
+    def switch_bonds(self, on: bool) -> None:
+        if on == self.book["bonds"]:
+            return
+        self.book["bonds"] = on
+        self.note("Head trader", f"month-end bonds {'on' if on else 'off'}")
+        if on:
+            self.tell_bonds(self.month_end(self.clock().date()))
+            return
+        self.tell(
+            "Month-end bonds are off",
+            "The desk buys no more of them. Those it has are still sold at the end of the month.",
+            self.button("Switch it on", "bonds on"),
+        )
 
     # ------------------------------------------------ the screen
 
@@ -622,6 +753,23 @@ class Desk:
     def cost(idea: dict) -> str:
         return f"${idea['shares'] * idea['price']:,.0f}"
 
+    def tape(self) -> list:
+        """Live prices of a few funds and their change since the last close, from the exchange IEX"""
+        url = f"{self.client.config.data_base_url}/v2/stocks/snapshots"
+        try:
+            got = self.client._request(
+                "GET", url, params={"symbols": ",".join(TAPE), "feed": "iex"}
+            )
+        except (AlpacaHTTPError, OSError):
+            return []  # the screen does without
+        out = []
+        for symbol in TAPE:
+            x = got.get(symbol) or {}
+            last, before = (x.get(a) or {} for a in ("latestTrade", "prevDailyBar"))
+            if last.get("p") and before.get("c"):
+                out.append([symbol, last["p"], round((last["p"] / before["c"] - 1) * 100, 2)])
+        return out
+
     def state(self) -> dict:
         account = self.client.get_account()
         history = self.client.get("/v2/account/portfolio/history", period="3M", timeframe="1D")
@@ -636,7 +784,12 @@ class Desk:
             ideas[-1].update({k: desk.rounded(i[k]) for k in ("price", "stop", "target", "money")})
             ideas[-1]["no"] = self.why_not(i)
         trades = self.open_trades() + [t for t in self.book["trades"] if t["got"] is not None][-5:]
-        keep = ("symbol", "rule", "shares", "day", "why")
+        keep = ("symbol", "rule", "shares", "day", "why", "until")
+        try:
+            plan = self.month_end(self.clock().date())
+        except Exception as exc:  # no calendar right now; the screen does without
+            print(f"  {exc}", flush=True)
+            plan = {}
         return {
             "at": self.clock().strftime("%Y-%m-%d %H:%M"),
             "scanned": self.book["scanned"],
@@ -648,13 +801,15 @@ class Desk:
             ],
             "ideas": ideas,
             "news": self.book.get("news", {}),
-            "rules": self.rules,
+            "rules": {BONDS: bond_record(), **self.rules},
             "record": self.book.get("record", {}),
             "since": OPENED,
             "practice": self.book["practice"],
+            "bonds": {**plan, "on": self.book["bonds"], "fund": FUND},
+            "tape": self.tape(),
             "trades": [
                 {
-                    **{k: t[k] for k in keep},
+                    **{k: t.get(k) for k in keep},
                     **{k: desk.rounded(t[k]) for k in ("paid", "stop", "target", "price", "got")},
                 }
                 for t in trades

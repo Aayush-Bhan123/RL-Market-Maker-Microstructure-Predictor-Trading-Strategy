@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
+from src.live import desk_book
 from src.live.alpaca_client import AlpacaRestClient, config_from_env, load_env
 from src.live.market_hours import trading_day
 from src.live.notify import notify
@@ -61,7 +62,8 @@ def account_checks(client, base_url: str, today: date, pairs_file: Path = None) 
     try:
         data = json.loads((pairs_file or PAIRS_FILE).read_text())
         legs = {p[k] for p in data.get("pairs", []) for k in ("symbol1", "symbol2")}
-        stray = [p["symbol"] for p in client.get_positions() if p.get("symbol") not in legs]
+        kept = legs | desk_book.symbols()  # the desk holds its trades for days
+        stray = [p["symbol"] for p in client.get_positions() if p.get("symbol") not in kept]
         out.append(_result("No leftover positions from yesterday", not stray, ", ".join(stray)))
     except Exception as exc:
         out.append(_result("No leftover positions from yesterday", None, f"could not check: {exc}"))
