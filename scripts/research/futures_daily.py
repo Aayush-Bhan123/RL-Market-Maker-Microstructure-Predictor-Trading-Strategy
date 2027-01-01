@@ -181,21 +181,25 @@ def day_names(numbers) -> np.ndarray:
     return np.asarray(numbers, dtype="datetime64[D]").astype(str)
 
 
+def recent_volume(d: pd.DataFrame, days: pd.Index) -> pd.DataFrame:
+    """day x contract of one future -> contracts traded in the last three days, or -1 with fewer than
+    five trading days to go. When a contract expires is known years ahead; here it is the last day it
+    traded."""
+    volume = d.pivot(index="day", columns="contract", values="volume").reindex(days)
+    ends = days.get_indexer(volume.apply(pd.Series.last_valid_index))
+    ends = np.where(ends < len(days) - DAYS_LEFT, ends, len(days) + DAYS_LEFT)  # not yet known
+    left = ends - np.arange(len(days))[:, None]
+    recent = volume.fillna(0.0).rolling(VOLUME_DAYS, min_periods=1).sum()
+    return recent.where(left >= DAYS_LEFT, -1.0).loc[volume.first_valid_index() :]
+
+
 def held_contracts(daily: pd.DataFrame) -> pd.DataFrame:
     """day x market -> the contract to hold from that day to the next: the one that traded most in the
     last three days, of those with five trading days or more to go. It never goes back to an earlier
-    one. When a contract expires is known years ahead; here it is the last day it traded."""
+    one."""
     days = pd.Index(sorted(daily.day.unique()))
-    out = {}
-    for market, d in daily.groupby("market"):
-        volume = d.pivot(index="day", columns="contract", values="volume").reindex(days)
-        ends = days.get_indexer(volume.apply(pd.Series.last_valid_index))
-        ends = np.where(ends < len(days) - DAYS_LEFT, ends, len(days) + DAYS_LEFT)  # not yet known
-        left = ends - np.arange(len(days))[:, None]
-        recent = volume.fillna(0.0).rolling(VOLUME_DAYS, min_periods=1).sum()
-        best = recent.where(left >= DAYS_LEFT, -1.0).idxmax(axis=1)
-        out[market] = best.cummax().loc[volume.first_valid_index() :]
-    return pd.DataFrame(out).reindex(days)
+    best = {m: recent_volume(d, days).idxmax(axis=1).cummax() for m, d in daily.groupby("market")}
+    return pd.DataFrame(best).reindex(days)
 
 
 def one_file(path: Path, end: int = DAY_END) -> pd.DataFrame:
