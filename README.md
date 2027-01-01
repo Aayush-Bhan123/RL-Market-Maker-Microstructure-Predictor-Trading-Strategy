@@ -8,7 +8,8 @@ runs. A fixed evaluator scores it, and the failures stay on the record.
 
 **One simple rule has passed, and its gain is small.** Holding the 10-year Treasury note future for the
 last three trading days of every month made 1.7% a year after costs since 2010
-([the test](reports/futures_classics/README.md)). It does not trade yet.
+([the test](reports/futures_classics/README.md)). Since January 1, 2027 it trades on the paper account, with
+the bond fund TLT.
 
 Nothing from the research loop has passed. Its best result, a futures policy, made money on data it had
 never seen. But that leaned on the day it happened to begin learning: begun on 31 different days, it is not
@@ -135,7 +136,8 @@ lost money as well, on [16 funds](reports/trend_funds/README.md) and on
 and funds. The desk reads the news on them, plays out 10,000 outcomes for each, works out the size, and
 asks you on your phone; nothing is bought without your yes. None of the five rules beat simply holding
 the same stocks over ten years ([the test](reports/desk_rules/README.md)), so for now it only watches
-and keeps score. [How it works](docs/TRADING_BOT.md#the-trading-desk).
+and keeps score. It does trade the month-end bonds.
+[How it works](docs/TRADING_BOT.md#the-trading-desk).
 
 **Futures.** `scripts/run_orb_live_paper.py` paper-trades the opening-range breakout on Micro
 Nasdaq futures through Interactive Brokers. The rule did not work before 2017, so treat it as an

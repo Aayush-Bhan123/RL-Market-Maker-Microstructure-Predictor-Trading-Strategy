@@ -36,8 +36,24 @@ These checks came after the result and decide nothing:
 
 What it is worth: about $170 a year on $10,000 of 10-year notes, for 36 days in the market.
 
-It does not trade yet. The paper account has funds, not futures: IEF holds 7 to 10-year notes and TLT those
-of 20 years and more. The rule first has to be repeated on their prices, and the owner has to agree.
+## The same rule on bond funds
+
+The paper account has no futures, so the rule was written down for two funds as well, before any result on
+them (0b359d9): TLT, which holds bonds of 20 years and more, and IEF, with 7 to 10 years. TLT decides, because
+the account buys with its own money and longer bonds make more of the same move. Alpaca's daily prices from
+January 2016 to July 24, 2026, 3 basis points a side, above cash. Script:
+`scripts/research/month_end_funds.py`, numbers: [funds.csv](funds.csv).
+
+| Fund | % a year | Sharpe | t | Months up | Worst month |
+|---|---|---|---|---|---|
+| **TLT, decides** | **+3.07** | 0.73 | **2.66** | 61% | -3.0% |
+| IEF | +1.84 | 0.87 | 3.26 | 60% | -1.3% |
+
+1.65 was enough, so it passed. TLT made money this way in ten of eleven years; 2026 stood at -0.7% in July.
+On the other days of the month both funds lost against cash.
+
+Since January 1, 2027 the trading desk trades it on the paper account
+([how](../../docs/TRADING_BOT.md#month-end-bonds)).
 
 ## The other two
 
@@ -46,4 +62,4 @@ The S&P 500 went up in the days around the turn of the month, but per day no mor
 Carry made money, but not clearly more than luck would. It lost 15% in 2020.
 
 A second version of each rule, written with plain loops, gave the same on made-up prices, and a third
-program got the same 1.69% a year for the bonds on these prices.
+program got the same 1.69% a year for the bonds on these prices. The same was done for the funds.

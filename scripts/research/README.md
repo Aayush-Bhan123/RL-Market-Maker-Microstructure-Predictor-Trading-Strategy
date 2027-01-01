@@ -61,7 +61,8 @@ run these in order:
 
 `futures_classics.py` tests three patterns from well-known papers. Holding 10-year notes for the last three
 trading days of the month passes, with 1.7% a year after costs. Holding stocks around the turn of the month
-and carry do not ([results](../../reports/futures_classics/README.md)).
+and carry do not ([results](../../reports/futures_classics/README.md)). `month_end_funds.py` repeats the bond
+rule on the funds TLT and IEF. It passes there as well, so the trading desk trades it on the paper account.
 
 Three tests asked whether the futures policy should trade on the paper account. It should not:
 
