@@ -9,16 +9,16 @@ Order from databento.com: dataset GLBX.MDP3, the futures below as CL.FUT and so 
 
   prices   futures_daily.csv.gz, from one-minute prices. For every contract and day: the last trade,
            how many minutes old it was, and how many contracts had traded.
-  gaps     futures_gaps.csv, from the quotes at the end of every minute or second (BBO-1m, BBO-1s):
-           the usual distance between bid and ask at 14:00, for the contract that traded most. Run
-           "prices" first.
+  gaps     reports/trend_futures/gaps.csv, from the quotes at the end of every minute or second (BBO-1m,
+           BBO-1s): the usual distance between bid and ask at 14:00, for the contract that traded
+           most. Run "prices" first.
 
 A day runs from 14:00 to 14:00 in New York, the last hour when all of these markets are open. What
 trades on a holiday counts for the next trading day. Databento has gaps in 2014 and 2020, mostly of a
 day: those prices are missing, and the move shows up on the next day that has one.
 
-Both stop at the last day of the gate split: the days after it are the project's final test. The files
-are git-ignored: the prices are licensed and must not be published.
+Both stop at the last day of the gate split: the days after it are the project's final test. The
+prices are git-ignored: they are licensed and must not be published.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ from src.research.drl_mnq.ledger import SPLITS  # noqa: E402
 
 FOLDER = REPO / "data" / "futures_bars"
 PRICES = FOLDER / "futures_daily.csv.gz"
-GAPS = FOLDER / "futures_gaps.csv"
+GAPS = REPO / "reports" / "trend_futures" / "gaps.csv"
 LAST_DAY = SPLITS["gate"][1]
 
 GROUPS = {
