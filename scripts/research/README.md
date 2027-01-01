@@ -59,6 +59,10 @@ run these in order:
 `trend_futures.py` tests trend following on them: it loses 0.65% a year after costs
 ([results](../../reports/trend_futures/README.md)).
 
+`futures_classics.py` tests three patterns from well-known papers. Holding 10-year notes for the last three
+trading days of the month passes, with 1.7% a year after costs. Holding stocks around the turn of the month
+and carry do not ([results](../../reports/futures_classics/README.md)).
+
 Three tests asked whether the futures policy should trade on the paper account. It should not:
 
 - `futures_ai_starts.py`: does it make money whatever day it began to learn? A little, but not clearly

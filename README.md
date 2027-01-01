@@ -6,9 +6,13 @@ bot that paper-trades a few of them.
 In the research loop, every change to a strategy is written down with a predicted result before it
 runs. A fixed evaluator scores it, and the failures stay on the record.
 
-**No strategy has passed yet.** The best one, a futures policy, made money on data it had never seen.
-But that leaned on the day it happened to begin learning: begun on 31 different days, it is not clearly
-better than luck, and it loses money on three other markets. The paper account has lost 17%.
+**One simple rule has passed, and its gain is small.** Holding the 10-year Treasury note future for the
+last three trading days of every month made 1.7% a year after costs since 2010
+([the test](reports/futures_classics/README.md)). It does not trade yet.
+
+Nothing from the research loop has passed. Its best result, a futures policy, made money on data it had
+never seen. But that leaned on the day it happened to begin learning: begun on 31 different days, it is not
+clearly better than luck, and it loses money on three other markets. The paper account has lost 17%.
 
 ## Held-out results
 
