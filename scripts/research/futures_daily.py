@@ -14,7 +14,8 @@ Order from databento.com: dataset GLBX.MDP3, the futures below as CL.FUT and so 
            "prices" first.
 
 A day runs from 14:00 to 14:00 in New York, the last hour when all of these markets are open. What
-trades on a holiday counts for the next trading day.
+trades on a holiday counts for the next trading day. Databento has gaps in 2014 and 2020, mostly of a
+day: those prices are missing, and the move shows up on the next day that has one.
 
 Both stop at the last day of the gate split: the days after it are the project's final test. The files
 are git-ignored: the prices are licensed and must not be published.
@@ -32,6 +33,7 @@ from typing import Dict, Iterable, List
 
 import numpy as np
 import pandas as pd
+from pandas.tseries import holiday as H
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
@@ -61,8 +63,28 @@ SMALL = {"MES": "ES", "MNQ": "NQ", "MYM": "YM", "M2K": "RTY"}
 
 MONTHS = {letter: n for n, letter in enumerate("FGHJKMNQUVXZ", 1)}
 DAY_END = 14 * 60  # minutes after midnight, New York
-ROLL_DAYS = 3
+VOLUME_DAYS = 3
+DAYS_LEFT = 5
 KEY = ["market", "contract", "day"]
+
+
+class Holidays(H.AbstractHolidayCalendar):
+    """Days when the futures on stocks, bonds and crops close early or stay shut."""
+
+    rules = [
+        H.Holiday("New Year", month=1, day=1, observance=H.sunday_to_monday),
+        H.USMartinLutherKingJr,
+        H.USPresidentsDay,
+        H.GoodFriday,
+        H.USMemorialDay,
+        H.Holiday(
+            "Juneteenth", month=6, day=19, start_date="2022-01-01", observance=H.nearest_workday
+        ),
+        H.Holiday("Independence Day", month=7, day=4, observance=H.nearest_workday),
+        H.USLaborDay,
+        H.USThanksgivingDay,
+        H.Holiday("Christmas", month=12, day=25, observance=H.nearest_workday),
+    ]
 
 
 def day_number(day) -> int:
@@ -139,9 +161,9 @@ def merge_days(d: pd.DataFrame) -> pd.DataFrame:
 def tidy(parts: List[pd.DataFrame]) -> pd.DataFrame:
     """All parts -> trading days only, in order, without the sealed days."""
     d = merge_days(pd.concat(parts, ignore_index=True))
-    newest = d[d.market == "ES"].groupby("day").age.min()
-    trading = newest.index[newest < 60].to_numpy()  # on a holiday the S&P 500 stops by 13:00
-    trading = trading[trading <= day_number(LAST_DAY)]
+    start = pd.Timestamp(int(d.day.min()), unit="D")
+    trading = pd.bdate_range(start, LAST_DAY).difference(Holidays().holidays(start, LAST_DAY))
+    trading = trading.to_numpy().astype("datetime64[D]").astype(np.int64)
     at = np.searchsorted(trading, d.day)
     d, at = d[at < len(trading)], at[at < len(trading)]
     d = d.assign(age=d.age + 1440 * (trading[at] - d.day), day=trading[at])
@@ -157,13 +179,19 @@ def day_names(numbers) -> np.ndarray:
 
 def held_contracts(daily: pd.DataFrame) -> pd.DataFrame:
     """day x market -> the contract to hold from that day to the next: the one that traded most in the
-    last three days, never going back to an earlier one."""
+    last three days, of those with five trading days or more to go. It never goes back to an earlier
+    one. When a contract expires is known years ahead; here it is the last day it traded."""
+    days = pd.Index(sorted(daily.day.unique()))
     out = {}
     for market, d in daily.groupby("market"):
-        volume = d.pivot(index="day", columns="contract", values="volume").fillna(0.0)
-        best = volume.rolling(ROLL_DAYS, min_periods=1).sum().idxmax(axis=1)
-        out[market] = best.cummax()
-    return pd.DataFrame(out).sort_index()
+        volume = d.pivot(index="day", columns="contract", values="volume").reindex(days)
+        ends = days.get_indexer(volume.apply(pd.Series.last_valid_index))
+        ends = np.where(ends < len(days) - DAYS_LEFT, ends, len(days) + DAYS_LEFT)  # not yet known
+        left = ends - np.arange(len(days))[:, None]
+        recent = volume.fillna(0.0).rolling(VOLUME_DAYS, min_periods=1).sum()
+        best = recent.where(left >= DAYS_LEFT, -1.0).idxmax(axis=1)
+        out[market] = best.cummax().loc[volume.first_valid_index() :]
+    return pd.DataFrame(out).reindex(days)
 
 
 def one_file(path: Path) -> pd.DataFrame:

@@ -60,7 +60,7 @@ def test_last_trade_of_the_day_with_a_holiday_and_two_files(monkeypatch):
         (1, "2016-01-15 13:30", 1903, 1),
         (8, "2016-01-15 13:30", 1, 1),
     )
-    # Monday the 18th is a holiday: trading stops before 13:00
+    # Monday the 18th is a holiday
     second = bars((1, "2016-01-18 12:59", 1850, 4), (1, "2016-01-19 13:59", 1860, 6))
     parts = [F.reduce_bars(x, NAMES, CLOCK) for x in (first, second)]
     got = F.tidy(parts)
@@ -76,13 +76,22 @@ def test_last_trade_of_the_day_with_a_holiday_and_two_files(monkeypatch):
     assert F.tidy(parts).day.unique().tolist() == ["2016-01-15"]
 
 
+def volumes(**contracts):
+    d = pd.DataFrame(contracts, index=pd.bdate_range("2016-03-01", periods=12).strftime("%Y-%m-%d"))
+    d = d.rename_axis("day").reset_index()
+    d = d.melt("day", var_name="contract", value_name="volume").dropna()
+    return d.assign(market="ES", contract=d.contract.str[1:].astype(int))
+
+
 def test_the_contract_held_follows_the_volume_and_never_goes_back():
-    volume = {201603: [9, 9, 9, 1, 0, 9, 99], 201606: [1, 1, 8, 9, 9, 9, 1]}
-    d = pd.DataFrame(volume, index=[f"2016-03-{i:02}" for i in range(1, 8)])
-    d = d.rename_axis("day").reset_index().melt("day", var_name="contract", value_name="volume")
-    held = F.held_contracts(d.assign(market="ES"))["ES"]
+    d = volumes(m201603=[9, 9, 9, 1, 0, 9] + [99] * 6, m201606=[1, 1, 8, 9, 9, 9] + [1] * 6)
     # sums of three days: 27 to 10, 19 to 18, 10 to 26, then the later one stays
-    assert held.tolist() == [201603] * 4 + [201606] * 3
+    assert F.held_contracts(d)["ES"].tolist() == [201603] * 4 + [201606] * 8
+
+
+def test_a_contract_is_left_five_days_before_it_ends():
+    d = volumes(m201603=[9] * 6 + [None] * 6, m201606=[1] * 12)
+    assert F.held_contracts(d)["ES"].tolist() == [201603] + [201606] * 11
 
 
 def test_gap_between_bid_and_ask_at_two():
