@@ -37,6 +37,7 @@ from scripts.research import trend as T  # noqa: E402
 
 FUNDS = ["TLT", "IEF"]
 DAYS = C.WINDOW["bonds"][0]
+RECORD = C.REPORT / "funds.csv"  # the trading desk's screen shows it
 
 
 def by_month(excess: pd.Series) -> pd.DataFrame:
@@ -49,22 +50,35 @@ def main() -> int:
     r = T.daily_returns([*FUNDS, T.CASH])
     excess = r[FUNDS].sub(r[T.CASH].fillna(0.0), axis=0)
     print(f"{r.index[0]} to {r.index[-1]}, above cash, after costs")
+    rows = []
     for fund in FUNDS:
         x = by_month(excess[fund])
         place = excess.groupby(excess.index.str[:7]).cumcount(ascending=False)
         held = excess.loc[(place < DAYS) & (excess.index < r.index[-1][:7]), fund]
         t = C.t_value(x.better)
-        print(
-            f"\n{fund}: {len(x)} months, {x.net.mean() * 1200:+.2f}% a year, "
-            f"Sharpe {x.net.mean() / x.net.std() * np.sqrt(12):.2f}, t {t:.2f}, "
-            f"{(x.net > 0).mean() * 100:.0f}% of months up, worst month {x.net.min() * 100:.1f}%, "
-            f"worst day {held.min() * 100:.1f}%"
+        rows.append(
+            {
+                "fund": fund,
+                "months": len(x),
+                "won": (x.net > 0).mean() * 100,
+                "average": x.net.mean() * 100,  # percent a month
+                "day": x.net.mean() / DAYS * 1e4,  # hundredths of a percent a day held
+                "holding": (x.net / DAYS - x.better).mean() * 1e4,  # and on the other days
+                "a_year": x.net.mean() * 1200,
+                "sharpe": x.net.mean() / x.net.std() * np.sqrt(12),
+                "t": t,
+                "worst_month": x.net.min() * 100,
+                "worst_day": held.min() * 100,
+                "passed": int(t >= 1.65 and x.net.mean() > 0),
+            }
         )
         years = (x.net.groupby(x.index.year).sum() * 100).round(1)
-        print("percent by year:", ", ".join(f"{y} {v:+}" for y, v in years.items()))
-        if fund == FUNDS[0]:
-            good = t >= 1.65 and x.net.mean() > 0
-            print("VERDICT:", "it goes on the paper account" if good else "it does not trade")
+        print(f"{fund} by year, percent:", ", ".join(f"{y} {v:+}" for y, v in years.items()))
+    table = pd.DataFrame(rows).round(2)
+    print(f"\n{table.to_string(index=False)}")
+    table.to_csv(RECORD, index=False)
+    good = table.passed[0] == 1
+    print("\nVERDICT:", "it goes on the paper account" if good else "it does not trade")
     return 0
 
 

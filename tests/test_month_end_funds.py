@@ -30,9 +30,11 @@ def test_the_whole_script_on_made_up_funds(tmp_path, monkeypatch, capsys):
         move = rng.normal(0, 0.0001 if fund == "BIL" else 0.006, len(days)) + lift * last.to_numpy()
         close = pd.DataFrame({"close": 100 * np.cumprod(1 + move)}, index=days)
         close.rename_axis("time").to_csv(tmp_path / f"{fund}.csv.gz")
-    monkeypatch.setattr(T, "PRICES", tmp_path)
     monkeypatch.setattr(T.daily_returns, "__defaults__", (tmp_path,))
+    monkeypatch.setattr(M, "RECORD", tmp_path / "funds.csv")
     assert M.main() == 0
     said = capsys.readouterr().out
-    assert "to 2026-07-24" in said and "TLT: 125 months" in said
-    assert said.count("VERDICT: it goes on the paper account") == 1
+    assert "to 2026-07-24" in said and "VERDICT: it goes on the paper account" in said
+    tlt, ief = pd.read_csv(M.RECORD).to_dict("records")
+    assert (tlt["fund"], tlt["months"], tlt["passed"]) == ("TLT", 125, 1) and ief["passed"] == 0
+    assert tlt["day"] == pytest.approx(30 - 2, abs=6) and abs(tlt["holding"]) < 4
