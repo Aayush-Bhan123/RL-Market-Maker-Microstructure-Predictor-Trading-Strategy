@@ -13,9 +13,10 @@ Order from databento.com: dataset GLBX.MDP3, the futures below as CL.FUT and so 
            BBO-1s): the usual distance between bid and ask at 14:00, for the contract that traded
            most. Run "prices" first.
 
-A day runs from 14:00 to 14:00 in New York, the last hour when all of these markets are open. What
-trades on a holiday counts for the next trading day. Databento has gaps in 2014 and 2020, mostly of a
-day: those prices are missing, and the move shows up on the next day that has one.
+A day runs from 14:00 to 14:00 in New York, the last hour when all of these markets are open. With
+--end 16 it ends when the stock market closes, and the file is futures_daily_16.csv.gz. What trades on
+a holiday counts for the next trading day. Databento has gaps in 2014 and 2020, mostly of a day: those
+prices are missing, and the move shows up on the next day that has one.
 
 Both stop at the last day of the gate split: the days after it are the project's final test. The
 prices are git-ignored: they are licensed and must not be published.
@@ -28,6 +29,7 @@ import re
 import sys
 import zipfile
 from concurrent.futures import ProcessPoolExecutor
+from itertools import repeat
 from pathlib import Path
 from typing import Dict, Iterable, List
 
@@ -42,6 +44,7 @@ from src.research.drl_mnq.ledger import SPLITS  # noqa: E402
 
 FOLDER = REPO / "data" / "futures_bars"
 PRICES = FOLDER / "futures_daily.csv.gz"
+PRICES_16 = FOLDER / "futures_daily_16.csv.gz"
 GAPS = REPO / "reports" / "trend_futures" / "gaps.csv"
 LAST_DAY = SPLITS["gate"][1]
 
@@ -62,7 +65,7 @@ FIRST_DAY = {"RTY": "2017-07-10", "TN": "2016-01-11", "BTC": "2017-12-18", "ETH"
 SMALL = {"MES": "ES", "MNQ": "NQ", "MYM": "YM", "M2K": "RTY"}
 
 MONTHS = {letter: n for n, letter in enumerate("FGHJKMNQUVXZ", 1)}
-DAY_END = 14 * 60  # minutes after midnight, New York
+DAY_END = 14  # o'clock, New York
 VOLUME_DAYS = 3
 DAYS_LEFT = 5
 KEY = ["market", "contract", "day"]
@@ -110,9 +113,10 @@ def contracts(mappings: Dict[str, list], roots: Iterable[str] = MARKETS) -> pd.D
 
 
 class Clock:
-    """Nanoseconds since 1970 -> the day that ends at 14:00 in New York, and the minutes left in it."""
+    """Nanoseconds since 1970 -> the day, and the minutes left until it ends in New York."""
 
-    def __init__(self) -> None:
+    def __init__(self, end: int = DAY_END) -> None:
+        self.end = end * 60
         hours = pd.date_range("2010-01-01", "2027-01-01", freq="h", tz="UTC")
         new_york = hours.tz_convert("America/New_York").tz_localize(None)
         shift = (new_york - hours.tz_localize(None)) // pd.Timedelta(minutes=1)
@@ -122,8 +126,8 @@ class Clock:
     def __call__(self, ns: np.ndarray):
         minute = ns.astype(np.int64) // 60_000_000_000
         local = minute + self.shift[minute // 60 - self.first]
-        day = (local + 1440 - DAY_END) // 1440
-        return day, day * 1440 + DAY_END - local
+        day = (local + 1440 - self.end) // 1440
+        return day, day * 1440 + self.end - local
 
 
 def find_contract(numbers: np.ndarray, utc_day: np.ndarray, c: pd.DataFrame) -> np.ndarray:
@@ -194,11 +198,11 @@ def held_contracts(daily: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(out).reindex(days)
 
 
-def one_file(path: Path) -> pd.DataFrame:
+def one_file(path: Path, end: int = DAY_END) -> pd.DataFrame:
     import databento as db  # only this script needs it
 
     store = db.DBNStore.from_file(path)
-    c, clock = contracts(store.metadata.mappings), Clock()
+    c, clock = contracts(store.metadata.mappings), Clock(end)
     parts = [reduce_bars(bars, c, clock) for bars in store.to_ndarray(count=4_000_000)]
     return merge_days(pd.concat(parts, ignore_index=True))
 
@@ -235,12 +239,13 @@ def main() -> int:
     )
     ap.add_argument("what", choices=["prices", "gaps"])
     ap.add_argument("files", nargs="+", type=Path)
+    ap.add_argument("--end", type=int, choices=[14, 16], default=DAY_END, help="when a day ends")
     a = ap.parse_args()
     FOLDER.mkdir(parents=True, exist_ok=True)
     if a.what == "prices":
         with ProcessPoolExecutor() as pool:
-            d = tidy(list(pool.map(one_file, sorted(a.files))))
-        d.to_csv(PRICES, index=False)
+            d = tidy(list(pool.map(one_file, sorted(a.files), repeat(a.end))))
+        d.to_csv(PRICES if a.end == DAY_END else PRICES_16, index=False)
         print(f"{len(d):,} rows, {d.market.nunique()} futures, {d.day.nunique()} days")
         return 0
 

@@ -49,6 +49,9 @@ def test_a_day_ends_at_two_in_new_york_in_winter_and_summer():
     days = ["2016-01-05", "2016-01-06", "2016-07-05", "2016-07-06"]
     assert F.day_names(day).tolist() == days
     assert left.tolist() == [1, 1440, 1, 1440]
+    day, left = F.Clock(16)(ns)
+    assert F.day_names(day).tolist() == [days[0]] * 2 + [days[2]] * 2
+    assert left.tolist() == [121, 120, 121, 120]
 
 
 def test_last_trade_of_the_day_with_a_holiday_and_two_files(monkeypatch):

@@ -12,14 +12,15 @@ from scripts.research import trend as T
 from scripts.research import trend_futures as Q
 
 
-def slowly(daily, gaps, sign_of=lambda x: (x > 0) - (x < 0)):
+def slowly(daily, gaps):
     """The whole test again with plain loops: day -> what it earned and what it paid."""
     days = sorted(set(daily.day))
+    place = {d: i for i, d in enumerate(days)}
     price = {(r.market, r.contract, r.day): r.price for r in daily.itertuples()}
     volume = {(r.market, r.contract, r.day): r.volume for r in daily.itertuples()}
     last = {}
     for m, c, d in price:
-        last[m, c] = max(last.get((m, c), -1), days.index(d))
+        last[m, c] = max(last.get((m, c), -1), place[d])
     markets = sorted({m for m, _ in last})
 
     def at(m, c, i):
@@ -57,7 +58,7 @@ def slowly(daily, gaps, sign_of=lambda x: (x > 0) - (x < 0)):
             if i - first[m] < 252:
                 continue
             past = [r[m, j] for j in range(i - 251, i + 1)]
-            signs = [sign_of(sum(math.log(1 + x) for x in past[-n:])) for n in (21, 63, 252)]
+            signs = [np.sign(sum(math.log(1 + x) for x in past[-n:])) for n in (21, 63, 252)]
             w[m] = sum(signs) / 3 / (statistics.stdev(past[-63:]) * math.sqrt(252))
         whole = [sum(w[m] * r.get((m, j), 0) for m in w) for j in range(i - 251, i + 1)]
         scale = 0.10 / (statistics.stdev(whole) * math.sqrt(252))

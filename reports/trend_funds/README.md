@@ -20,6 +20,7 @@ sells short. It did well in 2022 and lost in seven of the ten years ([by_year.cs
 Buying only did no better than holding the same funds all the time, and none of them came near SPY.
 
 This says less about futures, where selling short costs nothing extra and there are more markets. The
-same rule is to run on Databento's daily futures prices since 2010, once they arrive.
+same rule was then run on 41 futures since 2010. It loses there too
+([that test](../trend_futures/README.md)).
 
 A second version, written with plain loops, gave the same result on made-up prices.

@@ -53,6 +53,12 @@ run these in order:
 
 `orb_vwap_backtest.py` was the first test of the idea, on SPY and QQQ.
 
+## Slower rules on futures
+
+`futures_daily.py` turns Databento's minute prices into one price a day for every contract of 41 futures.
+`trend_futures.py` tests trend following on them: it loses 0.65% a year after costs
+([results](../../reports/trend_futures/README.md)).
+
 Three tests asked whether the futures policy should trade on the paper account. It should not:
 
 - `futures_ai_starts.py`: does it make money whatever day it began to learn? A little, but not clearly

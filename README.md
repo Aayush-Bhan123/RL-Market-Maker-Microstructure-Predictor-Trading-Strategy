@@ -123,8 +123,9 @@ prices since 2016 they lose money, and make nothing even before costs
 
 **Other strategies.** A volatility trade on VXX is on. It came up on 26 days since 2018, too few to
 tell whether it works. Sector rotation, an overnight gap fade, scalping and order flow are off. A
-factor model and a news score publish signals only. Trend following on 16 funds was a candidate to
-replace them, and lost money as well ([that test](reports/trend_funds/README.md)).
+factor model and a news score publish signals only. Trend following was a candidate to replace them. It
+lost money as well, on [16 funds](reports/trend_funds/README.md) and on
+[41 futures](reports/trend_futures/README.md).
 
 **The trading desk.** After every close, five fixed rules look for trades that last days in 144 stocks
 and funds. The desk reads the news on them, plays out 10,000 outcomes for each, works out the size, and

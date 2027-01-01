@@ -1,0 +1,6 @@
+,pct_a_year,volatility,sharpe,t,worst_fall_pct
+trend,-0.65,11.14,-0.06,-0.24,-33.86
+"trend, buying only",1.0,9.68,0.1,0.41,-25.96
+always held,0.0,10.32,0.0,0.0,-43.92
+S&P 500 future,12.75,16.27,0.78,3.11,-33.99
+"trend, before costs",1.83,11.13,0.16,0.68,-23.8
