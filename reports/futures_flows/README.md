@@ -90,7 +90,7 @@ the Sharpe ratios of the same months, with what cash made taken off:
 |---|---|---|
 | **Both** | **0.87** | **-1.24** |
 | Both, with half of the day trades in QQQ | 1.17 | -0.53 |
-| Funds with many strategies | 0.65 | 1.34 |
+| Funds with many strategies | 0.65 | 1.33 |
 | All hedge funds | 0.37 | 0.28 |
 | S&P 500, just held | 0.62 | 1.36 |
 
