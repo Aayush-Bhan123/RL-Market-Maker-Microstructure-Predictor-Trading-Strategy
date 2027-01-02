@@ -36,7 +36,7 @@ def test_the_days_go_to_the_rule_as_they_are():
     last = {d: g.close.iloc[-1] for d, g in bars.groupby(bars.time.str[:10])}
     closes = pd.Series([last[d] for d in days], days)
     changes = closes / closes.shift(1) - 1
-    x = W.no_trade_no_change(I.sessions(bars)[1][[days.index(d) for d in full]])
+    x = W.no_trade_no_change(I.by_day(bars)[1][[days.index(d) for d in full]])
     before = np.array([closes.iloc[max(0, days.index(d) - 1)] for d in full])
     usual = [changes.iloc[max(0, days.index(d) - 14) : days.index(d)].std() for d in full]
     want = W.intraday(x, before, np.array(usual), 0.01, 1.0)

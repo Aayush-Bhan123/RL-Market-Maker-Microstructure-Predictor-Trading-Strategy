@@ -64,6 +64,15 @@ sys.path.insert(0, str(REPO))
 from scripts.research import futures_daily as F  # noqa: E402
 from scripts.research import trend as T  # noqa: E402
 from scripts.research import trend_futures as Q  # noqa: E402
+from src.strategies.unusual_moves import (  # noqa: E402
+    LOOK_BACK,
+    MARKS,
+    MINUTES,
+    VOLATILITY,
+    full_sessions,
+    no_trade_no_change,
+    places,
+)
 
 REPORT = REPO / "reports" / "futures_flows"
 SESSIONS = F.FOLDER / "sessions.npz"
@@ -72,9 +81,6 @@ NEW_FROM = {"rebalance": "2023-04", "reversal": "2017", "intraday": "2024-05"}
 TARGET = 0.6  # of a model fund in stocks
 THRESHOLDS = np.arange(26) / 1000
 YEAR = 252
-MINUTES = 390  # from 9:30 to 16:00
-MARKS = np.arange(30, MINUTES, 30)  # 10:00 to 15:30
-LOOK_BACK = 14
 # One cent on the fund that follows each index, in points of the index
 CENT = {"ES": 0.1, "NQ": 0.4, "YM": 1.0, "RTY": 0.1}
 
@@ -185,46 +191,12 @@ def put_minutes(bars, c: pd.DataFrame, clock: F.Clock, held: pd.DataFrame, numbe
         out[m][at[mine], MINUTES - left[mine]] = np.column_stack([*prices, x["volume"]])
 
 
-def full_sessions(x: np.ndarray) -> np.ndarray:
-    """Not the days with an early close or with a hole in the data"""
-    seen = np.isfinite(x[:, :, 3])
-    return (seen.sum(axis=1) >= 360) & seen[:, :5].any(axis=1) & seen[:, -5:].any(axis=1)
-
-
-def no_trade_no_change(x: np.ndarray) -> np.ndarray:
-    """A minute without a trade keeps the last price."""
-    out = []
-    for day in x:
-        d = pd.DataFrame(day, columns=list("ohlcv"))
-        close = d.c.ffill().fillna(d.o.bfill())
-        d["c"], d["v"] = close, d.v.fillna(0.0)
-        for k in "ohl":
-            d[k] = d[k].fillna(close)
-        out.append(d.to_numpy())
-    return np.array(out)
-
-
-def places(x: np.ndarray, before: np.ndarray) -> np.ndarray:
-    """Full sessions in order (day x minute x open, high, low, close, volume) and the price at 16:00 on
-    the day before -> session x half hour: 1 to hold it, -1 to be short, 0 to be out."""
-    start, close = x[:, 0, 0], x[:, :, 3]
-    move = np.abs(close / start[:, None] - 1)
-    usual = np.full_like(move, np.nan)
-    for i in range(LOOK_BACK, len(x)):
-        usual[i] = move[i - LOOK_BACK : i].mean(axis=0)
-    worth = (x[:, :, 1] + x[:, :, 2] + close) / 3 * x[:, :, 4]
-    average = (np.cumsum(worth, axis=1) / np.cumsum(x[:, :, 4], axis=1))[:, MARKS - 1]
-    price, usual = close[:, MARKS - 1], usual[:, MARKS - 1]
-    top = np.maximum(start, before)[:, None] * (1 + usual)
-    low = np.minimum(start, before)[:, None] * (1 - usual)
-    return ((price > top) & (price > average)) * 1.0 - ((price < low) & (price < average)) * 1.0
-
-
 def intraday(x: np.ndarray, before: np.ndarray, usual_day: np.ndarray, cent: float, limit=4.0):
-    """The same, with the volatility of a day -> earned, paid and the sides traded, by session."""
+    """Full sessions in order, the price at 16:00 on the day before and the volatility of a day ->
+    earned, paid and the sides traded, by session."""
     start, hold = x[:, 0, 0], places(x, before)
     traded_at = np.column_stack([x[:, MARKS, 0], x[:, -1, 3]])
-    size = np.minimum(limit, 0.02 / usual_day)
+    size = np.minimum(limit, VOLATILITY / usual_day)
     sides = np.abs(np.diff(hold, axis=1, prepend=0.0, append=0.0)).sum(axis=1)
     earned = size * (hold * np.diff(traded_at, axis=1)).sum(axis=1) / start
     return np.column_stack([earned, size * sides * cent / start, sides])

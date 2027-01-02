@@ -44,6 +44,7 @@ sys.path.insert(0, str(REPO))
 
 from scripts.research import futures_flows as W  # noqa: E402
 from scripts.research import trend as T  # noqa: E402
+from src.strategies.unusual_moves import by_day  # noqa: E402
 
 FUNDS = ["SPY", "QQQ"]
 PRICES = REPO / "data" / "alpaca_history" / "1Min"
@@ -51,20 +52,9 @@ RECORD = W.REPORT / "funds.csv"  # the trading desk's screen shows it
 CENT = 0.01
 
 
-def sessions(bars: pd.DataFrame) -> Tuple[pd.Index, np.ndarray]:
-    """One-minute prices -> days, and day x minute x open, high, low, close, volume"""
-    day = bars.time.str[:10]
-    minute = bars.time.str[11:13].astype(int) * 60 + bars.time.str[14:16].astype(int) - 570
-    days = pd.Index(sorted(day.unique()))
-    x = np.full((len(days), W.MINUTES, 5), np.nan)
-    columns = ["open", "high", "low", "close", "volume"]
-    x[days.get_indexer(day), minute] = bars[columns].to_numpy(dtype=float)
-    return days, x
-
-
 def full_days(bars: pd.DataFrame) -> Tuple[pd.Index, np.ndarray, np.ndarray, np.ndarray]:
     """Full sessions, their minutes, the price at 16:00 on the day before, the volatility of a day"""
-    days, x = sessions(bars[bars.time.str[:10] <= T.END])
+    days, x = by_day(bars[bars.time.str[:10] <= T.END])
     last = pd.DataFrame(x[:, :, 3]).ffill(axis=1).iloc[:, -1]
     before = last.shift(1).to_numpy()
     usual_day = last.pct_change(fill_method=None).rolling(W.LOOK_BACK).std().shift(1).to_numpy()
