@@ -1,0 +1,68 @@
+"""Tests for the rule within the day on funds, on made-up prices."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from scripts.research import futures_flows as W
+from scripts.research import intraday_funds as I
+
+
+def made_up(n=40, half=(20,), seed=2):
+    """Minutes like Alpaca's: trends within the days, one day with an early close, a few holes"""
+    rng = np.random.default_rng(seed)
+    rows, price = [], 400.0
+    for d, day in enumerate(pd.bdate_range("2020-02-03", periods=n).strftime("%Y-%m-%d")):
+        drift = rng.normal(0, 0.00005)
+        for m in range(210 if d in half else 390):
+            start = price
+            price *= 1 + drift + rng.normal(0, 0.0003)
+            if rng.random() < 0.01 and m not in (0, 389):
+                continue
+            clock = f"{day} {(570 + m) // 60:02d}:{(570 + m) % 60:02d}"
+            high, low = max(start, price) * 1.0001, min(start, price) * 0.9999
+            rows.append((clock, start, high, low, price, int(rng.integers(100, 9000))))
+    return pd.DataFrame(rows, columns=["time", "open", "high", "low", "close", "volume"])
+
+
+def test_the_days_go_to_the_rule_as_they_are():
+    bars = made_up()
+    r = I.result(bars)
+    days = sorted(bars.time.str[:10].unique())
+    full = [d for k, d in enumerate(days) if k != 20]
+    # 14 changes from day to day are needed first, and then 14 sessions
+    assert r.index.tolist() == full[15 + 14 :]
+
+    last = {d: g.close.iloc[-1] for d, g in bars.groupby(bars.time.str[:10])}
+    closes = pd.Series([last[d] for d in days], days)
+    changes = closes / closes.shift(1) - 1
+    x = W.no_trade_no_change(I.sessions(bars)[1][[days.index(d) for d in full]])
+    before = np.array([closes.iloc[max(0, days.index(d) - 1)] for d in full])
+    usual = [changes.iloc[max(0, days.index(d) - 14) : days.index(d)].std() for d in full]
+    want = W.intraday(x, before, np.array(usual), 0.01, 1.0)
+    assert r[["earned", "paid", "sides"]].to_numpy() == pytest.approx(want[29:])
+    assert (r.sides > 0).any()
+    for d in r.index:
+        day = bars[bars.time.between(f"{d} 10:00", f"{d} 16:00")]
+        if day.time.iloc[0].endswith("10:00"):
+            assert r.fund[d] == pytest.approx(day.close.iloc[-1] / day.open.iloc[0] - 1)
+
+
+def test_nothing_after_the_sealed_day():
+    bars = made_up(n=45)
+    days = sorted(bars.time.str[:10].unique())
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(I.T, "END", days[-4])
+        assert I.result(bars).index[-1] == days[-4]
+
+
+def test_the_row_of_the_record():
+    days = pd.bdate_range("2024-04-22", periods=40).strftime("%Y-%m-%d")
+    r = pd.DataFrame({"earned": 0.002, "paid": 0.0005, "sides": 2.0, "fund": 0.001}, days)
+    r.loc[days[::2], ["earned", "paid", "sides"]] = 0.0
+    r.loc[days[1], "earned"] = -0.01
+    x = I.row("SPY", r)
+    assert (x["days"], x["traded"], x["won"]) == (40, 20, 95.0)
+    assert x["day"] == pytest.approx((19 * 15 - 105) / 20) and x["holding"] == pytest.approx(10)
+    assert x["worst_day"] == pytest.approx(-1.05) and x["passed"] == int(x["t"] >= 1.65)
+    assert x["since_may_2024"] > x["a_year"] > 0  # the bad day was in April
