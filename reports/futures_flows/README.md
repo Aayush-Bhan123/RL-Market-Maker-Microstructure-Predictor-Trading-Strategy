@@ -82,6 +82,21 @@ Script: `scripts/research/together.py`.
 The two do not move together (0.00), nor with the S&P 500 (-0.05). Both were chosen on these years, so the
 future should be expected to be worse.
 
+Hedge funds have been counted to the end of June 2026 by Goldman Sachs
+([Hedgeweek](https://hedgeweek.com/news/multistrategy-hedge-continue-to-see-strong-allocation)). These are
+the Sharpe ratios of the same months, with what cash made taken off:
+
+| | Five years | Last twelve months |
+|---|---|---|
+| **Both** | **0.87** | **-1.24** |
+| Both, with half of the day trades in QQQ | 1.17 | -0.53 |
+| Funds with many strategies | 0.65 | 1.34 |
+| All hedge funds | 0.37 | 0.28 |
+| S&P 500, just held | 0.62 | 1.36 |
+
+So over five years the two rules are at the level of the good funds, but in a test, and on years they were
+chosen on. In the last twelve months they lost 7.4%, while the funds made money.
+
 ## The other two
 
 Going ahead of the funds that rebalance made money in every year but one until March 2023 (+7.7% a year,
