@@ -36,6 +36,8 @@ it makes the same decision as on all prices in at least 95% of the half hours, s
 keeps at least half of that gain. It stays one trial: it stops when the two together have lost 5%, and is
 judged after June 30, 2027.
 
+The row "both" of the record is half the money in each, which is what the trial does since then.
+
     python scripts/research/alpaca_history.py --timeframes 1Min --symbols QQQ --feed iex
     python scripts/research/intraday_funds.py live QQQ
 """
@@ -128,6 +130,12 @@ def row(fund: str, r: pd.DataFrame) -> Dict:
     }
 
 
+def halves(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
+    """Half the money in each of two results, on the days that both have. It trades when either does."""
+    days = a.index.intersection(b.index)
+    return (a.loc[days] + b.loc[days]) / 2
+
+
 def main() -> int:
     if sys.argv[1:2] == ["live"]:
         fund = sys.argv[2] if len(sys.argv) > 2 else FUNDS[0]
@@ -141,14 +149,16 @@ def main() -> int:
         if fund == SECOND:
             print("VERDICT:", f"{fund} joins the trial" if joins(r) else f"{fund} stays out")
         return 0
-    rows = []
+    rows, results = [], []
     for fund in FUNDS:
         r = result(pd.read_csv(PRICES / f"{fund}.csv.gz"))
         net = r.earned - r.paid
         rows.append(row(fund, r))
+        results.append(r)
         years = (net.groupby(net.index.str[:4]).sum() * 100).round(1)
         print(f"{fund}, {net.index[0]} to {net.index[-1]}, percent by year, after costs:")
         print("  ", ", ".join(f"{y} {v:+}" for y, v in years.items()))
+    rows.append(row("both", halves(*results)))
     table = pd.DataFrame(rows).round(2)
     print(f"\n{table.T.to_string(header=False)}")
     RECORD.parent.mkdir(parents=True, exist_ok=True)

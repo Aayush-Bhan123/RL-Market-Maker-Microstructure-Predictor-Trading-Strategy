@@ -41,7 +41,7 @@ until the next day. On other days, positions outside the pairs close at 15:50, e
 ## The trading desk
 
 `scripts/live/desk.py` looks for trades that last days. Except for the [month-end bonds](#month-end-bonds)
-and the [day trades in SPY](#day-trades-in-spy-on-trial), it buys nothing without your yes. You are the
+and the [day trades in SPY and QQQ](#day-trades-in-spy-and-qqq-on-trial), it buys nothing without your yes. You are the
 head trader; the rooms do the rest, 45 minutes after every close:
 
 | Room | What it does |
@@ -81,17 +81,23 @@ tested without one; the daily loss limit still applies.
 You said yes to the rule on January 1, 2027, so the desk does not ask every month. On the day it buys, an
 alert comes in the morning with a button that switches the rule off. It can be switched on again the same way.
 
-### Day trades in SPY, on trial
+### Day trades in SPY and QQQ, on trial
 
-The second rule that passed its tests, [on futures and on the fund](../reports/futures_flows/README.md). Nearly
-all of its gain came from 2018 to 2024, so it is on trial. Every half hour from 10:00 to 15:30 the desk looks
-whether SPY has moved more than is usual for the hour. If so, it goes along: it buys, or sells short when the
-move is down. Otherwise it is out. At 15:55 it is always out, and days with an early close are skipped.
+The second rule that passed its tests, [on futures and on the fund SPY](../reports/futures_flows/README.md).
+Nearly all of its gain came from 2018 to 2024, so it is on trial. Half of the money is for SPY and half for
+QQQ, which joined on January 2, 2027, before the first trade. Every half hour from 10:00 to 15:30 the desk
+looks at each of the two: has it moved more than is usual for the hour? If so, the desk goes along: it buys,
+or sells short when the move is down. Otherwise it is out. At 15:55 it is always out, and days with an early
+close are skipped.
 
-It only uses money that is not in other trades, so it waits while the money is in bonds. There is one alert on
-days when it traded, with a button that switches it off. The daily loss limit applies, too. It stops by itself
-when it has lost 5% of what the account had at the start, and after June 30, 2027 it tells you how it went.
+It only uses money that is not in other trades and never borrows, so it waits while the money is in bonds. It
+buys whole shares, so a small account holds a bit less than half in each. There is one alert on days when it
+traded, with a button that switches it off. The daily loss limit applies, too. It stops by itself when the two
+together have lost 5% of what the account had at the start, and after June 30, 2027 it tells you how it went.
 `src/live/desk_trial.py` has the code, and decides with the same function as the test.
+
+An account has one position in a fund, so SPY, QQQ and TLT have to stay out of the pairs if those are switched
+on again.
 
 ## Change a setting
 

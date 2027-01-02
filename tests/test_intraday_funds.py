@@ -104,3 +104,13 @@ def test_the_mark_for_the_second_fund(same, seen, every, joins):
     day = ["2027-01-04", "2027-01-05"]
     r = {k: pd.Series(v, day) for k, v in (("same", same), ("iex", seen), ("all", every))}
     assert I.joins(r) is joins
+
+
+def test_half_the_money_in_each():
+    a = pd.DataFrame({"earned": [0.02, 0.0], "sides": [2.0, 0.0]}, index=["a", "b"])
+    b = pd.DataFrame(
+        {"earned": [-0.01, 0.04, 0.5], "sides": [0.0, 2.0, 2.0]}, index=["a", "b", "c"]
+    )
+    both = I.halves(a, b)
+    assert list(both.index) == ["a", "b"]  # the days that both have
+    assert list(both.earned) == pytest.approx([0.005, 0.02]) and all(both.sides > 0)

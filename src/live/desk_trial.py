@@ -1,18 +1,21 @@
-"""The desk's trial: the fund SPY within the day, going along with moves that are unusual for the hour.
+"""The desk's trial: the funds SPY and QQQ within the day, going along with moves that are unusual for the
+hour. Each gets half of the money and is decided on its own prices, so one can be held while the other is
+sold short.
 
 The rule met its marks (reports/futures_flows), but nearly all of its gain came from 2018 to 2024. So it is
-on trial on the paper account, with money that is not in other trades and never with borrowed money. It
-looks at every half hour from 10:00 to 15:30 and is out at 15:55, before the desk buys bonds. Days with an
-early close are left out, as in the test.
+on trial on the paper account, with money that is not in other trades and never with borrowed money. SPY
+was the fund that had to pass; QQQ joined on January 2, 2027, before the first trade. The desk looks at
+every half hour from 10:00 to 15:30 and is out at 15:55, before it buys bonds. Days with an early close are
+left out, as in the test.
 
-It stops by itself when it has lost 5% of what the account had at the start. After June 30, 2027 it tells
-you how it went.
+It stops by itself when the two together have lost 5% of what the account had at the start. After June 30,
+2027 it tells you how it went.
 """
 
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -22,7 +25,9 @@ from src.live.alpaca_client import AlpacaHTTPError
 from src.live.market_hours import ET, TradingDay
 from src.strategies import unusual_moves as rule
 
-FUND = desk_book.TRIAL_FUND
+FUNDS = desk_book.TRIAL_FUNDS
+SHARE = 1 / len(FUNDS)  # of the account, for each
+BOTH = " and ".join(FUNDS)
 OUT = timedelta(minutes=5)  # before the close
 LATE = timedelta(minutes=5)  # after a half hour; from then on it waits for the next one
 ARRIVES = timedelta(seconds=40)  # by then the last minute's price is there, if there was a trade
@@ -33,11 +38,17 @@ REPORT_AFTER = "2027-06-30"
 class Trial:
     def __init__(self, desk):
         self.desk, self.client = desk, desk.client
-        self.past = {}
+        self.past, self.said = {}, set()
 
     @property
     def book(self) -> dict:
         return self.desk.book["trial"]
+
+    def held(self) -> List[str]:
+        return [fund for fund in FUNDS if self.book["funds"][fund]["held"]]
+
+    def open_gain(self) -> float:
+        return sum((x["price"] - x["paid"]) * x["held"] for x in self.book["funds"].values())
 
     # ------------------------------------------------ the day
 
@@ -45,64 +56,85 @@ class Trial:
         if not day or not day.open + timedelta(minutes=1) <= now < day.close:
             return
         b, today = self.book, day.day.isoformat()
-        if b["asked"] and not self.find():
-            return
-        if b["held"]:
-            self.check(now, day)
-        if b["day"] != today and not b["held"]:
+        for fund in FUNDS:  # nothing else until every order is known
+            if b["funds"][fund]["asked"] and not self.find(fund):
+                return
+        self.check(now, day)
+        if b["day"] != today and not self.held():
             self.morning(today)
         if now >= day.close - OUT:
             self.evening()
-        elif b["on"] and day.close - day.open >= timedelta(minutes=rule.MINUTES):
-            self.half_hour(now, day)
+        elif b["on"] and b["day"] == today:
+            if day.close - day.open >= timedelta(minutes=rule.MINUTES):
+                self.half_hours(now, day)
+
+    def half_hours(self, now: datetime, day: TradingDay) -> None:
+        """Each fund by itself: trouble with one does not stop the other."""
+        trouble = None
+        for fund in FUNDS:
+            try:
+                self.half_hour(fund, now, day)
+            except Exception as exc:
+                trouble = trouble or exc
+        if trouble:
+            raise trouble
 
     def check(self, now: datetime, day: TradingDay) -> None:
-        """Is the position still there, and is it time to close it?"""
+        """Is what the desk holds still there, has it lost too much, and is it time to get out?"""
         b = self.book
-        position = self.client.get_position(FUND)
-        if position:
-            b["price"] = float(position["current_price"] or b["price"])
-        side, there = int(np.sign(b["held"])), int(float(position["qty"])) if position else 0
-        gone = abs(b["held"]) - max(0, there * side)
-        if gone > 0:
-            limit = halt_flag.is_halted()
-            why = "the daily loss limit closed it" if limit else "it was closed outside the desk"
-            self.settle(gone * side, b["price"], why)
-            if not b["held"]:
-                return
-        if b["made"] + (b["price"] - b["paid"]) * b["held"] <= -MOST_LOST * b["start"]:
+        for fund in self.held():
+            self.look(fund)
+        if b["on"] and b["start"] and b["made"] + self.open_gain() <= -MOST_LOST * b["start"]:
             b.update(on=False, ended=f"it has lost {MOST_LOST:.0%} of the account")
             self.desk.save()
-            self.leave(now, b["ended"])
+            self.out(now, b["ended"])
             self.desk.tell(
                 "The day trades have stopped",
                 f"They lost {MOST_LOST:.0%} of the account, as agreed. The trial is over: "
                 f"{self.desk.usd(b['made'])} in {self.trades(b['trips'])}.",
             )
+        elif not self.held():
+            return
         elif b["day"] != day.day.isoformat():
             made = b["made"]
-            self.leave(now, "it was left from the day before")
-            if not b["held"]:
+            self.out(now, "it was left from the day before")
+            if not self.held():
                 self.desk.tell(
                     "A day trade stayed open overnight",
                     f"The desk could not close it in time. It is closed now: "
                     f"{self.desk.usd(b['made'] - made)} with what it made or lost that day.",
                 )
         elif now >= day.close - OUT:
-            self.leave(now, "the day is over")
+            self.out(now, "the day is over")
         elif not b["on"]:
-            self.leave(now, "the trial is off")
+            self.out(now, b["ended"] or "the trial is off")
+
+    def look(self, fund: str) -> None:
+        """The fund's price now, and what of the position was closed outside the desk"""
+        x = self.book["funds"][fund]
+        position = self.client.get_position(fund)
+        if position:
+            x["price"] = float(position["current_price"] or x["price"])
+        side, there = int(np.sign(x["held"])), int(float(position["qty"])) if position else 0
+        gone = abs(x["held"]) - max(0, there * side)
+        if gone > 0:
+            limit = halt_flag.is_halted()
+            why = "the daily loss limit closed it" if limit else "it was closed outside the desk"
+            self.settle(fund, gone * side, x["price"], why)
 
     def morning(self, today: str) -> None:
         b = self.book
-        b.update(day=today, half="", today=0.0, today_trips=0)
+        b.update(day=today, today=0.0, today_trips=0)
+        for x in b["funds"].values():
+            x["half"] = ""
         if b["on"] and not b["since"]:
             b.update(since=today, start=float(self.client.get_account()["last_equity"]))
             self.desk.save()
             self.desk.tell(
-                f"Day trades in {FUND} are on trial",
-                "When the S&P 500 makes an unusual move, the desk goes along, and it is out at 3:55 PM. "
-                f"It stops by itself if it loses {MOST_LOST:.0%}. Paper money only.",
+                f"Day trades in {BOTH} are on trial",
+                "When the S&P 500 or the Nasdaq-100 makes an unusual move, the desk goes along with "
+                "half the money each, and it is out at 3:55 PM. It stops by itself if it loses "
+                f"{MOST_LOST:.0%}. Paper money only.",
                 self.desk.button("Switch it off", "trial off"),
             )
         if b["on"] and today > REPORT_AFTER and not b["reported"]:
@@ -110,7 +142,8 @@ class Trial:
             self.desk.save()
             self.desk.tell(
                 "The day trades: how it went",
-                f"{self.so_far()} The price it got cost {self.desk.usd(-b['slip'])} in all.",
+                f"{self.so_far()} Against the prices it decided on, its entries came to "
+                f"{self.desk.usd(-b['slip'])}.",
                 self.desk.button("Switch it off", "trial off"),
             )
         self.desk.save()
@@ -118,46 +151,51 @@ class Trial:
     def evening(self) -> None:
         """One alert a day, if it traded"""
         b = self.book
-        if b["held"] or not b["today_trips"] or b["told"] == b["day"]:
+        if self.held() or not b["today_trips"] or b["told"] == b["day"]:
             return
         b["told"] = b["day"]
         self.desk.save()
         self.desk.tell(
             f"Day trades: {self.desk.usd(b['today'])} today",
-            f"{self.trades(b['today_trips']).capitalize()} in {FUND}. {self.so_far()}",
+            f"{self.trades(b['today_trips']).capitalize()}. {self.so_far()}",
             self.desk.button("Switch it off", "trial off"),
         )
 
-    def half_hour(self, now: datetime, day: TradingDay) -> None:
-        """Decide once after every half hour what to hold until the next."""
-        b = self.book
+    def half_hour(self, fund: str, now: datetime, day: TradingDay) -> None:
+        """Decide once after every half hour what to hold of a fund until the next."""
+        x = self.book["funds"][fund]
         k = (now - day.open) // timedelta(minutes=30) - 1
         if not 0 <= k < len(rule.MARKS):
-            self.history(day)  # so that it is there when the first half hour is over
+            self.history(fund, day)  # so that it is there when the first half hour is over
             return
         at = day.open + timedelta(minutes=int(rule.MARKS[k]))
-        if at.strftime("%H:%M") <= b["half"]:
+        if at.strftime("%H:%M") <= x["half"]:
             return
         if now < at + LATE:
-            decided = self.decide(k, now, day)
+            decided = self.decide(fund, k, now, day)
             if not decided:
                 return  # the next round looks again
             want, price, volatility = decided
-            if b["held"] and np.sign(b["held"]) != want:
-                self.leave(now, "the move is over")
-                if b["held"]:
+            if x["held"] and np.sign(x["held"]) != want:
+                self.leave(fund, now, "the move is over")
+                if x["held"]:
                     return
-            if want and not b["held"] and not halt_flag.is_halted():
-                self.enter(want, price, volatility, f"trial-{at:%Y%m%d-%H%M}")
-        b["half"] = at.strftime("%H:%M")
+            elif want and not x["held"] and self.client.get_position(fund):
+                self.note_taken(fund)  # the account can only have one position in a fund
+                want = 0
+            if want and not x["held"] and not halt_flag.is_halted():
+                self.enter(fund, want, price, volatility, f"trial-{fund}-{at:%Y%m%d-%H%M}")
+        x["half"] = at.strftime("%H:%M")
         self.desk.save()
 
-    def decide(self, k: int, now: datetime, day: TradingDay) -> Optional[Tuple[int, float, float]]:
+    def decide(
+        self, fund: str, k: int, now: datetime, day: TradingDay
+    ) -> Optional[Tuple[int, float, float]]:
         """What to hold after half hour k (1, -1 or 0), the price and the volatility of a day. None if the
         last minute's price has not arrived yet."""
-        past, before, volatility = self.history(day)
+        past, before, volatility = self.history(fund, day)
         minute = int(rule.MARKS[k])
-        days, x = rule.by_day(self.bars(day.open, now))
+        days, x = rule.by_day(self.bars(fund, day.open, now))
         if day.day.isoformat() not in days:
             return None
         x = x[days.get_loc(day.day.isoformat())]
@@ -169,25 +207,25 @@ class Trial:
 
     # ------------------------------------------------ prices
 
-    def history(self, day: TradingDay) -> Tuple[np.ndarray, float, float]:
+    def history(self, fund: str, day: TradingDay) -> Tuple[np.ndarray, float, float]:
         """The last 14 full sessions, the last close and the volatility of a day. Asked once a day."""
-        if day.day not in self.past:
+        if self.past.get(fund, (None,))[0] != day.day:
             until = day.open - timedelta(minutes=1)  # Alpaca counts the last minute, too
-            days, x = rule.by_day(self.bars(until - timedelta(days=40), until))
+            days, x = rule.by_day(self.bars(fund, until - timedelta(days=40), until))
             full = x[rule.full_sessions(x)][-rule.LOOK_BACK :] if len(days) else x
             last = self.desk.calendar()[1].day.isoformat()
             if len(full) < rule.LOOK_BACK or days[-1] != last:
-                raise RuntimeError(f"not enough prices of {FUND}")
+                raise RuntimeError(f"not enough prices of {fund}")
             closes = pd.DataFrame(x[:, :, 3]).ffill(axis=1).iloc[:, -1]
             volatility = closes.pct_change(fill_method=None).iloc[-rule.LOOK_BACK :].std()
             full = rule.no_trade_no_change(full)
-            self.past = {day.day: (full, float(closes.iloc[-1]), float(volatility))}
-        return self.past[day.day]
+            self.past[fund] = (day.day, (full, float(closes.iloc[-1]), float(volatility)))
+        return self.past[fund][1]
 
-    def bars(self, start: datetime, end: datetime) -> pd.DataFrame:
-        """The fund's minutes of the sessions between the two, from IEX, the one exchange that Alpaca
+    def bars(self, fund: str, start: datetime, end: datetime) -> pd.DataFrame:
+        """A fund's minutes of the sessions between the two, from IEX, the one exchange that Alpaca
         shows as it happens"""
-        url = f"{self.client.config.data_base_url}/v2/stocks/{FUND}/bars"
+        url = f"{self.client.config.data_base_url}/v2/stocks/{fund}/bars"
         params = {"timeframe": "1Min", "limit": 10000, "feed": "iex", "adjustment": "all"}
         params.update(start=start.isoformat(), end=end.isoformat())
         rows = []
@@ -204,74 +242,94 @@ class Trial:
 
     # ------------------------------------------------ orders
 
-    def enter(self, want: int, price: float, volatility: float, name: str) -> None:
-        """Buy or sell short with the account's own money that is free, less when it moves a lot"""
-        account = self.client.get_account()
-        money = float(account["last_equity"]) * min(1.0, rule.VOLATILITY / volatility)
-        shares = int(min(money, float(account["cash"])) / price)
+    def enter(self, fund: str, want: int, price: float, volatility: float, name: str) -> None:
+        """Buy or sell short with half of the account, less when the fund moves a lot. Never with borrowed
+        money: what is held or sold short already, by anyone, has taken its part of the account."""
+        account, positions = self.client.get_account(), self.client.get_positions()
+        size = rule.VOLATILITY / max(volatility, rule.VOLATILITY)  # 1, less when it moves a lot
+        money = float(account["last_equity"]) * SHARE * size
+        taken = sum(
+            abs(float(p["qty"]) * float(p["current_price"] or p.get("avg_entry_price") or 0))
+            for p in positions
+        )
+        free = min(float(account["cash"]), float(account["equity"]) - taken)
+        shares = int(min(money, free) / price)
         if shares > 0:
-            self.send(want * shares, name, price, "")
+            self.send(fund, want * shares, name, price, "")
 
-    def leave(self, now: datetime, why: str) -> None:
-        b = self.book
-        self.send(-b["held"], f"trial-out-{now:%Y%m%d-%H%M}", b["price"], why)
+    def note_taken(self, fund: str) -> None:
+        """Say once a day that a fund is left alone"""
+        if (self.book["day"], fund) not in self.said:
+            self.said.add((self.book["day"], fund))
+            why = "while the account holds it for something else"
+            self.desk.note("Trading", f"no day trades in {fund} {why}")
 
-    def send(self, shares: int, name: str, price: float, why: str) -> None:
+    def leave(self, fund: str, now: datetime, why: str) -> None:
+        x = self.book["funds"][fund]
+        self.send(fund, -x["held"], f"trial-out-{fund}-{now:%Y%m%d-%H%M}", x["price"], why)
+
+    def out(self, now: datetime, why: str) -> None:
+        for fund in self.held():
+            self.leave(fund, now, why)
+
+    def send(self, fund: str, shares: int, name: str, price: float, why: str) -> None:
         """A market order, a sale if below zero. It is noted before it is sent: if the answer gets lost,
         the next round looks for it. It does the same when Alpaca is busy."""
-        self.book["asked"] = [name, shares, price, why]
+        self.book["funds"][fund]["asked"] = [name, shares, price, why]
         self.desk.save()
         try:
-            order = self.desk.order(FUND, "buy" if shares > 0 else "sell", abs(shares), name)
+            order = self.desk.order(fund, "buy" if shares > 0 else "sell", abs(shares), name)
         except AlpacaHTTPError as exc:
             if exc.status in self.client.RETRY_STATUS:
                 raise
             print(f"  {exc}", flush=True)
             order = None
-        self.answer(order)
+        self.answer(fund, order)
 
-    def find(self) -> bool:
+    def find(self, fund: str) -> bool:
         """What became of an order without an answer. False if it is still being filled."""
+        name = self.book["funds"][fund]["asked"][0]
         try:
-            order = self.client.get(
-                "/v2/orders:by_client_order_id", client_order_id=self.book["asked"][0]
-            )
+            order = self.client.get("/v2/orders:by_client_order_id", client_order_id=name)
         except AlpacaHTTPError as exc:
             if exc.status != 404:
                 raise
             order = None  # it never arrived
         if order and order["status"] in ("new", "accepted", "pending_new", "partially_filled"):
             return False
-        self.answer(order)
+        self.answer(fund, order)
         return True
 
-    def answer(self, order: Optional[dict]) -> None:
+    def answer(self, fund: str, order: Optional[dict]) -> None:
         """Write down what came of an order; None if Alpaca refused it."""
-        b = self.book
-        _, shares, price, why = b["asked"]
-        b["asked"] = None
+        b, x = self.book, self.book["funds"][fund]
+        _, shares, price, why = x["asked"]
+        x["asked"] = None
         filled = int(float(order["filled_qty"] or 0)) * int(np.sign(shares)) if order else 0
         if not filled:
             self.desk.save()
             return
         got = float(order["filled_avg_price"])
-        if b["held"]:
-            self.settle(-filled, got, why)
+        if x["held"]:
+            self.settle(fund, -filled, got, why)
             return
-        b.update(held=filled, paid=got, price=got, slip=b["slip"] + (got - price) * filled)
+        x.update(held=filled, paid=got, price=got)
+        b["slip"] += (got - price) * filled
         self.desk.save()
         did = "bought" if filled > 0 else "sold short"
-        self.desk.note("Trading", f"{did} {abs(filled)} {FUND} at ${got:,.2f}, a day trade")
+        self.desk.note("Trading", f"{did} {abs(filled)} {fund} at ${got:,.2f}, a day trade")
 
-    def settle(self, shares: int, got: float, why: str) -> None:
+    def settle(self, fund: str, shares: int, got: float, why: str) -> None:
         """Write down that so many of the shares are gone at this price."""
-        b = self.book
-        made = (got - b["paid"]) * shares
-        b.update(held=b["held"] - shares, made=b["made"] + made, today=b["today"] + made)
-        if not b["held"]:
+        b, x = self.book, self.book["funds"][fund]
+        made = (got - x["paid"]) * shares
+        x.update(held=x["held"] - shares, made=x["made"] + made)
+        b.update(made=b["made"] + made, today=b["today"] + made)
+        if not x["held"]:
+            x["trips"] += 1
             b.update(trips=b["trips"] + 1, today_trips=b["today_trips"] + 1)
         self.desk.save()
-        self.desk.note("Trading", f"closed {abs(shares)} {FUND}: {self.desk.usd(made)}, {why}")
+        self.desk.note("Trading", f"closed {abs(shares)} {fund}: {self.desk.usd(made)}, {why}")
 
     # ------------------------------------------------ you
 
@@ -285,7 +343,7 @@ class Trial:
         self.desk.save()
         other = "off" if on else "on"
         self.desk.tell(
-            f"Day trades in {FUND} are {'on' if on else 'off'}",
+            f"Day trades in {BOTH} are {'on' if on else 'off'}",
             "The desk looks at every half hour from 10:00 AM to 3:30 PM and is out at 3:55 PM."
             if on
             else f"What it holds is closed within a minute. {self.so_far()}",
@@ -297,7 +355,11 @@ class Trial:
         if not b["trips"]:
             return "No trades so far."
         since = date.fromisoformat(b["since"])
-        return f"Since {since:%B} {since.day}: {self.desk.usd(b['made'])} in {self.trades(b['trips'])}."
+        each = ", ".join(f"{fund} {self.desk.usd(b['funds'][fund]['made'])}" for fund in FUNDS)
+        return (
+            f"Since {since:%B} {since.day}: {self.desk.usd(b['made'])} in "
+            f"{self.trades(b['trips'])} ({each})."
+        )
 
     @staticmethod
     def trades(n: int) -> str:

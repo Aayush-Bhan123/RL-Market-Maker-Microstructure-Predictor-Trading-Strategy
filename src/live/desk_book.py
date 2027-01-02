@@ -11,29 +11,38 @@ from pathlib import Path
 from typing import Optional, Set
 
 FOLDER = Path(__file__).resolve().parents[2] / "data" / "desk"
-TRIAL_FUND = "SPY"
+TRIAL_FUNDS = ("SPY", "QQQ")  # each gets half of the money
+
+
+def position() -> dict:
+    """What the day trades have of one fund"""
+    return {
+        "half": "",  # the last half hour it has decided on
+        "held": 0,  # shares, below zero when sold short, what one cost, and its last price
+        "paid": 0.0,
+        "price": 0.0,
+        "asked": None,  # an order without an answer so far: its name, shares, price and reason
+        "made": 0.0,  # dollars, and trades that are over
+        "trips": 0,
+    }
 
 
 def trial() -> dict:
     """The day trades on trial (desk_trial.py)"""
     return {
-        "on": True,  # you said yes to the trial on January 1, 2027
+        "on": True,  # you said yes to the trial on January 1, 2027, and to QQQ beside SPY on January 2
         "since": "",  # its first day, and what the account had then
         "start": 0.0,
-        "day": "",  # the last day it worked, and the last half hour it has decided on
-        "half": "",
-        "held": 0,  # shares, below zero when sold short, what one cost, and its last price
-        "paid": 0.0,
-        "price": 0.0,
-        "asked": None,  # an order without an answer so far: its name, shares, price and reason
+        "day": "",  # the last day it worked
         "made": 0.0,  # dollars, and trades that are over: in all and today
         "trips": 0,
         "today": 0.0,
         "today_trips": 0,
-        "slip": 0.0,  # dollars between the price it decided on and the one it got
+        "slip": 0.0,  # dollars between the prices it decided on and the ones it got
         "told": "",  # the last day with an alert about the result
         "ended": "",  # why it stopped by itself
         "reported": False,
+        "funds": {fund: position() for fund in TRIAL_FUNDS},
     }
 
 
@@ -59,7 +68,10 @@ def read(folder: Optional[Path] = None) -> dict:
         book = {**new(), **json.loads(((folder or FOLDER) / "book.json").read_text())}
     except FileNotFoundError:
         return new()
-    return {**book, "trial": {**trial(), **book["trial"]}}
+    # A book from before QQQ joined has nothing open (the trial had not traded), so its old keys go
+    kept = {k: v for k, v in book["trial"].items() if k in trial()}
+    funds = {f: {**position(), **kept.get("funds", {}).get(f, {})} for f in TRIAL_FUNDS}
+    return {**book, "trial": {**trial(), **kept, "funds": funds}}
 
 
 def write(book: dict, folder: Optional[Path] = None) -> None:
@@ -75,6 +87,7 @@ def symbols(folder: Optional[Path] = None) -> Set[str]:
     try:
         book = read(folder)
         mine = {t["symbol"] for t in book["trades"] if t["got"] is None}
-        return mine | ({TRIAL_FUND} if book["trial"]["held"] else set())
+        funds = book["trial"]["funds"]
+        return mine | {f for f, x in funds.items() if x["held"] or x["asked"]}
     except (OSError, ValueError, KeyError):
         return set()

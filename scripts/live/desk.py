@@ -18,8 +18,8 @@ minute. It is held overnight, so the bot's 15:50 close leaves it alone. The dail
 
 Two rules have passed and trade without asking each time, because you said yes to the rules themselves:
 long US government bonds for the last three trading days of every month (reports/futures_classics), and, on
-trial, day trades in SPY (reports/futures_flows, src/live/desk_trial.py). Their alerts come with a button
-that switches them off.
+trial, day trades in SPY and QQQ (reports/futures_flows, src/live/desk_trial.py). Their alerts come with a
+button that switches them off.
 """
 
 from __future__ import annotations
@@ -187,11 +187,15 @@ def bond_record() -> dict:
 
 
 def day_record() -> dict:
-    """The same for the day trades. They are compared with holding the fund from 10:00 to 16:00."""
+    """The same for the day trades, with half the money in each fund. They are compared with holding the
+    funds from 10:00 to 16:00."""
     with open(DAY_RECORD) as f:
-        r = next(r for r in csv.DictReader(f) if r["fund"] == desk_trial.FUND)
+        r = next(r for r in csv.DictReader(f) if r["fund"] == "both")
     numbers = {k: float(r[k]) for k in ("won", "day", "holding", "t")}
-    says = "Goes along when the S&P 500 makes a move that is unusual for the hour. Out by 4 PM."
+    says = (
+        "Goes along when the S&P 500 or the Nasdaq-100 makes a move that is unusual for the hour, "
+        "half the money each. Out by 4 PM."
+    )
     average = round(numbers["day"] / 100, 2)
     return {
         "says": says,
@@ -395,7 +399,7 @@ class Desk:
             return f"The desk holds {desk.SLOTS} trades at most."
         if any(x["symbol"] == idea["symbol"] for x in [*self.open_trades(), *waiting]):
             return f"The desk already has {idea['symbol']}."
-        if idea["symbol"] == desk_trial.FUND and self.book["trial"]["on"]:
+        if idea["symbol"] in desk_trial.FUNDS and self.book["trial"]["on"]:
             return f"The day trades use {idea['symbol']}."
         return ""
 
@@ -810,8 +814,12 @@ class Desk:
         trades = self.open_trades() + [t for t in self.book["trades"] if t["got"] is not None][-5:]
         keep = ("symbol", "rule", "shares", "day", "why", "until")
         trial = self.book["trial"]
-        on_trial = {k: trial[k] for k in ("on", "since", "held", "trips", "today_trips", "ended")}
-        on_trial.update({k: desk.rounded(trial[k]) for k in ("paid", "price", "made", "today")})
+        on_trial = {k: trial[k] for k in ("on", "since", "trips", "today_trips", "ended")}
+        on_trial.update({k: desk.rounded(trial[k]) for k in ("made", "today")})
+        on_trial["funds"] = [
+            [fund, x["held"], desk.rounded(x["paid"]), desk.rounded(x["price"])]
+            for fund, x in trial["funds"].items()
+        ]
         try:
             plan = self.month_end(self.clock().date())
         except Exception as exc:  # no calendar right now; the screen does without
@@ -833,7 +841,7 @@ class Desk:
             "since": OPENED,
             "practice": self.book["practice"],
             "bonds": {**plan, "on": self.book["bonds"], "fund": FUND},
-            "trial": {"fund": desk_trial.FUND, **on_trial},
+            "trial": {"fund": desk_trial.BOTH, **on_trial},
             "tape": self.tape(),
             "trades": [
                 {

@@ -198,7 +198,8 @@ const show = s => {
   say('news', s.found ? `${many(s.news.stories || 0, 'story', 'stories')} read on ${s.found === 1 ? 'it' : 'them'}` : 'Nothing to read up on');
   say('test', s.found ? `10,000 outcomes for ${s.found === 1 ? 'it' : 'each idea'}` : `${big(word(Object.keys(s.rules).length))} rules, ten years of prices`);
   say('risk', s.halted ? 'Trading is stopped' : `${usd(s.today, 1)} today. It stops at −$${s.limit}`);
-  const trades = open.length + (trial.held ? 1 : 0);
+  const funds = trial.funds || (trial.fund ? [[trial.fund, trial.held, trial.paid, trial.price]] : []), mine = funds.filter(f => f[1]);
+  const trades = open.length + mine.length;
   say('trade', trades ? many(trades, 'open trade') : planned ? `Buys bonds on ${day(bonds.buy, 1).replace(/^\w+, /, '')}` : 'No open trades');
   say('you', waiting.length ? `${many(waiting.length, 'trade waits', 'trades wait')} for your yes` : s.found ? 'Nothing to decide' : 'Your desk is clear');
   for (const id in scenes) draw(id, s.found);
@@ -226,16 +227,16 @@ const show = s => {
   const c = s.curve, svg = $('plot');
   if (c.length > 1) { const w = svg.clientWidth || 460, h = 170, lo = Math.min(...c), hi = Math.max(...c), X = i => i / (c.length - 1) * (w - 70), Y = v => 14 + (hi - v) / (hi - lo || 1) * (h - 48), p = c.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
     svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.innerHTML = `<path d="${p}L${X(c.length - 1)} ${h - 22}L0 ${h - 22}z" fill="var(--risk)" opacity=".12"/><path d="${p}" fill="none" stroke="var(--risk)" stroke-width="2.500" stroke-linejoin="round"/><circle cx="${X(c.length - 1)}" cy="${Y(c.at(-1))}" r="4.500" fill="var(--risk)"/><text x="${X(c.length - 1) + 9}" y="${Y(c.at(-1)) + 5}">$${c.at(-1).toLocaleString('en-US')}</text><text x="0" y="${h - 4}">${c.length} trading days ago</text>`; } else svg.innerHTML = '';
-  $('limits').innerHTML = [['Today', `<span class="${s.today < 0 ? 'down' : 'up'}">${usd(s.today, 1)}</span>`], ['Stops for the day at', `−$${s.limit}`], ['Lost at most, if a trade hits its stop', '1%'], ['Trades at once', 'five, a fifth of the money each'], ['Month-end bonds', bonds.on ? '90% of the money, for three days' : 'switched off'], ...(trial.fund ? [['Day trades', trial.on ? 'free money only, over at −5%' : 'switched off']] : [])].map(([a, b]) => `<dt>${a}</dt><dd class="num">${b}</dd>`).join('');
+  $('limits').innerHTML = [['Today', `<span class="${s.today < 0 ? 'down' : 'up'}">${usd(s.today, 1)}</span>`], ['Stops for the day at', `−$${s.limit}`], ['Lost at most, if a trade hits its stop', '1%'], ['Trades at once', 'five, a fifth of the money each'], ['Month-end bonds', bonds.on ? '90% of the money, for three days' : 'switched off'], ...(trial.fund ? [['Day trades', trial.on ? 'half the money each, none borrowed, over at −5%' : 'switched off']] : [])].map(([a, b]) => `<dt>${a}</dt><dd class="num">${b}</dd>`).join('');
 
   $('tradehead').textContent = trades ? many(trades, 'open trade') : 'No open trades';
   const row = t => { const made = ((t.got ?? t.price) - t.paid) * t.shares, hi = t.target || t.paid + (t.paid - t.stop) * 2, at = Math.max(0, Math.min(100, (t.price - t.stop) / (hi - t.stop) * 100));
     return `<div class="trade"><div class="row"><b class="big">${esc(t.shares)} ${esc(t.symbol)}</b><b class="big num ${made < 0 ? 'down' : 'up'}">${usd(made, 1)}</b></div>` + (t.got === null && t.until
       ? `<p class="soft">Bought at ${price(t.paid)}, now ${price(t.price)}. Sold on ${day(t.until, 1)}, just before the close.</p>` : t.got === null
       ? `<div class="track"><i style="left:${at.toFixed(1)}%"></i></div><div class="num"><span>stop ${price(t.stop)}</span><span>now ${price(t.price)}</span><span>${t.target ? 'target ' + price(t.target) : ''}</span></div>` : `<p class="soft">Sold at ${price(t.got)}, because ${esc(t.why)}.</p>`) + '</div>'; };
-  const other = s.positions.filter(p => !open.some(t => t.symbol === p[0]) && !(trial.held && p[0] === trial.fund));
-  const gain = trial.held ? trial.made + (trial.price - trial.paid) * trial.held : trial.made;
-  const now = trial.held ? `${trial.held > 0 ? 'Bought' : 'Sold short:'} ${Math.abs(trial.held)} ${esc(trial.fund)} at ${price(trial.paid)}, now ${price(trial.price)}. ` : '';
+  const other = s.positions.filter(p => !open.some(t => t.symbol === p[0]) && !mine.some(f => f[0] === p[0]));
+  const gain = mine.reduce((sum, [, n, paid, last]) => sum + (last - paid) * n, trial.made);
+  const now = mine.map(([a, n, paid, last]) => `${n > 0 ? 'Bought' : 'Sold short:'} ${Math.abs(n)} ${esc(a)} at ${price(paid)}, now ${price(last)}. `).join('');
   const how = trial.ended ? `The trial is over, because ${esc(trial.ended)}.` : !trial.on ? 'Switched off.' : trial.since ? `On trial since ${day(trial.since, 1).replace(/^\w+, /, '')}: ${many(trial.trips, 'trade')}. It looks every half hour and is out at 3:55 PM.` : 'On trial from the next open. It looks every half hour and is out at 3:55 PM.';
   const days = trial.fund ? `<div class="trade"><div class="row"><b class="big">Day trades in ${esc(trial.fund)}</b><b class="big num ${gain < 0 ? 'down' : 'up'}">${usd(gain, 1)}</b></div><p class="soft">${now}${how}</p></div>` : '';
   $('trades').innerHTML = days + (open.concat(done).map(row).join('') || `<p class="lead soft">${planned ? `Next: long US government bonds (${esc(bonds.fund)}), bought on ${day(bonds.buy, 1)} and sold on ${day(bonds.sell, 1)}. Anything else needs your yes.` : 'The desk buys nothing without your yes.'}</p>`) + (other.length ? `<p class="soft">The bot also holds ${other.map(p => `${Math.abs(p[1])} ${esc(p[0])}${p[1] < 0 ? ' (sold short)' : ''}`).join(', ')}.</p>` : '');

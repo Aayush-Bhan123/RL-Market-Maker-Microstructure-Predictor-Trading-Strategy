@@ -57,14 +57,21 @@ cent a share for a side. 1.65 was enough. Script: `scripts/research/intraday_fun
 |---|---|---|---|---|---|---|
 | **SPY, decides** | **+5.41** | 0.87 | **3.12** | -9.6% | 43% | -1.0% a year |
 | QQQ (Nasdaq-100) | +10.21 | 1.30 | 4.81 | -9.9% | 44% | +8.4% a year |
+| Half the money in each | +7.73 | 1.19 | 4.41 | -8.6% | 40% | +3.7% a year |
 
 It passed. SPY follows the index of the future in the same years, so this says that its prices and costs are
 good enough, and nothing new about the rule. Only the trial does that. It stops by itself when it has lost 5%
 of the account, and is judged after June 30, 2027
-([how](../../docs/TRADING_BOT.md#day-trades-in-spy-on-trial)).
+([how](../../docs/TRADING_BOT.md#day-trades-in-spy-and-qqq-on-trial)).
 
 Live, the desk sees only the trades of one exchange, IEX, and it has to be out at 15:55. With that it would
 have decided the same in 98.2% of the half hours since September 2020, and made 6.8% a year instead of 7.5%.
+
+QQQ joined the trial on January 2, 2027, before the first trade: half of the money goes to each. That was
+chosen after seeing that QQQ did better on these old days, so its numbers count for less than SPY's, which
+alone had to pass. Its mark for the one exchange was written down before the check (b372626): the same
+decision in 95% of the half hours, still a gain, and half of the gain kept. It decided the same in 96.4% since
+October 2020, and made 15.3% a year instead of 17.7%.
 
 ## Together with the month-end bonds
 
@@ -75,12 +82,13 @@ Script: `scripts/research/together.py`.
 |---|---|---|---|---|
 | Month-end bonds, 90% of the account | +2.76 | 0.63 | -7.4% | 0.33 |
 | Day trades in SPY | +4.17 | 0.74 | -8.1% | -0.26 |
-| **Both** | **+6.94** | **0.97** | **-10.2%** | -0.06 |
-| Both, with half of the day trades in QQQ | +9.11 | 1.24 | -7.3% | 0.61 |
+| Both | +6.94 | 0.97 | -10.2% | -0.06 |
+| **Both, with half of the day trades in QQQ** | **+9.11** | **1.24** | **-7.3%** | 0.61 |
 | S&P 500, just held | +14.17 | 0.81 | -34.0% | 0.78 |
 
-The two do not move together (0.00), nor with the S&P 500 (-0.05). Both were chosen on these years, so the
-future should be expected to be worse.
+The bold row is what trades since January 2, 2027. The bonds and the day trades in SPY do not move together
+(0.00), nor with the S&P 500 (-0.05). The rules were chosen on these years, and QQQ after seeing its results,
+so the future should be expected to be worse.
 
 Hedge funds have been counted to the end of June 2026 by Goldman Sachs
 ([Hedgeweek](https://hedgeweek.com/news/multistrategy-hedge-continue-to-see-strong-allocation)). These are
@@ -88,14 +96,14 @@ the Sharpe ratios of the same months, with what cash made taken off:
 
 | | Five years | Last twelve months |
 |---|---|---|
-| **Both** | **0.87** | **-1.24** |
-| Both, with half of the day trades in QQQ | 1.17 | -0.53 |
+| Both | 0.87 | -1.24 |
+| **Both, with half of the day trades in QQQ** | **1.17** | **-0.53** |
 | Funds with many strategies | 0.65 | 1.33 |
 | All hedge funds | 0.37 | 0.28 |
 | S&P 500, just held | 0.62 | 1.36 |
 
-So over five years the two rules are at the level of the good funds, but in a test, and on years they were
-chosen on. In the last twelve months they lost 7.4%, while the funds made money.
+So over five years the rules did as well as the good funds or better, but in a test, and on years they were
+chosen on. In the last twelve months they lost, 3.4% with QQQ and 7.4% without, while the funds made money.
 
 ## The other two
 
