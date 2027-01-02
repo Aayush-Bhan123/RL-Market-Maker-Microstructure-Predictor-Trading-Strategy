@@ -11,6 +11,30 @@ from pathlib import Path
 from typing import Optional, Set
 
 FOLDER = Path(__file__).resolve().parents[2] / "data" / "desk"
+TRIAL_FUND = "SPY"
+
+
+def trial() -> dict:
+    """The day trades on trial (desk_trial.py)"""
+    return {
+        "on": True,  # you said yes to the trial on January 1, 2027
+        "since": "",  # its first day, and what the account had then
+        "start": 0.0,
+        "day": "",  # the last day it worked, and the last half hour it has decided on
+        "half": "",
+        "held": 0,  # shares, below zero when sold short, what one cost, and its last price
+        "paid": 0.0,
+        "price": 0.0,
+        "asked": None,  # an order without an answer so far: its name, shares, price and reason
+        "made": 0.0,  # dollars, and trades that are over: in all and today
+        "trips": 0,
+        "today": 0.0,
+        "today_trips": 0,
+        "slip": 0.0,  # dollars between the price it decided on and the one it got
+        "told": "",  # the last day with an alert about the result
+        "ended": "",  # why it stopped by itself
+        "reported": False,
+    }
 
 
 def new() -> dict:
@@ -20,6 +44,7 @@ def new() -> dict:
         "month": "",  # the last month end you were told about,
         "month_try": "",  # the last one it tried to buy,
         "month_done": "",  # and the last one that is settled
+        "trial": trial(),
         "scanned": "",  # the last trading day that was looked at
         "ideas": [],
         "trades": [],  # one with got = None is open
@@ -31,9 +56,10 @@ def new() -> dict:
 
 def read(folder: Optional[Path] = None) -> dict:
     try:
-        return {**new(), **json.loads(((folder or FOLDER) / "book.json").read_text())}
+        book = {**new(), **json.loads(((folder or FOLDER) / "book.json").read_text())}
     except FileNotFoundError:
         return new()
+    return {**book, "trial": {**trial(), **book["trial"]}}
 
 
 def write(book: dict, folder: Optional[Path] = None) -> None:
@@ -47,6 +73,8 @@ def write(book: dict, folder: Optional[Path] = None) -> None:
 def symbols(folder: Optional[Path] = None) -> Set[str]:
     """The stocks in the desk's open trades; none if there is no readable book"""
     try:
-        return {t["symbol"] for t in read(folder)["trades"] if t["got"] is None}
+        book = read(folder)
+        mine = {t["symbol"] for t in book["trades"] if t["got"] is None}
+        return mine | ({TRIAL_FUND} if book["trial"]["held"] else set())
     except (OSError, ValueError, KeyError):
         return set()

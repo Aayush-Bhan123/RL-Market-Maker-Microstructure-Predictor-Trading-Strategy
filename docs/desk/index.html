@@ -132,7 +132,7 @@ dl{margin:16px 0 0;display:grid;grid-template-columns:1fr auto;gap:0 16px}dt,dd{
   </div>
 </div>
 </div>
-<footer><div class="wrap"><p id="foot">Paper money only. The ideas come from five fixed rules, written after the descriptions in <a href="https://github.com/Jakeschincariol/quant-os">QuantOS</a>, not from an AI. The bond rule comes from a <a href="https://github.com/Aayush-Bhan123/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/blob/main/reports/futures_classics/README.md">paper of 2019</a> and is the only one that passed its test. The live prices come from one exchange, IEX, and can be a few cents off. The 10,000 outcomes are made of each stock's own past days with its average rise taken out: they show how rough the ride can be, not where the price will go. None of this is advice.</p></div></footer>
+<footer><div class="wrap"><p id="foot">Paper money only. The ideas come from five fixed rules, written after the descriptions in <a href="https://github.com/Jakeschincariol/quant-os">QuantOS</a>, not from an AI. The bond rule comes from a <a href="https://github.com/Aayush-Bhan123/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/blob/main/reports/futures_classics/README.md">paper of 2019</a> and the day trades from a <a href="https://github.com/Aayush-Bhan123/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/blob/main/reports/futures_flows/README.md">paper of 2024</a>; only these two passed their tests. The live prices come from one exchange, IEX, and can be a few cents off. The 10,000 outcomes are made of each stock's own past days with its average rise taken out: they show how rough the ride can be, not where the price will go. None of this is advice.</p></div></footer>
 
 <script>
 {
@@ -143,7 +143,7 @@ const price = x => '$' + x.toLocaleString('en-US', {minimumFractionDigits: 2, ma
 const day = (d, long) => new Date(d + 'T12:00').toLocaleDateString('en-US', long ? {weekday: 'long', month: 'long', day: 'numeric'} : {weekday: 'long'});
 const clock = t => { const [h, m] = t.slice(11).split(':'); return `${h % 12 || 12}:${m} ${h < 12 ? 'AM' : 'PM'}`; };
 const many = (n, one, more) => n + ' ' + (n === 1 ? one : more || one + 's');
-const RULE = {breakout: 'Breakout', pullback: 'Pullback', mean_reversion: 'Dip', liquidity_sweep: 'Sweep', long_term: 'Long-term', month_end: 'Month-end bonds'};
+const RULE = {breakout: 'Breakout', pullback: 'Pullback', mean_reversion: 'Dip', liquidity_sweep: 'Sweep', long_term: 'Long-term', month_end: 'Month-end bonds', within_day: 'Day trades'};
 const percent = x => `<span class="${x < 0 ? 'down' : 'up'}">${x < 0 ? '−' : '+'}${Math.abs(x).toFixed(2)}%</span>`;
 
 // ---------------------------------------------------------------- the office, drawn
@@ -184,7 +184,7 @@ const card = (i, s) => {
   <p class="quote soft">${n.stories ? `${many(n.stories, 'news story', 'news stories')}, ${mood}. “${esc(n.headline)}”` : 'No news on it since the day before.'}</p><div class="acts">${acts}</div></article>`;
 };
 const show = s => {
-  const waiting = s.ideas.filter(i => !i.no && !i.answer), yes = s.ideas.filter(i => i.answer === 'buy'), seats = Object.entries(s.rules).filter(([k, r]) => r.seat && k !== 'month_end').length, bonds = s.bonds || {}, planned = bonds.on && bonds.buy;
+  const waiting = s.ideas.filter(i => !i.no && !i.answer), yes = s.ideas.filter(i => i.answer === 'buy'), seats = Object.entries(s.rules).filter(([k, r]) => r.seat && !['month_end', 'within_day'].includes(k)).length, bonds = s.bonds || {}, planned = bonds.on && bonds.buy, trial = s.trial || {}, word = n => ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'][n] || n, big = t => t[0].toUpperCase() + t.slice(1);
   $('head').textContent = s.halted ? 'Stopped for today' : waiting.length ? `${many(waiting.length, 'trade waits', 'trades wait')} for your yes` : yes.length ? `${many(yes.length, 'trade')} ready for the open` : s.found ? 'Nothing to decide' : 'No ideas today';
   const found = `After ${day(s.scanned)}’s close the rules found ${many(s.found, 'idea')} in ${s.markets} markets`;
   $('sub').textContent = !s.scanned ? 'The first scan comes 45 minutes after the next close.' : s.halted ? `The account lost more than $${s.limit} today, so nothing new is bought.` : waiting.length ? `Tap Buy or Skip in the alerts on your phone. A yes is bought at the open on ${day(s.next, 1)}, with paper money.` : yes.length ? `Bought at the open on ${day(s.next, 1)}, with paper money.` : !s.found ? `The rules looked at ${s.markets} markets after ${day(s.scanned)}’s close. None says buy.` : seats || s.practice ? found + '.' : `${found}, but none of these rules has passed its test yet. So the desk watches and keeps score.`;
@@ -196,9 +196,10 @@ const show = s => {
   const open = s.trades.filter(t => t.got === null), done = s.trades.filter(t => t.got !== null), say = (id, t) => { $(id).querySelector('.say').textContent = t; };
   say('scan', s.scanned ? `${s.markets} markets, ${many(s.found, 'idea')}` : 'Waiting for the close');
   say('news', s.found ? `${many(s.news.stories || 0, 'story', 'stories')} read on ${s.found === 1 ? 'it' : 'them'}` : 'Nothing to read up on');
-  say('test', s.found ? `10,000 outcomes for ${s.found === 1 ? 'it' : 'each idea'}` : 'Six rules, ten years of prices');
+  say('test', s.found ? `10,000 outcomes for ${s.found === 1 ? 'it' : 'each idea'}` : `${big(word(Object.keys(s.rules).length))} rules, ten years of prices`);
   say('risk', s.halted ? 'Trading is stopped' : `${usd(s.today, 1)} today. It stops at −$${s.limit}`);
-  say('trade', open.length ? `${many(open.length, 'open trade')}` : planned ? `Buys bonds on ${day(bonds.buy, 1).replace(/^\w+, /, '')}` : 'No open trades');
+  const trades = open.length + (trial.held ? 1 : 0);
+  say('trade', trades ? many(trades, 'open trade') : planned ? `Buys bonds on ${day(bonds.buy, 1).replace(/^\w+, /, '')}` : 'No open trades');
   say('you', waiting.length ? `${many(waiting.length, 'trade waits', 'trades wait')} for your yes` : s.found ? 'Nothing to decide' : 'Your desk is clear');
   for (const id in scenes) draw(id, s.found);
   $('floor').classList.toggle('busy', s.found > 0);
@@ -209,31 +210,35 @@ const show = s => {
   $('practice').innerHTML = s.practice ? '<b>Practice is on.</b> You are asked about the ideas of rules that failed their test, too. It is all paper money.' : '<b>Practice is off.</b> The desk only watches the ideas of rules that failed their test. To buy them with paper money, tap Practice in the next alert with ideas.';
   $('cards').innerHTML = s.ideas.length ? s.ideas.map(i => card(i, s)).join('') : '<p class="empty">On most days a few of the rules find something. New ideas come 45 minutes after the close.</p>';
 
-  const passed = Object.values(s.rules).filter(r => r.seat).length, word = n => ['none', 'one', 'two', 'three', 'four', 'five', 'six'][n] || n;
-  $('testhead').textContent = passed ? `${word(passed).replace(/^o/, 'O').replace(/^t/, 'T')} of ${word(Object.keys(s.rules).length)} rules ${passed === 1 ? 'has' : 'have'} passed` : 'No rule has passed yet';
+  const passed = Object.values(s.rules).filter(r => r.seat).length;
+  $('testhead').textContent = passed ? `${big(word(passed))} of ${word(Object.keys(s.rules).length)} rules ${passed === 1 ? 'has' : 'have'} passed` : 'No rule has passed yet';
   const top = Math.max(...Object.values(s.rules).flatMap(r => [r.day, r.holding])), cents = x => `${x < 0 && Math.round(x * 10) ? '−' : ''}${Math.abs(Math.round(x * 10))}¢`;
   const bar = (x, color) => `<i style="width:${(Math.max(0, x) / top * 100).toFixed(1)}%;background:var(${color})"></i><b>${cents(x)}</b>`;
   $('rules').innerHTML = Object.entries(s.rules).sort((a, b) => b[1].t - a[1].t).map(([k, r]) => {
     const n = s.record[k] || {}, total = (n.open || 0) + (n.done || 0);
-    return `<div class="rule"><div class="row"><h3>${RULE[k]}</h3><b class="${r.seat ? 'up' : 'down'}">${r.seat ? 'Passed' : Math.round(r.day * 10) === Math.round(r.holding * 10) ? 'No better than holding' : r.day > r.holding ? 'Better, but no more than luck' : 'Holding did better'}</b></div>
+    return `<div class="rule"><div class="row"><h3>${RULE[k]}</h3><b class="${r.seat ? 'up' : 'down'}">${r.seat ? k === 'within_day' ? 'Passed, on trial' : 'Passed' : Math.round(r.day * 10) === Math.round(r.holding * 10) ? 'No better than holding' : r.day > r.holding ? 'Better, but no more than luck' : 'Holding did better'}</b></div>
     <div class="bar num"><span>The rule</span>${bar(r.day, '--test')}</div>
     <div class="bar num"><span>${k === 'month_end' ? 'Other days' : 'Just holding'}</span>${bar(r.holding, '--oak2')}</div>
-    <small>${esc(r.says)} ${r.trades.toLocaleString('en-US')} ${k === 'month_end' ? 'months' : 'trades'}, ${Math.round(r.won)}% won. ${total ? `Since ${day(s.since, 1).replace(/^\w+, /, '')}: ${many(total, 'trade')}, ${n.average > 0 ? '+' : ''}${n.average}% each; holding made ${n.holding > 0 ? '+' : ''}${n.holding}%.` : ''}</small></div>`;
+    <small>${esc(r.says)} ${r.trades.toLocaleString('en-US')} ${{month_end: 'months', within_day: 'days'}[k] || 'trades'}, ${Math.round(r.won)}% won. ${total ? `Since ${day(s.since, 1).replace(/^\w+, /, '')}: ${many(total, 'trade')}, ${n.average > 0 ? '+' : ''}${n.average}% each; holding made ${n.holding > 0 ? '+' : ''}${n.holding}%.` : ''}</small></div>`;
   }).join('');
 
   $('riskhead').textContent = `The account: ${price(s.equity)}`;
   const c = s.curve, svg = $('plot');
   if (c.length > 1) { const w = svg.clientWidth || 460, h = 170, lo = Math.min(...c), hi = Math.max(...c), X = i => i / (c.length - 1) * (w - 70), Y = v => 14 + (hi - v) / (hi - lo || 1) * (h - 48), p = c.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
     svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.innerHTML = `<path d="${p}L${X(c.length - 1)} ${h - 22}L0 ${h - 22}z" fill="var(--risk)" opacity=".12"/><path d="${p}" fill="none" stroke="var(--risk)" stroke-width="2.500" stroke-linejoin="round"/><circle cx="${X(c.length - 1)}" cy="${Y(c.at(-1))}" r="4.500" fill="var(--risk)"/><text x="${X(c.length - 1) + 9}" y="${Y(c.at(-1)) + 5}">$${c.at(-1).toLocaleString('en-US')}</text><text x="0" y="${h - 4}">${c.length} trading days ago</text>`; } else svg.innerHTML = '';
-  $('limits').innerHTML = [['Today', `<span class="${s.today < 0 ? 'down' : 'up'}">${usd(s.today, 1)}</span>`], ['Stops for the day at', `−$${s.limit}`], ['Lost at most, if a trade hits its stop', '1%'], ['Trades at once', 'five, a fifth of the money each'], ['Month-end bonds', bonds.on ? '90% of the money, for three days' : 'switched off']].map(([a, b]) => `<dt>${a}</dt><dd class="num">${b}</dd>`).join('');
+  $('limits').innerHTML = [['Today', `<span class="${s.today < 0 ? 'down' : 'up'}">${usd(s.today, 1)}</span>`], ['Stops for the day at', `−$${s.limit}`], ['Lost at most, if a trade hits its stop', '1%'], ['Trades at once', 'five, a fifth of the money each'], ['Month-end bonds', bonds.on ? '90% of the money, for three days' : 'switched off'], ...(trial.fund ? [['Day trades', trial.on ? 'free money only, over at −5%' : 'switched off']] : [])].map(([a, b]) => `<dt>${a}</dt><dd class="num">${b}</dd>`).join('');
 
-  $('tradehead').textContent = open.length ? many(open.length, 'open trade') : 'No open trades';
+  $('tradehead').textContent = trades ? many(trades, 'open trade') : 'No open trades';
   const row = t => { const made = ((t.got ?? t.price) - t.paid) * t.shares, hi = t.target || t.paid + (t.paid - t.stop) * 2, at = Math.max(0, Math.min(100, (t.price - t.stop) / (hi - t.stop) * 100));
     return `<div class="trade"><div class="row"><b class="big">${esc(t.shares)} ${esc(t.symbol)}</b><b class="big num ${made < 0 ? 'down' : 'up'}">${usd(made, 1)}</b></div>` + (t.got === null && t.until
       ? `<p class="soft">Bought at ${price(t.paid)}, now ${price(t.price)}. Sold on ${day(t.until, 1)}, just before the close.</p>` : t.got === null
       ? `<div class="track"><i style="left:${at.toFixed(1)}%"></i></div><div class="num"><span>stop ${price(t.stop)}</span><span>now ${price(t.price)}</span><span>${t.target ? 'target ' + price(t.target) : ''}</span></div>` : `<p class="soft">Sold at ${price(t.got)}, because ${esc(t.why)}.</p>`) + '</div>'; };
-  const other = s.positions.filter(p => !open.some(t => t.symbol === p[0]));
-  $('trades').innerHTML = (open.concat(done).map(row).join('') || `<p class="lead soft">${planned ? `Next: long US government bonds (${esc(bonds.fund)}), bought on ${day(bonds.buy, 1)} and sold on ${day(bonds.sell, 1)}. Anything else needs your yes.` : 'The desk buys nothing without your yes.'}</p>`) + (other.length ? `<p class="soft">The bot also holds ${other.map(p => `${Math.abs(p[1])} ${esc(p[0])}${p[1] < 0 ? ' (sold short)' : ''}`).join(', ')}.</p>` : '');
+  const other = s.positions.filter(p => !open.some(t => t.symbol === p[0]) && !(trial.held && p[0] === trial.fund));
+  const gain = trial.held ? trial.made + (trial.price - trial.paid) * trial.held : trial.made;
+  const now = trial.held ? `${trial.held > 0 ? 'Bought' : 'Sold short:'} ${Math.abs(trial.held)} ${esc(trial.fund)} at ${price(trial.paid)}, now ${price(trial.price)}. ` : '';
+  const how = trial.ended ? `The trial is over, because ${esc(trial.ended)}.` : !trial.on ? 'Switched off.' : trial.since ? `On trial since ${day(trial.since, 1).replace(/^\w+, /, '')}: ${many(trial.trips, 'trade')}. It looks every half hour and is out at 3:55 PM.` : 'On trial from the next open. It looks every half hour and is out at 3:55 PM.';
+  const days = trial.fund ? `<div class="trade"><div class="row"><b class="big">Day trades in ${esc(trial.fund)}</b><b class="big num ${gain < 0 ? 'down' : 'up'}">${usd(gain, 1)}</b></div><p class="soft">${now}${how}</p></div>` : '';
+  $('trades').innerHTML = days + (open.concat(done).map(row).join('') || `<p class="lead soft">${planned ? `Next: long US government bonds (${esc(bonds.fund)}), bought on ${day(bonds.buy, 1)} and sold on ${day(bonds.sell, 1)}. Anything else needs your yes.` : 'The desk buys nothing without your yes.'}</p>`) + (other.length ? `<p class="soft">The bot also holds ${other.map(p => `${Math.abs(p[1])} ${esc(p[0])}${p[1] < 0 ? ' (sold short)' : ''}`).join(', ')}.</p>` : '');
   $('rest').innerHTML = s.rest.map(([a, r]) => `<span>${esc(a)}, ${RULE[r]}</span>`).join('');
   $('log').innerHTML = s.log.slice().reverse().map(([t, room, text]) => `<li><span class="soft num">${esc(clock(t))}</span><span><b>${esc(room)}</b> ${esc(text)}</span></li>`).join('');
 };

@@ -67,7 +67,8 @@ rule on the funds TLT and IEF. It passes there as well, so the trading desk trad
 `futures_flows.py` tests three rules that go ahead of people who have to trade. Going along with unusual moves
 of the S&P 500 during the day meets its marks, but lives from the years 2018 to 2024. Going ahead of funds that
 rebalance, and standing against the last days of the S&P 500, do not pass
-([results](../../reports/futures_flows/README.md)).
+([results](../../reports/futures_flows/README.md)). `intraday_funds.py` repeats the first on SPY. It passes, so
+the trading desk has it on trial. `together.py` adds up the two rules that passed.
 
 Three tests asked whether the futures policy should trade on the paper account. It should not:
 

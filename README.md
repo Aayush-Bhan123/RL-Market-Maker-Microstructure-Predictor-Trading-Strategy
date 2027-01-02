@@ -6,14 +6,14 @@ bot that paper-trades a few of them.
 In the research loop, every change to a strategy is written down with a predicted result before it
 runs. A fixed evaluator scores it, and the failures stay on the record.
 
-**One simple rule has passed, and its gain is small.** Holding the 10-year Treasury note future for the
-last three trading days of every month made 1.7% a year after costs since 2010
+**Two simple rules have passed, and their gains are small.** Holding the 10-year Treasury note future for
+the last three trading days of every month made 1.7% a year after costs since 2010
 ([the test](reports/futures_classics/README.md)). Since January 1, 2027 it trades on the paper account, with
 the bond fund TLT.
 
-A second rule met its marks on futures, but it is shaky. Going along with unusual moves of the S&P 500 during
-the day made money from 2018 to 2024 and has lost since ([the test](reports/futures_flows/README.md)). It is
-not traded yet.
+The second is shaky. Going along with unusual moves of the S&P 500 during the day made 5.4% a year with the
+fund SPY since 2016, but nearly all of it from 2018 to 2024 ([the test](reports/futures_flows/README.md)). From
+January 4, 2027 it is on trial on the paper account, and it stops by itself at a loss of 5%.
 
 Nothing from the research loop has passed. Its best result, a futures policy, made money on data it had
 never seen. But that leaned on the day it happened to begin learning: begun on 31 different days, it is not
@@ -140,7 +140,7 @@ lost money as well, on [16 funds](reports/trend_funds/README.md) and on
 and funds. The desk reads the news on them, plays out 10,000 outcomes for each, works out the size, and
 asks you on your phone; nothing is bought without your yes. None of the five rules beat simply holding
 the same stocks over ten years ([the test](reports/desk_rules/README.md)), so for now it only watches
-and keeps score. It does trade the month-end bonds.
+and keeps score. It does trade the month-end bonds and, on trial, SPY within the day.
 [How it works](docs/TRADING_BOT.md#the-trading-desk).
 
 **Futures.** `scripts/run_orb_live_paper.py` paper-trades the opening-range breakout on Micro

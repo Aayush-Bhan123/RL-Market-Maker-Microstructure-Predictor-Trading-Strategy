@@ -1,7 +1,8 @@
 # Three rules that go ahead of forced trades
 
 **One of the three passed, and it is shaky: going along with unusual moves during the day.** It made its
-money from 2018 to 2024, and has lost since. It is not traded yet.
+money from 2018 to 2024, and has lost since. From January 4, 2027 it is on trial on the paper account, with the
+fund SPY.
 
 The rules, the costs and the marks were committed (19cf54a) before any result. Script:
 `scripts/research/futures_flows.py`. Prices from June 2010 to July 24, 2026. The gains are a share of the
@@ -14,7 +15,7 @@ reach 2.39, the second 2.33 and the third 2.24.
 | Stocks against bonds: go ahead of funds that go back to 60/40 | +5.80 | 0.77 | 2.65 | -14% | -1.14% a year since April 2023 | OPEN |
 | S&P 500: stand against the last four days | +1.61 | 0.15 | 0.70 | -23% | +2.09% a year since 2017 | OPEN |
 
-CONFIRMED only means that it met the marks. The next step is the same test on the fund SPY.
+CONFIRMED only means that it met the marks. The next step was the same test on the fund SPY, further down.
 
 ## The rule within the day
 
@@ -44,6 +45,42 @@ What speaks against it:
   instead, t is 2.08.
 - On the Dow (+0.8% a year) and the Russell 2000 (-1.4%) it does not work.
 - Without its ten best weeks, t is 1.99.
+
+## The same rule on SPY
+
+The paper account has no futures. So the rule was written down for the fund SPY as well, before any result on
+it (d29df4e), and with the account's own money only. Alpaca's one-minute prices from 2016 to July 24, 2026, one
+cent a share for a side. 1.65 was enough. Script: `scripts/research/intraday_funds.py`, numbers:
+[funds.csv](funds.csv).
+
+| Fund | % a year | Sharpe | t | Worst fall | Days won | Since May 2024 |
+|---|---|---|---|---|---|---|
+| **SPY, decides** | **+5.41** | 0.87 | **3.12** | -9.6% | 43% | -1.0% a year |
+| QQQ (Nasdaq-100) | +10.21 | 1.30 | 4.81 | -9.9% | 44% | +8.4% a year |
+
+It passed. SPY follows the index of the future in the same years, so this says that its prices and costs are
+good enough, and nothing new about the rule. Only the trial does that. It stops by itself when it has lost 5%
+of the account, and is judged after June 30, 2027
+([how](../../docs/TRADING_BOT.md#day-trades-in-spy-on-trial)).
+
+Live, the desk sees only the trades of one exchange, IEX, and it has to be out at 15:55. With that it would
+have decided the same in 98.2% of the half hours since September 2020, and made 6.8% a year instead of 7.5%.
+
+## Together with the month-end bonds
+
+From February 2016 to July 2026, above cash and after costs. The day trades wait while the money is in bonds.
+Script: `scripts/research/together.py`.
+
+| | % a year | Sharpe | Worst fall | Sharpe since 2025 |
+|---|---|---|---|---|
+| Month-end bonds, 90% of the account | +2.76 | 0.63 | -7.4% | 0.33 |
+| Day trades in SPY | +4.17 | 0.74 | -8.1% | -0.26 |
+| **Both** | **+6.94** | **0.97** | **-10.2%** | -0.06 |
+| Both, with half of the day trades in QQQ | +9.11 | 1.24 | -7.3% | 0.61 |
+| S&P 500, just held | +14.17 | 0.81 | -34.0% | 0.78 |
+
+The two do not move together (0.00), nor with the S&P 500 (-0.05). Both were chosen on these years, so the
+future should be expected to be worse.
 
 ## The other two
 

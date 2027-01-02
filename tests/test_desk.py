@@ -144,7 +144,9 @@ class Story:
         if not (
             folder / "book.json"
         ).exists():  # the first alert about the bonds has a test of its own
-            desk_book.write({**desk_book.new(), "month": "told"}, folder)
+            # and the day trades are tested in test_desk_trial.py
+            off = {**desk_book.trial(), "on": False}
+            desk_book.write({**desk_book.new(), "month": "told", "trial": off}, folder)
         self.halted, self.now = False, datetime(2026, 12, 31, 16, 0, tzinfo=ET)
         self.broker, self.phone, self.found = Broker(), Phone(), evening(*ideas)
         self.folder = folder
@@ -555,7 +557,8 @@ def test_bonds_are_held_for_the_last_three_days_of_the_month(story):
 
 
 def test_the_first_alert_about_the_bonds_comes_once(story, tmp_path):
-    desk_book.write(desk_book.new(), tmp_path)
+    off = {**desk_book.trial(), "on": False}
+    desk_book.write({**desk_book.new(), "trial": off}, tmp_path)
     s = story().at("31 15:50").at("2 12:00")  # a Saturday
     title, text, buttons = s.phone.alerts[0]
     assert title == "Month-end bonds are on" and "body=bonds off" in buttons

@@ -16,9 +16,10 @@ the server is open to the internet.
 A trade is bought at the next open and sold by the rule's own stop, target or time limit, looked at once a
 minute. It is held overnight, so the bot's 15:50 close leaves it alone. The daily loss limit does not.
 
-One rule has passed and trades without asking each time, because you said yes to the rule itself: long US
-government bonds for the last three trading days of every month (reports/futures_classics). An alert comes
-on the day it buys, with a button that switches it off.
+Two rules have passed and trade without asking each time, because you said yes to the rules themselves:
+long US government bonds for the last three trading days of every month (reports/futures_classics), and, on
+trial, day trades in SPY (reports/futures_flows, src/live/desk_trial.py). Their alerts come with a button
+that switches them off.
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 from scripts.research import desk_rules as test  # noqa: E402
-from src.live import desk, desk_book, halt_flag  # noqa: E402
+from src.live import desk, desk_book, desk_trial, halt_flag  # noqa: E402
 from src.live.alpaca_client import AlpacaHTTPError, load_env, paper_client  # noqa: E402
 from src.live.market_hours import ET, TradingDay, trading_day  # noqa: E402
 from src.signals.news_sentiment import AlpacaNewsClient, NewsSentimentEngine  # noqa: E402
@@ -53,6 +54,7 @@ NTFY = "https://ntfy.sh"
 PAGE = "https://aayush-bhan123.github.io/RL-Market-Maker-Microstructure-Predictor-Trading-Strategy/desk/"
 RECORD = REPO / "reports" / "desk_rules" / "summary.csv"
 BOND_RECORD = REPO / "reports" / "futures_classics" / "funds.csv"
+DAY_RECORD = REPO / "reports" / "futures_flows" / "funds.csv"
 HISTORY = "2025-01-02"  # daily prices from here on
 OPENED = "2027-01-04"  # the desk's first day: the rules' new record counts trades from here on
 SCAN_AFTER = timedelta(minutes=45)  # after the close, when the prices of all exchanges are free
@@ -63,6 +65,7 @@ BONDS = "month_end"  # the bond rule's name in the book
 FUND = "TLT"  # US government bonds of 20 years and more
 BOND_DAYS = 3  # held for the last trading days of a month
 BOND_SHARE = 0.9  # of the account
+DAY_TRADES = "within_day"  # the name of the rule on trial
 LAST_CALL = timedelta(minutes=3)  # before the close: when the bonds are bought and sold
 TAPE = ["SPY", "QQQ", "IWM", "TLT", "GLD", "USO"]  # the live prices on the screen
 NAMES = {
@@ -183,6 +186,22 @@ def bond_record() -> dict:
     return {"says": says, "trades": int(r["months"]), **numbers, "seat": r["passed"] == "1"}
 
 
+def day_record() -> dict:
+    """The same for the day trades. They are compared with holding the fund from 10:00 to 16:00."""
+    with open(DAY_RECORD) as f:
+        r = next(r for r in csv.DictReader(f) if r["fund"] == desk_trial.FUND)
+    numbers = {k: float(r[k]) for k in ("won", "day", "holding", "t")}
+    says = "Goes along when the S&P 500 makes a move that is unusual for the hour. Out by 4 PM."
+    average = round(numbers["day"] / 100, 2)
+    return {
+        "says": says,
+        "trades": int(r["traded"]),
+        "average": average,
+        **numbers,
+        "seat": r["passed"] == "1",
+    }
+
+
 def scan(client, now: Optional[datetime] = None, news=read_news) -> dict:
     """The rooms' work of one evening."""
     now = now or now_et()
@@ -238,6 +257,7 @@ class Desk:
         self.days: Dict[str, tuple] = {}
         self.ahead: Dict[str, List[str]] = {}
         self.shown = self.heard = self.rest_until = 0.0
+        self.day_trades = desk_trial.Trial(self)
 
     # ------------------------------------------------ small things
 
@@ -334,12 +354,13 @@ class Desk:
             self.save()
 
     def answer(self, text: str) -> None:
-        found = re.fullmatch(r"(buy|skip) (\S+)|(practice|bonds) (on|off)", text)
+        found = re.fullmatch(r"(buy|skip) (\S+)|(practice|bonds|trial) (on|off)", text)
         if not found:
             return
         verb, name, switch, to = found.groups()
         if switch:
-            (self.practice if switch == "practice" else self.switch_bonds)(to == "on")
+            switches = {"practice": self.practice, "bonds": self.switch_bonds}
+            switches.get(switch, self.day_trades.switch)(to == "on")
             return
         idea = next((i for i in self.book["ideas"] if i["id"] == name), None)
         if not idea or idea["answer"] in (verb, "done"):
@@ -374,6 +395,8 @@ class Desk:
             return f"The desk holds {desk.SLOTS} trades at most."
         if any(x["symbol"] == idea["symbol"] for x in [*self.open_trades(), *waiting]):
             return f"The desk already has {idea['symbol']}."
+        if idea["symbol"] == desk_trial.FUND and self.book["trial"]["on"]:
+            return f"The day trades use {idea['symbol']}."
         return ""
 
     def practice(self, on: bool) -> None:
@@ -403,7 +426,8 @@ class Desk:
     def tick(self) -> None:
         """Whatever is due now. Trouble in one room does not stop the others."""
         trouble = None
-        for job in (self.hear, self.trade, self.bonds, self.look, self.publish):
+        jobs = (self.hear, self.trade, self.day_trades.tick, self.bonds, self.look, self.publish)
+        for job in jobs:
             try:
                 job(self.clock(), self.today())
             except Exception as exc:
@@ -785,6 +809,9 @@ class Desk:
             ideas[-1]["no"] = self.why_not(i)
         trades = self.open_trades() + [t for t in self.book["trades"] if t["got"] is not None][-5:]
         keep = ("symbol", "rule", "shares", "day", "why", "until")
+        trial = self.book["trial"]
+        on_trial = {k: trial[k] for k in ("on", "since", "held", "trips", "today_trips", "ended")}
+        on_trial.update({k: desk.rounded(trial[k]) for k in ("paid", "price", "made", "today")})
         try:
             plan = self.month_end(self.clock().date())
         except Exception as exc:  # no calendar right now; the screen does without
@@ -801,11 +828,12 @@ class Desk:
             ],
             "ideas": ideas,
             "news": self.book.get("news", {}),
-            "rules": {BONDS: bond_record(), **self.rules},
+            "rules": {BONDS: bond_record(), DAY_TRADES: day_record(), **self.rules},
             "record": self.book.get("record", {}),
             "since": OPENED,
             "practice": self.book["practice"],
             "bonds": {**plan, "on": self.book["bonds"], "fund": FUND},
+            "trial": {"fund": desk_trial.FUND, **on_trial},
             "tape": self.tape(),
             "trades": [
                 {
