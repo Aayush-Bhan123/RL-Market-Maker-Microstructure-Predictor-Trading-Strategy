@@ -11,6 +11,10 @@ last three trading days of every month made 1.7% a year after costs since 2010
 ([the test](reports/futures_classics/README.md)). Since January 1, 2027 it trades on the paper account, with
 the bond fund TLT.
 
+A second rule met its marks on futures, but it is shaky. Going along with unusual moves of the S&P 500 during
+the day made money from 2018 to 2024 and has lost since ([the test](reports/futures_flows/README.md)). It is
+not traded yet.
+
 Nothing from the research loop has passed. Its best result, a futures policy, made money on data it had
 never seen. But that leaned on the day it happened to begin learning: begun on 31 different days, it is not
 clearly better than luck, and it loses money on three other markets. The paper account has lost 17%.

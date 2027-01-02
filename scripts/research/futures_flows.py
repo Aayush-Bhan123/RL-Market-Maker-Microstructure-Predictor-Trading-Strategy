@@ -319,6 +319,7 @@ def main() -> int:
     print(f"\nPercent by year, after costs\n{years.round(1).to_string()}\n")
     for name, word in verdicts(t, new).items():
         print(f"{name}: {word}")
+    REPORT.mkdir(parents=True, exist_ok=True)
     table.to_csv(REPORT / "summary.csv", index=False)
     years.round(2).rename_axis("year").to_csv(REPORT / "by_year.csv")
     return 0

@@ -64,6 +64,11 @@ trading days of the month passes, with 1.7% a year after costs. Holding stocks a
 and carry do not ([results](../../reports/futures_classics/README.md)). `month_end_funds.py` repeats the bond
 rule on the funds TLT and IEF. It passes there as well, so the trading desk trades it on the paper account.
 
+`futures_flows.py` tests three rules that go ahead of people who have to trade. Going along with unusual moves
+of the S&P 500 during the day meets its marks, but lives from the years 2018 to 2024. Going ahead of funds that
+rebalance, and standing against the last days of the S&P 500, do not pass
+([results](../../reports/futures_flows/README.md)).
+
 Three tests asked whether the futures policy should trade on the paper account. It should not:
 
 - `futures_ai_starts.py`: does it make money whatever day it began to learn? A little, but not clearly
