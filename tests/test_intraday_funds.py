@@ -89,3 +89,18 @@ def test_live_decides_on_one_exchange_and_trades_on_all():
         sides, place = sides + abs(h - place), h
     want = min(1, 0.02 / usual_day[k]) * (made - (sides + abs(place)) * 0.01) / x[k, 0, 0]
     assert I.live(bars, bars)["all"][days[k]] == pytest.approx(want)
+
+
+@pytest.mark.parametrize(
+    "same, seen, every, joins",
+    [
+        (0.98, 0.0003, 0.0004, True),
+        (0.94, 0.0003, 0.0004, False),  # it decides too differently
+        (0.98, -0.0001, -0.0001, False),  # it loses
+        (0.98, 0.0001, 0.0004, False),  # most of the gain is gone
+    ],
+)
+def test_the_mark_for_the_second_fund(same, seen, every, joins):
+    day = ["2027-01-04", "2027-01-05"]
+    r = {k: pd.Series(v, day) for k, v in (("same", same), ("iex", seen), ("all", every))}
+    assert I.joins(r) is joins

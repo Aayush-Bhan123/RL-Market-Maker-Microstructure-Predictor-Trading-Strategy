@@ -28,6 +28,16 @@ and it has to be out at 15:55, before it buys bonds. Does it decide the same, an
 
     python scripts/research/alpaca_history.py --timeframes 1Min --symbols SPY --feed iex
     python scripts/research/intraday_funds.py live
+
+Added 2027-01-02, before QQQ's check on IEX. The account's owner asked for the trial's money to go half
+to SPY and half to QQQ. That was chosen after seeing that QQQ did better on these old days, so its numbers
+count for less than SPY's, which alone had to pass. QQQ joins only if, decided on IEX and out at 15:55,
+it makes the same decision as on all prices in at least 95% of the half hours, still gains after costs and
+keeps at least half of that gain. It stays one trial: it stops when the two together have lost 5%, and is
+judged after June 30, 2027.
+
+    python scripts/research/alpaca_history.py --timeframes 1Min --symbols QQQ --feed iex
+    python scripts/research/intraday_funds.py live QQQ
 """
 
 from __future__ import annotations
@@ -47,6 +57,7 @@ from scripts.research import trend as T  # noqa: E402
 from src.strategies.unusual_moves import by_day  # noqa: E402
 
 FUNDS = ["SPY", "QQQ"]
+SECOND = "QQQ"  # joins the trial if it meets the mark of 2027-01-02
 PRICES = REPO / "data" / "alpaca_history" / "1Min"
 RECORD = W.REPORT / "funds.csv"  # the trading desk's screen shows it
 CENT = 0.01
@@ -90,6 +101,12 @@ def live(bars: pd.DataFrame, iex: pd.DataFrame, out_at: int = 385) -> Dict[str, 
     return {name: z.iloc[W.LOOK_BACK :] for name, z in out.items()}
 
 
+def joins(r: Dict[str, pd.Series]) -> bool:
+    """Is what the desk would do near enough to what was tested? r is what live() gives."""
+    same, seen, every = (r[name].mean() for name in ("same", "iex", "all"))
+    return bool(same >= 0.95 and seen > 0 and seen >= 0.5 * every)
+
+
 def row(fund: str, r: pd.DataFrame) -> Dict:
     net = r.earned - r.paid
     s, traded = T.score(net), net[r.sides > 0]
@@ -112,14 +129,17 @@ def row(fund: str, r: pd.DataFrame) -> Dict:
 
 
 def main() -> int:
-    if sys.argv[1:] == ["live"]:
+    if sys.argv[1:2] == ["live"]:
+        fund = sys.argv[2] if len(sys.argv) > 2 else FUNDS[0]
         files = (PRICES, PRICES.with_name("1Min_iex"))
-        r = live(*(pd.read_csv(folder / "SPY.csv.gz") for folder in files))
-        print(f"{r['same'].index[0]} to {r['same'].index[-1]}, out at 15:55")
+        r = live(*(pd.read_csv(folder / f"{fund}.csv.gz") for folder in files))
+        print(f"{fund}, {r['same'].index[0]} to {r['same'].index[-1]}, out at 15:55")
         print(f"the same decision in {r['same'].mean() * 100:.1f}% of the half hours")
         for name in ("all", "iex"):
             s = {k: round(v, 2) for k, v in T.score(r[name]).items()}
             print(f"decided on {name}:", s)
+        if fund == SECOND:
+            print("VERDICT:", f"{fund} joins the trial" if joins(r) else f"{fund} stays out")
         return 0
     rows = []
     for fund in FUNDS:
