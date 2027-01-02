@@ -22,6 +22,12 @@ costs of the fund are good enough. It says nothing new about the rule; only the 
 
     python scripts/research/alpaca_history.py --timeframes 1Min --symbols SPY,QQQ
     python scripts/research/intraday_funds.py
+
+Added after the result, for the trial: the desk only sees the trades of one exchange, IEX, as they happen,
+and it has to be out at 15:55, before it buys bonds. Does it decide the same, and what is left?
+
+    python scripts/research/alpaca_history.py --timeframes 1Min --symbols SPY --feed iex
+    python scripts/research/intraday_funds.py live
 """
 
 from __future__ import annotations
@@ -56,19 +62,42 @@ def sessions(bars: pd.DataFrame) -> Tuple[pd.Index, np.ndarray]:
     return days, x
 
 
-def result(bars: pd.DataFrame, limit: float = 1.0) -> pd.DataFrame:
-    """Every full session: what the rule earned and paid, the sides it traded, and what the fund did
-    from 10:00 to 16:00."""
+def full_days(bars: pd.DataFrame) -> Tuple[pd.Index, np.ndarray, np.ndarray, np.ndarray]:
+    """Full sessions, their minutes, the price at 16:00 on the day before, the volatility of a day"""
     days, x = sessions(bars[bars.time.str[:10] <= T.END])
     last = pd.DataFrame(x[:, :, 3]).ffill(axis=1).iloc[:, -1]
     before = last.shift(1).to_numpy()
     usual_day = last.pct_change(fill_method=None).rolling(W.LOOK_BACK).std().shift(1).to_numpy()
     good = W.full_sessions(x) & np.isfinite(before) & np.isfinite(usual_day)
-    x = W.no_trade_no_change(x[good])
-    r = W.intraday(x, before[good], usual_day[good], CENT, limit)
-    out = pd.DataFrame(r, index=days[good], columns=["earned", "paid", "sides"])
+    return days[good], W.no_trade_no_change(x[good]), before[good], usual_day[good]
+
+
+def result(bars: pd.DataFrame, limit: float = 1.0) -> pd.DataFrame:
+    """Every full session: what the rule earned and paid, the sides it traded, and what the fund did
+    from 10:00 to 16:00."""
+    days, x, before, usual_day = full_days(bars)
+    r = W.intraday(x, before, usual_day, CENT, limit)
+    out = pd.DataFrame(r, index=days, columns=["earned", "paid", "sides"])
     out["fund"] = x[:, -1, 3] / x[:, W.MARKS[0], 0] - 1
     return out.iloc[W.LOOK_BACK :]
+
+
+def live(bars: pd.DataFrame, iex: pd.DataFrame, out_at: int = 385) -> Dict[str, pd.Series]:
+    """Decided on the prices of IEX, traded at those of all exchanges, out at 15:55: the result by
+    day, beside the one decided on all prices, and the share of half hours with the same decision."""
+    days, x, before, usual_day = full_days(bars)
+    some, y, before_iex, _ = full_days(iex)
+    both = days.intersection(some)
+    every, one = days.get_indexer(both), some.get_indexer(both)
+    hold = {"all": W.places(x, before)[every], "iex": W.places(y, before_iex)[one]}
+    x, start, size = x[every], x[every, 0, 0], np.minimum(1.0, 0.02 / usual_day[every])
+    at = np.column_stack([x[:, W.MARKS, 0], x[:, out_at, 0]])
+    out = {"same": pd.Series((hold["all"] == hold["iex"]).mean(axis=1), both)}
+    for name, h in hold.items():
+        sides = np.abs(np.diff(h, axis=1, prepend=0.0, append=0.0)).sum(axis=1)
+        net = size * ((h * np.diff(at, axis=1)).sum(axis=1) - sides * CENT) / start
+        out[name] = pd.Series(net, both)
+    return {name: z.iloc[W.LOOK_BACK :] for name, z in out.items()}
 
 
 def row(fund: str, r: pd.DataFrame) -> Dict:
@@ -93,6 +122,15 @@ def row(fund: str, r: pd.DataFrame) -> Dict:
 
 
 def main() -> int:
+    if sys.argv[1:] == ["live"]:
+        files = (PRICES, PRICES.with_name("1Min_iex"))
+        r = live(*(pd.read_csv(folder / "SPY.csv.gz") for folder in files))
+        print(f"{r['same'].index[0]} to {r['same'].index[-1]}, out at 15:55")
+        print(f"the same decision in {r['same'].mean() * 100:.1f}% of the half hours")
+        for name in ("all", "iex"):
+            s = {k: round(v, 2) for k, v in T.score(r[name]).items()}
+            print(f"decided on {name}:", s)
+        return 0
     rows = []
     for fund in FUNDS:
         r = result(pd.read_csv(PRICES / f"{fund}.csv.gz"))

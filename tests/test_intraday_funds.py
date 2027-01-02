@@ -66,3 +66,26 @@ def test_the_row_of_the_record():
     assert x["day"] == pytest.approx((19 * 15 - 105) / 20) and x["holding"] == pytest.approx(10)
     assert x["worst_day"] == pytest.approx(-1.05) and x["passed"] == int(x["t"] >= 1.65)
     assert x["since_may_2024"] > x["a_year"] > 0  # the bad day was in April
+
+
+def test_live_decides_on_one_exchange_and_trades_on_all():
+    bars = made_up()
+    r = I.live(bars, bars)
+    assert (r["same"] == 1).all() and r["all"].tolist() == r["iex"].tolist()
+    wrong = bars.copy()
+    late = wrong.time.str[11:] >= "12:00"
+    wrong.loc[late, ["open", "high", "low", "close"]] *= 1.05  # IEX sees a jump that was not there
+    r = I.live(bars, wrong)
+    assert 0.2 < r["same"].mean() < 0.9 and r["all"].tolist() != r["iex"].tolist()
+
+    # out at 15:55: what is held at 15:30 is sold at the first price of 15:55
+    days, x, before, usual_day = I.full_days(bars)
+    hold = W.places(x, before)
+    k = next(k for k in range(14, len(days)) if hold[k].any())
+    at = [*x[k, W.MARKS, 0], x[k, 385, 0]]
+    made, sides, place = 0.0, 0, 0
+    for i, h in enumerate(hold[k]):
+        made += h * (at[i + 1] - at[i])
+        sides, place = sides + abs(h - place), h
+    want = min(1, 0.02 / usual_day[k]) * (made - (sides + abs(place)) * 0.01) / x[k, 0, 0]
+    assert I.live(bars, bars)["all"][days[k]] == pytest.approx(want)

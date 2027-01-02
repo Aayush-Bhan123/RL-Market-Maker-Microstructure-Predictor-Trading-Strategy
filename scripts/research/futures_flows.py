@@ -204,9 +204,9 @@ def no_trade_no_change(x: np.ndarray) -> np.ndarray:
     return np.array(out)
 
 
-def intraday(x: np.ndarray, before: np.ndarray, usual_day: np.ndarray, cent: float, limit=4.0):
-    """Full sessions in order (day x minute x open, high, low, close, volume), the price at 16:00 on
-    the day before and the volatility of a day -> earned, paid and the sides traded, by session."""
+def places(x: np.ndarray, before: np.ndarray) -> np.ndarray:
+    """Full sessions in order (day x minute x open, high, low, close, volume) and the price at 16:00 on
+    the day before -> session x half hour: 1 to hold it, -1 to be short, 0 to be out."""
     start, close = x[:, 0, 0], x[:, :, 3]
     move = np.abs(close / start[:, None] - 1)
     usual = np.full_like(move, np.nan)
@@ -217,8 +217,13 @@ def intraday(x: np.ndarray, before: np.ndarray, usual_day: np.ndarray, cent: flo
     price, usual = close[:, MARKS - 1], usual[:, MARKS - 1]
     top = np.maximum(start, before)[:, None] * (1 + usual)
     low = np.minimum(start, before)[:, None] * (1 - usual)
-    hold = ((price > top) & (price > average)) * 1.0 - ((price < low) & (price < average)) * 1.0
-    traded_at = np.column_stack([x[:, MARKS, 0], close[:, -1]])
+    return ((price > top) & (price > average)) * 1.0 - ((price < low) & (price < average)) * 1.0
+
+
+def intraday(x: np.ndarray, before: np.ndarray, usual_day: np.ndarray, cent: float, limit=4.0):
+    """The same, with the volatility of a day -> earned, paid and the sides traded, by session."""
+    start, hold = x[:, 0, 0], places(x, before)
+    traded_at = np.column_stack([x[:, MARKS, 0], x[:, -1, 3]])
     size = np.minimum(limit, 0.02 / usual_day)
     sides = np.abs(np.diff(hold, axis=1, prepend=0.0, append=0.0)).sum(axis=1)
     earned = size * (hold * np.diff(traded_at, axis=1)).sum(axis=1) / start
